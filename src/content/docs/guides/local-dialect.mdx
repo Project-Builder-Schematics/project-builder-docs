@@ -22,7 +22,8 @@ Every file and message below comes from a run of these steps.
 ## Requirements
 
 You need the `builder` CLI v0.19.3 or later and `@pbuilder/sdk` 0.20.0 or later. The steps on this
-page were run with exactly those two versions.
+page were run with exactly those two versions. Checking the fixture by hand also needs `bun` on
+your `PATH`.
 
 The SDK can live inside the workspace or outside it.
 
@@ -72,6 +73,13 @@ ws/
         ├── factory.ts
         └── schema.json
 ```
+
+The folder can sit at any depth inside the workspace, for example `tools/dialects/ini/`, as long as
+the conformance file sits beside the base file. Give the dialect a
+folder of its own: the Lock hashes every file in the base file's folder. With the base file in a
+shared folder such as `src/`, editing an unrelated file there makes `builder sync --frozen` and
+`builder execute` fail until the next `builder sync`. A conformance file in a parent folder of the
+base file is refused with exit code 2.
 
 ### `ast.ts`
 
@@ -262,6 +270,15 @@ in it:
 ```
 
 ## Execute
+
+The schematic edits a file that must already exist, so create it first:
+
+```sh
+printf '[server]\nport=80\n' > app.ini
+```
+
+Without it, the run fails with exit code 5 and the note `dialect operation failed: "app.ini" does
+not exist — create it first in this run`.
 
 Preview the run first. `--dry-run` is a global option, so it goes before the schematic name:
 
