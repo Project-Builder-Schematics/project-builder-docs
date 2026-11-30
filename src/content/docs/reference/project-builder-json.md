@@ -52,7 +52,7 @@ Once `@pbuilder/sdk` is installed, editors with JSON schema support (VS Code, Je
 | `version` | string | `"1"` | Config format version. |
 | `collections` | object | `{}` | Collections by name. See [`collections`](#collections). |
 | `externals` | object | `{}` | External libraries by package name, each `{ "registry": "npm", "range": "<semver range>" }`. [`builder sync`](/reference/cli-commands/#builder-sync) resolves them and pins them in the Lock. |
-| `dialects` | object | not written | Local dialects by name, each `{ "path": "<base file>", "conformance": "<fixture file>" }`. `builder sync` runs the fixture and records the dialect in the Lock. See [Write a local dialect](/guides/local-dialect/). |
+| `dialects` | object | not written | Dialects by name. A local dialect is `{ "path": "<base file>", "conformance": "<fixture file>" }`; a published one, keyed by its package name, is `{ "registry": "npm", "range": "<version range>" }`. `builder sync` runs the fixture and records the dialect in the Lock. See [Write a local dialect](/guides/local-dialect/) and [Publish and use a dialect package](/guides/published-dialect/). |
 | `glob` | object | `{ "exclude": [".git/**", "node_modules/**"] }` | `exclude` lists glob patterns whose files `glob` from `@pbuilder/sdk/commons` never returns. `init` adds `node_modules/**` only when the workspace has a `package.json`. |
 | `dependencies` | object | not written | The former name of `externals`. `init --force` moves it to `externals` with its values unchanged. `builder sync` then rejects a string value (`"externals" must be an object of declarations keyed by package name`), so rewrite each entry in the `externals` shape. |
 | `settings` | object | the defaults below | See [`settings`](#settings). |

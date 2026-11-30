@@ -130,6 +130,7 @@ export default defineConfig({
 						'guides/pending-directives',
 						'guides/error-handling',
 						'guides/local-dialect',
+						'guides/published-dialect',
 					],
 				},
 				{

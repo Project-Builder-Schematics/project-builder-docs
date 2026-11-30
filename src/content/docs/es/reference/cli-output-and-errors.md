@@ -181,6 +181,7 @@ Un `init` fallido deja en disco las salidas escritas antes del fallo. Una vez co
 |---|---|---|---|
 | `execute_ambiguous_registration` | 2 | registration is ambiguous | Note: resuelve la colección o el schematic a un único modo de registro |
 | `execute_collection_not_found` | 2 | collection not found in project-builder.json | Note: verifica en `project-builder.json` el nombre de la colección registrada |
+| `execute_dialect_cache_changed` | 3 | a dialect's cache copy changed since it was unpacked | Fix: ejecuta `builder sync` o `builder sync --frozen` para descargar de nuevo la copia del dialecto. Ver [Publicar y usar un paquete de dialecto](/es/guides/published-dialect/#la-comprobación-de-la-caché) |
 | `execute_dry_run_sdk_link_stale` (`sdk_link_on_factory_path`) | 4 | a Dry Run cannot use the chosen SDK: the workspace's node_modules/@pbuilder/sdk link is on the schematic's resolution path and points at another SDK | Fix: ejecuta sin `--dry-run`, que redirige `node_modules/@pbuilder/sdk` al SDK elegido; o borra `node_modules/@pbuilder/sdk` y vuelve a ejecutar el Dry Run. Ver [Dry run](/es/reference/cli-commands/#dry-run) |
 | `execute_interactive_needs_terminal` (`terminal_absent`) | 2 | --interactive needs a terminal to prompt for inputs | Fix: pasa las entradas como flags: `builder execute <collection>:<schematic> --<name>=<value>`, o ejecuta en una terminal |
 | `execute_invalid_factory_pointer` | 2 | schematic's factory pointer does not parse | Note: edita el factory de `collection.json` a `<module>#<export>` |

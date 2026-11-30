@@ -189,6 +189,9 @@ Two differences from a dialect edit:
   `.targets` and `.slnx` files.
 - [AST libraries](/reference/ast-libraries/): which library and version back each dialect,
   and how `astLibrary` exposes them.
+- [Publish and use a dialect package](/guides/published-dialect/): ship a dialect as an npm package
+  and declare it in `project-builder.json` with a version range. For a dialect that lives in one
+  workspace, see [Write a local dialect](/guides/local-dialect/).
 - Building a dialect of your own is a contributor-level surface. Every dialect must export
   its complete library as `astLibrary`, and its conformance fixture must pass the actual module
   and a library exercise. See the SDK's
