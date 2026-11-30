@@ -169,7 +169,7 @@ export default defineConfig({
 							label: 'Dialects',
 							translations: { es: 'Dialectos' },
 							collapsed: true,
-							autogenerate: { directory: 'reference/dialects' },
+							items: [{ autogenerate: { directory: 'reference/dialects' } }],
 						},
 					],
 				},
