@@ -201,8 +201,7 @@ builder validate --output=json default:check-hello '--include=docs/**'
 Con `--exclude=hello.txt`, el error de `hello.txt` se descarta del mismo modo y el código de salida
 es 0. Pon el glob entre comillas para que el shell no lo expanda.
 
-Para pasar varios globs, repite la opción. La CLI imprime `duplicate schematic flag: --exclude` en
-el error estándar, aplica ambos valores y sale como de costumbre. Con `--exclude=hello.txt` y
+Para pasar varios globs, repite la opción. La CLI aplica todos los valores. Con `--exclude=hello.txt` y
 `--exclude='docs/**'` a la vez, se descartan los dos hallazgos y el resultado es
 `"findings":[]`.
 

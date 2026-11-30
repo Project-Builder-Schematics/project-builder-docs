@@ -199,8 +199,7 @@ builder validate --output=json default:check-hello '--include=docs/**'
 With `--exclude=hello.txt`, the `hello.txt` error is dropped the same way and the exit code is 0.
 Quote a glob so the shell does not expand it.
 
-To pass several globs, repeat the flag. The CLI prints `duplicate schematic flag: --exclude` to
-standard error, applies both values, and exits as usual. With `--exclude=hello.txt` and
+To pass several globs, repeat the flag. The CLI applies every value. With `--exclude=hello.txt` and
 `--exclude='docs/**'` together, both findings are dropped and the result is
 `"findings":[]`.
 
