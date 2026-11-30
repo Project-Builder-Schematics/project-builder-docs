@@ -21,7 +21,7 @@ Run `builder --help` for the top-level listing, or `builder <command> --help` fo
 | [`builder add`](#not-yet-implemented-commands) | — | Not implemented | Add a new artefact to an existing project workspace |
 | [`builder remove`](#not-yet-implemented-commands) | — | Not implemented | Remove a generated artefact from the project workspace |
 | [`builder sync`](#builder-sync) | — | Available | Resolve what the Manifest declares and write the Lock |
-| [`builder validate`](#not-yet-implemented-commands) | — | Not implemented | Validate the project workspace against its schematic constraints |
+| [`builder validate`](#builder-validate) | — | Available | Check that the workspace is aligned with its schematics |
 | [`builder skill update`](#not-yet-implemented-commands) | — | Not implemented | Update registered skills and extensions to their latest versions |
 
 ## Global flags
@@ -96,7 +96,7 @@ These guarantees cover the CLI's own edit. The install step that follows, and an
 
 | Flag | Effect |
 |---|---|
-| `--force` | Re-run on an existing project: `project-builder.json` is read-merged (`collections`, `dependencies`, `settings`, and unknown keys preserved), while the skill artefact set and marker block are regenerated. |
+| `--force` | Re-run on an existing project: `project-builder.json` is read-merged (`collections`, `externals`, `dialects`, `settings`, and unknown keys preserved; a `dependencies` key is moved to `externals`), while the skill artefact set and marker block are regenerated. |
 | `--dry-run` | Preview every planned operation without writing any files. |
 | `--json` | Same as `--output=json`: prints the JSON envelope. Combines with `--dry-run` for a full structured plan. |
 | `--interactive` | Ask about MCP setup when `--mcp` is not given. Needs a terminal; without one, `init` asks nothing. |
@@ -540,15 +540,63 @@ builder sync
 builder sync --frozen
 ```
 
+## `builder validate`
+
+`builder validate` tells whether the code in the workspace is aligned with its schematics. It runs the schematic in a Dry Run and writes nothing to the workspace. The schematic's inputs follow the positional as flags, as on `builder execute`. `--manifest` and `--sdk-root` work as they do on `execute` and must precede the positional.
+
+```sh
+builder validate <collection>:<schematic> [--<input>=<value> ...]
+```
+
+For a generator, validate is a drift check. It reports the generator's Plan as `builder execute --dry-run` does. An empty Plan means the code is aligned. A non-empty Plan is the drift, and running the generator with `builder execute` and the same inputs applies it:
+
+```text
+✗ [CLI] drift: the generator's Dry Run plans 1 operation(s)
+  validate_drift
+  the Plan is the fix: run the generator with builder execute and the same inputs to apply it
+```
+
+For an evaluation schematic, one whose entry in `collection.json` declares `"role": "evaluation"`, validate reports every finding the schematic returned, with its rule, severity, message, path and fix. The check fails when at least one finding has the severity `error`, and passes when every finding is a warning. Evaluation schematics need `@pbuilder/sdk` 0.20.0 or later.
+
+```text
+error hello-content hello.txt — hello.txt must say hello (fix: default:greet) [evals:check]
+✗ [CLI] the evaluation reported 1 finding(s) with the severity error
+  validate_findings
+```
+
+Without a positional, `builder validate` runs every evaluation schematic of the Manifest and reports their findings together.
+
+```sh
+builder validate
+```
+
+With `--output=json`, `result` holds the role and the Plan or the findings:
+
+```json
+{"result":{"role":"generator","plan":[{"class":"create","path":"hello.txt"}]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"}]}
+```
+
+```json
+{"result":{"role":"evaluation","findings":[{"rule":"hello-content","message":"hello.txt must say hello","severity":"error","path":"hello.txt","fix":{"schematic":"default:greet"},"source":"evals:check"}]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"}]}
+```
+
+| Exit code | When |
+|---|---|
+| 0 | The Plan is empty, or no finding has the severity `error`. |
+| 6 | The Plan is not empty, or at least one finding has the severity `error`. |
+| 2 | A usage error, such as `--commit=always` (validate accepts only `--commit=never`) or a schematic that is not registered. |
+| 5 | The schematic failed while running. |
+
+When the check cannot run, validate exits with the code of the error, never 6.
+
 ## Not-yet-implemented commands
 
-The following commands are registered in the binary and appear in `builder --help`, but their handlers are stubs: invoking them exits with code 1 and the `not_implemented` error ("command not yet implemented").
+The following commands are registered in the binary and appear in `builder --help`, but their handlers are stubs: invoking them exits with code 1 and the `not_implemented` error, whose message names the command, for example `add not yet implemented (planned for a future /plan phase)`.
 
 | Command | Planned purpose |
 |---|---|
 | `builder add` | Generate a new artefact (component, module, service) within an existing project workspace by running a schematic. Inputs are validated against its JSON schema before any file changes occur. |
 | `builder remove` | Delete a generated artefact from the project workspace by reversing the file changes produced by a prior `add`. Only artefacts tracked in the workspace manifest can be removed. |
-| `builder validate` | Check that the current project workspace conforms to its schematic collection's constraints, file layout rules, and schema definitions; exits non-zero if violations are found. |
 | `builder skill update` | Upgrade the registered schematic skills and extensions in the current project workspace to their latest published versions. |
 
 `builder skill` itself is a command group: invoked with no sub-command it prints its help and exits 0.

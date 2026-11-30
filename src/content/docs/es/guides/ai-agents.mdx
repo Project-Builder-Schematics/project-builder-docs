@@ -98,6 +98,7 @@ texto:
 | 3 | Configuración: falta la configuración del proyecto o no es válida. |
 | 4 | SDK: falta `@pbuilder/sdk` o la versión no coincide. |
 | 5 | Motor: el schematic falló durante la ejecución. |
+| 6 | Validación: `builder validate` encontró deriva o un hallazgo con la severidad `error`. |
 | 1 | Interno o todavía no implementado. |
 
 La lista completa, con cada código de error y su solución, está en
@@ -118,6 +119,6 @@ No le pidas al agente que invente un schematic para algo que hiciste una sola ve
 - `builder execute --dry-run` imprime el plan y no escribe nada, pero todavía no indica la
   versión del SDK ni de dónde salió. Revisa los cambios del agente con `git diff` después
   de la ejecución real.
-- `builder add`, `remove`, `sync` y `validate` todavía no están implementados.
+- `builder add` y `builder remove` todavía no están implementados. `builder sync` y `builder validate` están disponibles.
 - `builder execute` nunca muestra prompts salvo que pases `--interactive`.
   `--non-interactive` está obsoleto en `execute` e `init` y solo imprime una advertencia.

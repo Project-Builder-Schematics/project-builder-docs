@@ -21,7 +21,7 @@ Ejecuta `builder --help` para ver el listado de nivel superior, o `builder <comm
 | [`builder add`](#comandos-aún-no-implementados) | — | No implementado | Agregar un nuevo artefacto a un workspace de proyecto existente |
 | [`builder remove`](#comandos-aún-no-implementados) | — | No implementado | Eliminar un artefacto generado del workspace del proyecto |
 | [`builder sync`](#builder-sync) | — | Disponible | Resolver lo que declara el Manifest y escribir el Lock |
-| [`builder validate`](#comandos-aún-no-implementados) | — | No implementado | Validar el workspace del proyecto contra las restricciones de sus schematics |
+| [`builder validate`](#builder-validate) | — | Disponible | Comprobar que el workspace está alineado con sus schematics |
 | [`builder skill update`](#comandos-aún-no-implementados) | — | No implementado | Actualizar las skills y extensiones registradas a sus últimas versiones |
 
 ## Flags globales
@@ -96,7 +96,7 @@ Estas garantías cubren la edición de la propia CLI. El paso de instalación po
 
 | Flag | Efecto |
 |---|---|
-| `--force` | Re-ejecutar sobre un proyecto existente: `project-builder.json` se lee y fusiona (`collections`, `dependencies`, `settings` y las claves desconocidas se preservan), mientras que el conjunto de artefactos de skill y el bloque marcador se regeneran. |
+| `--force` | Re-ejecutar sobre un proyecto existente: `project-builder.json` se lee y fusiona (`collections`, `externals`, `dialects`, `settings` y las claves desconocidas se preservan; una clave `dependencies` se mueve a `externals`), mientras que el conjunto de artefactos de skill y el bloque marcador se regeneran. |
 | `--dry-run` | Previsualizar cada operación planificada sin escribir ningún archivo. |
 | `--json` | Igual que `--output=json`: imprime el sobre JSON. Se combina con `--dry-run` para obtener un plan estructurado completo. |
 | `--interactive` | Preguntar por la configuración de MCP cuando no se indica `--mcp`. Necesita una terminal; sin ella, `init` no pregunta nada. |
@@ -540,9 +540,58 @@ builder sync
 builder sync --frozen
 ```
 
+## `builder validate`
+
+`builder validate` indica si el código del workspace está alineado con sus schematics. Ejecuta el schematic en un Dry Run y no escribe nada en el workspace. Las entradas del schematic van después del posicional como flags, igual que en `builder execute`. `--manifest` y `--sdk-root` funcionan como en `execute` y deben ir antes del posicional.
+
+```sh
+builder validate <collection>:<schematic> [--<input>=<value> ...]
+```
+
+Para un generador, validate es una comprobación de deriva. Informa el Plan del generador como lo hace `builder execute --dry-run`. Un Plan vacío significa que el código está alineado. Un Plan no vacío es la deriva, y ejecutar el generador con `builder execute` y las mismas entradas la aplica:
+
+```text
+✗ [CLI] drift: the generator's Dry Run plans 1 operation(s)
+  validate_drift
+  the Plan is the fix: run the generator with builder execute and the same inputs to apply it
+```
+
+Para un schematic de evaluación, es decir, uno cuya entrada en `collection.json` declara `"role": "evaluation"`, validate informa cada hallazgo que devolvió el schematic, con su regla, severidad, mensaje, ruta y corrección. La comprobación falla cuando al menos un hallazgo tiene la severidad `error`, y pasa cuando todos los hallazgos son advertencias. Los schematics de evaluación necesitan `@pbuilder/sdk` 0.20.0 o posterior.
+
+```text
+error hello-content hello.txt — hello.txt must say hello (fix: default:greet) [evals:check]
+✗ [CLI] the evaluation reported 1 finding(s) with the severity error
+  validate_findings
+```
+
+Sin posicional, `builder validate` ejecuta todos los schematics de evaluación del Manifest e informa sus hallazgos juntos.
+
+```sh
+builder validate
+```
+
+Con `--output=json`, `result` contiene el rol y el Plan o los hallazgos:
+
+```json
+{"result":{"role":"generator","plan":[{"class":"create","path":"hello.txt"}]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"}]}
+```
+
+```json
+{"result":{"role":"evaluation","findings":[{"rule":"hello-content","message":"hello.txt must say hello","severity":"error","path":"hello.txt","fix":{"schematic":"default:greet"},"source":"evals:check"}]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"}]}
+```
+
+| Código de salida | Cuándo |
+|---|---|
+| 0 | El Plan está vacío, o ningún hallazgo tiene la severidad `error`. |
+| 6 | El Plan no está vacío, o al menos un hallazgo tiene la severidad `error`. |
+| 2 | Un error de uso, como `--commit=always` (validate solo acepta `--commit=never`) o un schematic que no está registrado. |
+| 5 | El schematic falló durante la ejecución. |
+
+Cuando la comprobación no puede ejecutarse, validate termina con el código del error, nunca con 6.
+
 ## Comandos aún no implementados
 
-Los siguientes comandos están registrados en el binario y aparecen en `builder --help`, pero sus handlers son stubs: invocarlos termina con código 1 y el error `not_implemented` ("command not yet implemented").
+Los siguientes comandos están registrados en el binario y aparecen en `builder --help`, pero sus handlers son stubs: invocarlos termina con código 1 y el error `not_implemented`, cuyo mensaje nombra el comando, por ejemplo `add not yet implemented (planned for a future /plan phase)`.
 
 | Comando | Propósito planificado |
 |---|---|

@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-`project-builder.json` sits at the project root and anchors the workspace. `builder init` writes it; `builder execute` and `builder new schematic` read it.
+`project-builder.json` sits at the project root and anchors the workspace. `builder init` writes it; `builder execute`, `builder new schematic`, `builder info`, `builder sync` and `builder validate` read it.
 
 ## Editor validation
 
@@ -31,7 +31,7 @@ Once `@pbuilder/sdk` is installed, editors with JSON schema support (VS Code, Je
       "api-endpoint": { "path": "./schematics/api-endpoint" }
     }
   },
-  "dependencies": {},
+  "externals": {},
   "settings": {
     "autoInstall": true,
     "conflictPolicy": "child-wins",
@@ -39,6 +39,7 @@ Once `@pbuilder/sdk` is installed, editors with JSON schema support (VS Code, Je
     "schematicCollections": ["default"]
   },
   "skill": { "enabled": true, "path": ".claude/skills/pbuilder/SKILL.md" },
+  "glob": { "exclude": [".git/**", "node_modules/**"] },
   "sdk": { "version": "0.5.0" }
 }
 ```
@@ -50,7 +51,10 @@ Once `@pbuilder/sdk` is installed, editors with JSON schema support (VS Code, Je
 | `$schema` | string | the path above | Points editors at the schema. The CLI does not read it. |
 | `version` | string | `"1"` | Config format version. |
 | `collections` | object | `{}` | Collections by name. See [`collections`](#collections). |
-| `dependencies` | object | `{}` | Package names mapped to semver ranges. The CLI does not read it: SDK selection uses `package.json` and [`sdk.version`](#sdk). |
+| `externals` | object | `{}` | External libraries by package name, each `{ "registry": "npm", "range": "<semver range>" }`. [`builder sync`](/reference/cli-commands/#builder-sync) resolves them and pins them in the Lock. |
+| `dialects` | object | not written | Local dialects by name, each `{ "path": "<base file>", "conformance": "<fixture file>" }`. `builder sync` runs the fixture and records the dialect in the Lock. See [Write a local dialect](/guides/local-dialect/). |
+| `glob` | object | `{ "exclude": [".git/**", "node_modules/**"] }` | `exclude` lists glob patterns whose files `glob` from `@pbuilder/sdk/commons` never returns. `init` adds `node_modules/**` only when the workspace has a `package.json`. |
+| `dependencies` | object | not written | The former name of `externals`. `init --force` moves it to `externals` with its values unchanged. `builder sync` then rejects a string value (`"externals" must be an object of declarations keyed by package name`), so rewrite each entry in the `externals` shape. |
 | `settings` | object | the defaults below | See [`settings`](#settings). |
 | `skill` | object | `{ "enabled": true, "path": ".claude/skills/pbuilder/SKILL.md" }` | The agent skill `init` installs. `enabled` is `false` after `init --no-skill`. |
 | `sdk` | object | not written | See [`sdk`](#sdk). |
@@ -118,6 +122,7 @@ Both keys are optional and independent. `init` never writes `sdk`.
 Re-running `builder init --force` on an existing workspace rewrites the file:
 
 - `$schema`, `version` and `skill` are reset to the values `init` writes.
-- `collections`, `dependencies` and `settings` keep your values.
+- `collections`, `externals`, `dialects`, `glob` and `settings` keep your values.
+- `dependencies` is moved to `externals`, with its values unchanged.
 - `sdk` and every unknown top-level key are kept as they are.
 - Unknown keys inside `settings` are dropped.
