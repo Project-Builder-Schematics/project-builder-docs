@@ -1,0 +1,347 @@
+---
+title: Escribir un dialecto local
+description: Enseña a Project Builder un formato de archivo con código de dialecto que vive en tu workspace, decláralo en project-builder.json, fíjalo en el Lock con builder sync y úsalo desde un schematic.
+sidebar:
+  order: 18
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Un dialecto local es código de dialecto que vive en tu workspace. Le enseña a Project Builder un
+formato de archivo para el que el SDK no tiene dialecto. No lo publicas como paquete ni lo
+instalas: lo escribes en una carpeta, lo declaras en el Manifest (`project-builder.json`) y
+`builder sync` lo comprueba y lo registra en el Lock (`project-builder-lock.json`). Después, un
+schematic del mismo workspace lo importa como cualquier otro dialecto.
+
+Escribe uno cuando tus schematics necesiten ediciones estructurales en un formato que solo usa tu
+proyecto y que los [dialectos incluidos](/es/guides/modify/) no cubren.
+
+Esta página construye un dialecto `ini` con una op, `setKey`, y un schematic `set-ini` que lo usa.
+Cada archivo y cada mensaje de abajo salen de una ejecución de estos pasos.
+
+## Requisitos
+
+Necesitas la CLI `builder` v0.19.3 o posterior y `@pbuilder/sdk` 0.20.0 o posterior. Los pasos de
+esta página se ejecutaron exactamente con esas dos versiones.
+
+El SDK puede estar dentro del workspace o fuera de él.
+
+Dentro del workspace, `builder init --package-manager npm` escribe un `package.json` que declara
+`"@pbuilder/sdk": "^0.20.0"` y lo instala:
+
+```sh
+mkdir ws && cd ws
+builder init --package-manager npm
+builder new schematic set-ini
+```
+
+Fuera del workspace, el workspace no tiene `package.json` ni `node_modules`. Define
+`BUILDER_SDK_ROOT` con la ruta de un `@pbuilder/sdk` instalado en cada comando y agrega la versión
+del SDK al Manifest:
+
+```json title="project-builder.json"
+"sdk": { "version": "0.20.0" }
+```
+
+Sin `sdk.version`, `builder sync` termina con código 3:
+
+```text
+✗ [CLI] nothing requires the SDK: declare @pbuilder/sdk in the workspace's package.json, or set sdk.version in project-builder.json
+```
+
+El código de error es `sync_sdk_not_required`. Con el SDK fuera, cada `builder execute` además
+advierte `warn_sdk_root_ambient` ("sdk root came from BUILDER_SDK_ROOT"), y la primera ejecución
+real crea el enlace `node_modules/@pbuilder/sdk`, que apunta a `BUILDER_SDK_ROOT`.
+
+## Escribir el dialecto
+
+### Estructura de carpetas
+
+El dialecto tiene su propia carpeta. El schematic queda donde lo puso `builder new schematic`:
+
+```text
+ws/
+├── project-builder.json
+├── dialects/
+│   └── ini/
+│       ├── ast.ts
+│       ├── index.ts
+│       └── conformance.ts
+└── schematics/
+    └── set-ini/
+        ├── factory.ts
+        └── schema.json
+```
+
+### `ast.ts`
+
+`ast.ts` contiene el parser y el printer. Este divide el código fuente en líneas y guarda cada
+final de línea junto a su línea, así que `print(parse(source))` devuelve el código fuente byte por
+byte, con los finales CRLF incluidos:
+
+```ts title="dialects/ini/ast.ts"
+export type IniAst = { lines: string[]; eols: string[] };
+
+export function parse(source: string): IniAst {
+  const parts = source.split(/(\r\n|\n)/);
+  const lines: string[] = [];
+  const eols: string[] = [];
+  for (let i = 0; i < parts.length; i += 2) {
+    lines.push(parts[i]!);
+    eols.push(parts[i + 1] ?? "");
+  }
+  return { lines, eols };
+}
+
+export function print(ast: IniAst): string {
+  return ast.lines.map((line, i) => line + ast.eols[i]).join("");
+}
+
+export const library = { parse, print };
+```
+
+### `index.ts`
+
+`index.ts` es el archivo base del dialecto, al que apunta el Manifest. Llama a `defineDialect` de
+`@pbuilder/sdk/dialect` con el nombre del dialecto, las extensiones de archivo que abre, el par
+del AST y sus ops. Exporta el resultado como `ini`, además de `find` y `astLibrary`. El `name` es
+`ini`, la misma clave con la que el Manifest declara el dialecto.
+
+```ts title="dialects/ini/index.ts"
+import { defineDialect } from "@pbuilder/sdk/dialect";
+import { parse, print, library, type IniAst } from "./ast.ts";
+
+const header = (line: string) => /^\s*\[([^\]]+)\]\s*$/.exec(line)?.[1];
+
+function setKey(ast: IniAst, section: string, key: string, value: string): void {
+  const start = ast.lines.findIndex((line) => header(line) === section);
+  const eol = ast.eols.find((e) => e !== "") ?? "\n";
+  if (start === -1) {
+    if (ast.lines.length === 1 && ast.lines[0] === "") ast.lines.pop(), ast.eols.pop();
+    else if (ast.eols.at(-1) === "") ast.eols[ast.eols.length - 1] = eol;
+    ast.lines.push(`[${section}]`, `${key}=${value}`, "");
+    ast.eols.push(eol, eol, "");
+    return;
+  }
+  let end = ast.lines.length;
+  for (let i = start + 1; i < ast.lines.length; i++) {
+    if (header(ast.lines[i]!) !== undefined) { end = i; break; }
+    if (ast.lines[i]!.split("=")[0]!.trim() === key) { ast.lines[i] = `${key}=${value}`; return; }
+  }
+  let at = end;
+  while (at > start + 1 && ast.lines[at - 1]!.trim() === "") at--;
+  ast.lines.splice(at, 0, `${key}=${value}`);
+  ast.eols.splice(at, 0, eol);
+}
+
+export const ini = defineDialect({
+  name: "ini",
+  extensions: [".ini"],
+  ast: { parse, print },
+  ops: { setKey },
+});
+
+export const find = ini.find;
+export const astLibrary = library;
+```
+
+### `conformance.ts`
+
+`conformance.ts` es el fixture de conformidad. `builder sync` lo ejecuta antes de registrar el
+dialecto en el Lock. Exporta por defecto un `DialectFixture` de `@pbuilder/sdk/conformance` con
+estos campos:
+
+| Campo | Qué contiene |
+| --- | --- |
+| `dialect` | El dialecto que devolvió `defineDialect` |
+| `samples` | Textos fuente en el formato, aquí con finales de línea LF y CRLF |
+| `module` | El módulo base completo, importado de `./index.ts` |
+| `expectedAstLibrary` | La biblioteca del AST, aquí `library` de `./ast.ts` |
+| `libraryExercise` | Un `path` de archivo, un texto `seed`, una función `modify` que edita su AST y el texto que se espera (`expect`) después de la edición |
+
+```ts title="dialects/ini/conformance.ts"
+import type { DialectFixture } from "@pbuilder/sdk/conformance";
+import * as module from "./index.ts";
+import { library } from "./ast.ts";
+import type { IniAst } from "./ast.ts";
+
+const fixture: DialectFixture<typeof library> = {
+  dialect: module.ini,
+  samples: ["[server]\nport=80\n", "; comment\r\n[a]\r\nb = 1\r\n", "no-trailing-newline=1"],
+  module,
+  expectedAstLibrary: library,
+  libraryExercise: {
+    path: "example.ini",
+    seed: "[server]\nport=80\n",
+    expect: "[server]\nport=8080\n",
+    modify: (ast) => { (ast as IniAst).lines[1] = "port=8080"; },
+  },
+};
+
+export default fixture;
+```
+
+Las muestras incluyen finales de línea CRLF y un archivo sin salto de línea final. Un printer que
+pierde los finales CRLF falla el caso `round_trip` del fixture, y la sincronización falla (consulta
+[Errores que puedes ver](#errores-que-puedes-ver)).
+
+### Declararlo en el Manifest
+
+Agrega una entrada `dialects` a `project-builder.json`. La clave es el nombre del dialecto, `path`
+es el archivo base y `conformance` es el fixture:
+
+```json title="project-builder.json"
+"collections": { "default": { "set-ini": { "path": "./schematics/set-ini" } } },
+"dialects": { "ini": { "path": "./dialects/ini/index.ts", "conformance": "./dialects/ini/conformance.ts" } }
+```
+
+El archivo de conformidad debe estar en la carpeta del archivo base, y el archivo base debe estar
+en una carpeta dentro del workspace, por debajo de su raíz.
+
+## Usarlo desde un schematic
+
+La factory importa el dialecto desde su archivo base y llama a su op:
+
+```ts title="schematics/set-ini/factory.ts"
+import type { Input } from "./schema.generated.ts";
+import { ini } from "../../dialects/ini/index.ts";
+
+export default async (input: Input) => {
+  await ini.find(input.file).setKey(input.section, input.key, input.value);
+};
+```
+
+El schema declara cuatro entradas de tipo string obligatorias. Da a cada propiedad un `label`:
+`pbuilder-codegen` rechaza una propiedad sin él y termina con código 1.
+
+```json title="schematics/set-ini/schema.json"
+{
+  "properties": {
+    "file": { "type": "string", "label": "File" },
+    "section": { "type": "string", "label": "Section" },
+    "key": { "type": "string", "label": "Key" },
+    "value": { "type": "string", "label": "Value" }
+  },
+  "required": ["file", "section", "key", "value"],
+  "description": "Set a key in an INI file through the local ini dialect"
+}
+```
+
+Genera `schema.generated.ts` a partir del schema:
+
+```sh
+node node_modules/@pbuilder/sdk/dist/bin/pbuilder-codegen.js schematics/set-ini
+```
+
+## Comprobar el fixture a mano
+
+Puedes ejecutar el fixture antes de sincronizar, con el runner de conformidad del SDK:
+
+```sh
+bun node_modules/@pbuilder/sdk/dist/bin/pbuilder-conformance.js --local ini --conformance dialects/ini/conformance.ts --path dialects/ini/index.ts
+```
+
+Un dialecto que pasa imprime:
+
+```json
+{"passed":true,"dialect":"ini","version":"","failures":[]}
+```
+
+## Sincronizar
+
+```sh
+builder sync
+```
+
+La sincronización ejecuta el fixture, termina con código 0 e imprime
+`wrote project-builder-lock.json`. El Lock registra el dialecto en `localDialects`, con un hash de
+su carpeta y un hash de cada archivo que contiene:
+
+```json title="project-builder-lock.json"
+"localDialects": { "ini": { "path": "./dialects/ini/index.ts", "conformance": "./dialects/ini/conformance.ts", "hash": "sha512-…", "files": { "ast.ts": "sha512-…", "conformance.ts": "sha512-…", "index.ts": "sha512-…" }, "declaredBy": ["."] } }
+```
+
+## Ejecutar
+
+Primero previsualiza la ejecución. `--dry-run` es una opción global, así que va antes del nombre
+del schematic:
+
+```sh
+builder execute --dry-run default:set-ini --file=app.ini --section=server --key=port --value=8080
+```
+
+La previsualización termina con código 0, planifica `[{"class":"modify","path":"app.ini"}]` y deja
+`app.ini` como estaba. Si la opción va después del nombre del schematic, falla con código de
+salida 2:
+
+```text
+flag --dry-run is a reserved global option and cannot be used as a schematic flag
+```
+
+Después, ejecútalo de verdad:
+
+```sh
+builder execute default:set-ini --file=app.ini --section=server --key=port --value=8080
+```
+
+Imprime `✓ done — 1 modify`, termina con código 0 y edita `app.ini`.
+
+## Cuando cambias el dialecto
+
+El Lock fija los archivos del dialecto. Cuando los editas, la CLI detecta la diferencia.
+
+Un `builder sync` simple vuelve a ejecutar el fixture solo cuando cambió algo que fija: la carpeta
+del dialecto o su declaración en el Manifest. Si nada cambió, el fixture no se ejecuta y el Lock
+queda idéntico byte por byte, aunque la CLI igual imprime `wrote project-builder-lock.json`. Un
+archivo `.DS_Store` o `Thumbs.db` en la carpeta no cuenta como cambio. Si apuntas `conformance` a
+otro archivo de la misma carpeta, la sincronización ejecuta el fixture sobre el archivo nuevo, y en
+el Lock solo cambian `manifestInputHash` y `conformance`.
+
+`builder sync --frozen` falla cuando el dialecto cambió. Después de editar `index.ts` y agregar
+`notes.txt`, termina con código 3 y el código de error `sync_local_dialect_changed`, y nombra cada
+archivo agregado o cambiado:
+
+```text
+the local dialect "ini" changed since the Lock: the hash of its folder "dialects/ini" differs from the one the Lock records, naming the file "dialects/ini/notes.txt" as added, the file "dialects/ini/index.ts" as changed
+```
+
+Un archivo eliminado aparece como `the file "dialects/ini/ast.ts" as removed`. La línea de
+solución indica ejecutar `builder sync`. El fixture no se ejecuta y el Lock queda como estaba.
+
+`builder execute` se detiene antes de que se ejecute la factory. Termina con código 5 y deja
+`app.ini` sin cambios:
+
+```text
+the Frame stopped before its factory ran: dialect "ini": its folder changed since the Lock was written; run `builder sync`
+```
+
+Ejecuta un `builder sync` simple. Vuelve a ejecutar el fixture y actualiza `hash` y `files` en el
+Lock. Después, `builder execute` vuelve a funcionar y `builder sync --frozen` imprime
+`installed what project-builder-lock.json pins`.
+
+<Aside type="caution" title="No es una barrera de seguridad">
+Estas comprobaciones aseguran que el código de dialecto que se ejecuta es el que fija el Lock. No
+son una barrera de seguridad.
+</Aside>
+
+## Errores que puedes ver
+
+| Código de error | Salida | Causa | Solución |
+| --- | --- | --- | --- |
+| `sync_local_dialect_sdk_name` | 3 | La clave es el nombre de un dialecto del SDK, como `json`: `the local dialect "json" has the name of one of the SDK's dialects, which are never declared` | Elige un nombre que ningún dialecto del SDK use |
+| `invalid_input` | 2 | El archivo de conformidad está fuera de la carpeta del archivo base: `the local dialect "ini" has the conformance file "./tests/ini-conformance.ts" outside the folder of its base file` | Mueve el fixture a la carpeta del archivo base |
+| — | 2 | El archivo base está en la raíz del workspace (`… has its base file "./ini.ts" at the workspace root`) o fuera del workspace (`… has the path "../shared/ini/index.ts" outside the workspace`) | Pon el archivo base en una carpeta dentro del workspace |
+| `sync_local_dialect_unhashable` | 3 | La carpeta contiene un enlace simbólico: `the folder "dialects/ini" of the local dialect "ini" holds the symlink "dialects/ini/shared.ts"` | Reemplaza el enlace simbólico por un archivo normal |
+| `sync_dialect_fails_fixture` | 3 | El dialecto falla un caso del fixture, por ejemplo `case "round_trip": A-11: print(parse(source)) must give back the source byte for byte`. No se escribe ningún Lock, y un Lock existente queda sin cambios | Corrige el dialecto para que el caso pase |
+| `sync_dialect_fails_fixture` | 3 | La declaración no tiene la clave `conformance`: `…its declaration names no conformance file` | Agrega `conformance` a la declaración |
+
+## Problemas conocidos
+
+- `builder execute` informa un dialecto que cambió desde el Lock con el código de error genérico
+  `engine_native_developer_fault`, aunque su mensaje nombra la causa
+  ([cli#247](https://github.com/Project-Builder-Schematics/project-builder-cli/issues/247)).
+- Una ruta `conformance` a un archivo que no existe hace que la sincronización informe
+  `sync_fixture_could_not_run`, con código de salida 5, en lugar de un fallo del fixture
+  ([cli#248](https://github.com/Project-Builder-Schematics/project-builder-cli/issues/248)).
+- El README del SDK enlaza una guía para escribir dialectos que el paquete de npm no incluye
+  ([sdk#287](https://github.com/Project-Builder-Schematics/project-builder-sdk/issues/287)).
