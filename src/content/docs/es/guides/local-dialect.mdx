@@ -354,8 +354,3 @@ son una barrera de seguridad.
 | `sync_dialect_fails_fixture` | 3 | El dialecto falla un caso del fixture, por ejemplo `case "round_trip": A-11: print(parse(source)) must give back the source byte for byte`. No se escribe ningún Lock, y un Lock existente queda sin cambios | Corrige el dialecto para que el caso pase |
 | `sync_dialect_fails_fixture` | 3 | La declaración no tiene la clave `conformance`: `…its declaration names no conformance file` | Agrega `conformance` a la declaración |
 | `sync_dialect_fails_fixture` | 3 | El archivo `conformance` no existe: `…its conformance file "./dialects/ini/missing.ts" does not exist` | Apunta `conformance` al archivo que exporta el fixture |
-
-## Problemas conocidos
-
-- El README del SDK enlaza una guía para escribir dialectos que el paquete de npm no incluye
-  ([sdk#287](https://github.com/Project-Builder-Schematics/project-builder-sdk/issues/287)).
