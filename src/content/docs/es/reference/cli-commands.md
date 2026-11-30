@@ -20,7 +20,7 @@ Ejecuta `builder --help` para ver el listado de nivel superior, o `builder <comm
 | [`builder info`](#builder-info) | — | Disponible | Inspeccionar las colecciones y schematics registrados del proyecto |
 | [`builder add`](#comandos-aún-no-implementados) | — | No implementado | Agregar un nuevo artefacto a un workspace de proyecto existente |
 | [`builder remove`](#comandos-aún-no-implementados) | — | No implementado | Eliminar un artefacto generado del workspace del proyecto |
-| [`builder sync`](#comandos-aún-no-implementados) | — | No implementado | Reconciliar un workspace de proyecto con su colección de schematics |
+| [`builder sync`](#builder-sync) | — | Disponible | Resolver lo que declara el Manifest y escribir el Lock |
 | [`builder validate`](#comandos-aún-no-implementados) | — | No implementado | Validar el workspace del proyecto contra las restricciones de sus schematics |
 | [`builder skill update`](#comandos-aún-no-implementados) | — | No implementado | Actualizar las skills y extensiones registradas a sus últimas versiones |
 
@@ -526,6 +526,20 @@ builder info --manifest=../app-schematics default
 
 ---
 
+## `builder sync`
+
+`builder sync` resuelve lo que declara `project-builder.json` y escribe el resultado en `project-builder-lock.json`. También ejecuta el fixture de conformidad sobre cada dialecto local que es nuevo o que cambió desde que se escribió el Lock; consulta [Escribir un dialecto local](/es/guides/local-dialect/).
+
+```sh
+builder sync
+```
+
+`builder sync --frozen` instala lo que fija el Lock y nunca lo reescribe. Falla cuando el workspace ya no coincide con el Lock, por ejemplo cuando cambió la carpeta de un dialecto local, y nombra lo que cambió.
+
+```sh
+builder sync --frozen
+```
+
 ## Comandos aún no implementados
 
 Los siguientes comandos están registrados en el binario y aparecen en `builder --help`, pero sus handlers son stubs: invocarlos termina con código 1 y el error `not_implemented` ("command not yet implemented").
@@ -534,7 +548,6 @@ Los siguientes comandos están registrados en el binario y aparecen en `builder 
 |---|---|
 | `builder add` | Generar un nuevo artefacto (componente, módulo, servicio) dentro de un workspace de proyecto existente ejecutando un schematic. Las entradas se validan contra su JSON schema antes de que ocurra cualquier cambio en archivos. |
 | `builder remove` | Eliminar un artefacto generado del workspace del proyecto revirtiendo los cambios de archivos producidos por un `add` previo. Solo pueden eliminarse los artefactos rastreados en el manifiesto del workspace. |
-| `builder sync` | Reconciliar un workspace de proyecto existente con su colección de schematics, aplicando las actualizaciones upstream sin perder las personalizaciones locales. |
 | `builder validate` | Verificar que el workspace de proyecto actual cumpla con las restricciones, reglas de estructura de archivos y definiciones de schema de su colección de schematics; termina con código distinto de cero si se encuentran violaciones. |
 | `builder skill update` | Actualizar las skills de schematics y extensiones registradas en el workspace de proyecto actual a sus últimas versiones publicadas. |
 

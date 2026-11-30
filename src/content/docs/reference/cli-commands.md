@@ -20,7 +20,7 @@ Run `builder --help` for the top-level listing, or `builder <command> --help` fo
 | [`builder info`](#builder-info) | — | Available | Inspect the project's registered collections and schematics |
 | [`builder add`](#not-yet-implemented-commands) | — | Not implemented | Add a new artefact to an existing project workspace |
 | [`builder remove`](#not-yet-implemented-commands) | — | Not implemented | Remove a generated artefact from the project workspace |
-| [`builder sync`](#not-yet-implemented-commands) | — | Not implemented | Reconcile a project workspace against its schematic collection |
+| [`builder sync`](#builder-sync) | — | Available | Resolve what the Manifest declares and write the Lock |
 | [`builder validate`](#not-yet-implemented-commands) | — | Not implemented | Validate the project workspace against its schematic constraints |
 | [`builder skill update`](#not-yet-implemented-commands) | — | Not implemented | Update registered skills and extensions to their latest versions |
 
@@ -526,6 +526,20 @@ builder info --manifest=../app-schematics default
 
 ---
 
+## `builder sync`
+
+`builder sync` resolves what `project-builder.json` declares and writes the result to `project-builder-lock.json`. It also runs the conformance fixture on each local dialect that is new or has changed since the Lock was written; see [Write a local dialect](/guides/local-dialect/).
+
+```sh
+builder sync
+```
+
+`builder sync --frozen` installs what the Lock pins and never rewrites it. It fails when the workspace no longer matches the Lock, for example when a local dialect's folder changed, and names what changed.
+
+```sh
+builder sync --frozen
+```
+
 ## Not-yet-implemented commands
 
 The following commands are registered in the binary and appear in `builder --help`, but their handlers are stubs: invoking them exits with code 1 and the `not_implemented` error ("command not yet implemented").
@@ -534,7 +548,6 @@ The following commands are registered in the binary and appear in `builder --hel
 |---|---|
 | `builder add` | Generate a new artefact (component, module, service) within an existing project workspace by running a schematic. Inputs are validated against its JSON schema before any file changes occur. |
 | `builder remove` | Delete a generated artefact from the project workspace by reversing the file changes produced by a prior `add`. Only artefacts tracked in the workspace manifest can be removed. |
-| `builder sync` | Reconcile an existing project workspace against its schematic collection, applying upstream updates without losing local customisations. |
 | `builder validate` | Check that the current project workspace conforms to its schematic collection's constraints, file layout rules, and schema definitions; exits non-zero if violations are found. |
 | `builder skill update` | Upgrade the registered schematic skills and extensions in the current project workspace to their latest published versions. |
 
