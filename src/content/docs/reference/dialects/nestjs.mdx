@@ -8,7 +8,7 @@ sidebar:
 `@pbuilder/sdk/nestjs` edits the `.ts` files of a NestJS project. Its handle has every op of
 `@pbuilder/sdk/typescript` plus four ops that import a class and register it in the file's
 `@Module` decorator. All ops chain on one handle and the file is written once; see
-[Modify](/guides/modify/#how-a-dialect-handle-works) for how a handle works.
+[Dialects](/concepts/dialects/#how-a-dialect-handle-works) for how a handle works.
 
 ```ts
 import * as nestjs from "@pbuilder/sdk/nestjs";
@@ -36,7 +36,7 @@ export class AppModule {}
 
 ## Inherited TypeScript ops
 
-The handle carries every [TypeScript dialect](/guides/modify/) op: `addImport`,
+The handle carries every [TypeScript dialect](/reference/dialects/typescript/) op: `addImport`,
 `addDefaultImport`, `addNamespaceImport`, `addTypeImport`, `addSideEffectImport`,
 `addReExport`, `addExportAll`, `addFunction`, `addVariable`, `addClass`, `addArrayElement`,
 `addClassProperty`, `removeImport`, `removeExport`, `removeExportAll` and `sortImports`. An op the TypeScript dialect gains later is available
@@ -86,7 +86,7 @@ fails only when one of these ops runs.
 
 The `@Module` ops take a class name. For an entry such as `ConfigModule.forRoot()` or
 `{ provide: TOKEN, useValue: 1 }`, use the inherited
-[`addArrayElement`](/guides/modify/#nested-arrays-addarrayelement) with a `decorator` root, and
+[`addArrayElement`](/reference/dialects/typescript/#nested-arrays-addarrayelement) with a `decorator` root, and
 add the import yourself:
 
 ```ts
@@ -125,5 +125,5 @@ await nestjs
 
 ## Next steps
 
-- [Modify](/guides/modify/): the TypeScript and React dialects and how a handle works.
+- [Dialects](/concepts/dialects/): how a dialect handle works, `.modify()`, and files without a dialect.
 - [AST libraries](/reference/ast-libraries/): which library and version back each dialect.

@@ -93,7 +93,7 @@ directivas, rechazando la escritura como irrepresentable.
 - `templateFile` solo es usable dentro de un run iniciado con `packageDir`; de lo contrario no
   hay ancla de resolución (`reason: "invalid-input"`, nunca un fallback silencioso al cwd). El
   CLI pasa `packageDir` automáticamente; en tests lo pasas tú (consulta
-  [Testing](/es/getting-started/testing/)).
+  [Testing](/es/guides/testing/)).
 - Un `templateFile` que es binario (un byte nulo o UTF-8 inválido en cualquier parte del
   archivo) o mayor que el límite de renderizado inline de 4 MiB falla ruidosamente con
   `reason: "invalid-input"`; nunca cae silenciosamente a una copia por-referencia.
@@ -123,7 +123,7 @@ replaceContent("src/config.json", '{ "version": "2.0.0" }');
 <Aside type="note">
 Un `.replaceContent()` rechazado reporta `verb: "modify"` en su `AuthoringError`, no
 `"replaceContent"`, porque se traduce a la misma mutación de wire que el escape `.modify(fn)` de un
-handle de dialecto (consulta [Modify](/es/guides/modify/)).
+handle de dialecto (consulta [Dialectos](/es/concepts/dialects/)).
 Es deliberado, no un renombrado obsoleto; los detalles están en la
 [guía de manejo de errores](/es/guides/error-handling/).
 </Aside>
@@ -239,7 +239,7 @@ La octava mutación es la que no viene de `@pbuilder/sdk/commons`, por diseño.
 Todos los verbos anteriores tratan un archivo como texto; `modify` es una edición
 estructural, y para editar un archivo estructuralmente primero hay que entenderlo, lo
 que significa parsearlo a un AST. Ese entendimiento vive en los
-[dialectos](/es/guides/modify/):
+[dialectos](/es/concepts/dialects/):
 
 ```ts
 import * as ts from "@pbuilder/sdk/typescript";
@@ -256,7 +256,7 @@ Sea cual sea la forma en que lo escribas (una op con nombre como `addImport` o e
 `modify` con el contenido final del archivo**. El engine nunca ve el AST. `replaceContent`
 baja a la misma mutación de wire, y por eso sus errores reportan `verb: "modify"`.
 
-Consulta [Modify](/es/guides/modify/) para la
+Consulta [Dialectos](/es/concepts/dialects/) para la
 superficie completa.
 
 ## Fuentes locales del paquete
@@ -343,7 +343,7 @@ insertarlo. Los verbos están construidos para esto:
 
 Un factory de producción que agrega a una lista, por ejemplo, también omitiría el agregado
 cuando la entrada ya está listada: lee el contenido, comprueba la entrada, y solo entonces
-`replaceContent`. La [guía de testing](/es/getting-started/testing/) muestra cómo verificar la
+`replaceContent`. La [guía de testing](/es/guides/testing/) muestra cómo verificar la
 idempotencia con árboles sembrados.
 
 ## Próximos pasos

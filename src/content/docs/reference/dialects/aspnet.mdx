@@ -6,9 +6,9 @@ sidebar:
 ---
 
 `@pbuilder/sdk/aspnet` edits the `.cs` files of an ASP.NET Core application. Its handle has every
-op of [`@pbuilder/sdk/csharp`](/guides/csharp-dialect/) plus `addService`, which registers a
+op of [`@pbuilder/sdk/csharp`](/reference/dialects/csharp/) plus `addService`, which registers a
 service in the dependency injection container. All ops chain on one handle and the file is
-written once; see [Modify](/guides/modify/#how-a-dialect-handle-works) for how a handle works.
+written once; see [Dialects](/concepts/dialects/#how-a-dialect-handle-works) for how a handle works.
 
 ```csharp title="Program.cs (before)"
 var builder = WebApplication.CreateBuilder(args);
@@ -45,7 +45,7 @@ app.Run();
 
 ## Inherited C# ops
 
-The handle carries every [C# dialect](/guides/csharp-dialect/) op with the same rules:
+The handle carries every [C# dialect](/reference/dialects/csharp/) op with the same rules:
 `addUsing`, `addBaseType`, `addMember` and `addConstructorParameter`. `find(path)` accepts the
 same `.cs` files, whatever they hold.
 
@@ -97,7 +97,7 @@ public static class DependencyInjection
 ```
 
 `serviceFrom` and `implementationFrom` add the `using` of each type with the rules of the C#
-dialect's [`from`](/guides/csharp-dialect/#importing-with-from).
+dialect's [`from`](/reference/dialects/csharp/#importing-with-from).
 
 A registration of the same lifetime, service and implementation already in those statements
 leaves the file as it is, so a second run changes nothing:
@@ -134,13 +134,13 @@ that place fails only when `addService` runs.
 
 As in the C# dialect, `.modify(fn)` hands `fn` the live `CsharpDocument`. Parse its `text` with
 `astLibrary` (`web-tree-sitter`) and the exported `language`, then replace `text`. See
-[Custom edits with `.modify()`](/guides/csharp-dialect/#custom-edits-with-modify) for a worked
+[Custom edits with `.modify()`](/reference/dialects/csharp/#custom-edits-with-modify) for a worked
 example. Use it for registrations `addService` does not write, such as
 `AddDbContext<ShopDb>(...)` or a registration with a factory lambda.
 
 ## Next steps
 
-- [C# dialect](/guides/csharp-dialect/): the full rules of the inherited ops.
-- [MSBuild dialect](/guides/msbuild-dialect/): reference the projects that declare these types.
+- [C# dialect](/reference/dialects/csharp/): the full rules of the inherited ops.
+- [MSBuild dialect](/reference/dialects/msbuild/): reference the projects that declare these types.
 - [AST libraries](/reference/ast-libraries/): which library and version back each dialect.
 - The SDK's [ASP.NET dialect guide](https://github.com/Project-Builder-Schematics/project-builder-sdk/blob/main/docs/guides/aspnet-dialect.md).

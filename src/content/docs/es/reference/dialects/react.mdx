@@ -1,0 +1,279 @@
+---
+title: Dialecto React
+description: "Edita archivos .tsx y .jsx con @pbuilder/sdk/react: ops nombradas para elementos JSX, hijos, envoltorios y props de componentes, sobre las ops de TypeScript."
+sidebar:
+  label: React
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Esta página cubre las ops de `@pbuilder/sdk/react`. Cómo funciona un handle de dialecto, las queries y `.modify()` son iguales para todos los dialectos y se describen en [Dialectos](/es/concepts/dialects/).
+
+`@pbuilder/sdk/react` muta archivos `.tsx` y `.jsx`, y `find()` requiere una de esas dos
+extensiones en la ruta. Una ruta sin extensión se rechaza, nunca se normaliza, y cualquier otra
+extensión se rechaza con `.tsx and .jsx are the only extensions the React dialect supports`; una
+ruta `.ts` te remite a `@pbuilder/sdk/typescript`. El handle tiene todas
+las ops del [dialecto de TypeScript](/es/reference/dialects/typescript/) (`addImport`,
+`addDefaultImport`, `sortImports` y el resto) más ops de JSX y de componente, con `.modify(fn)`
+como escape para todo lo demás:
+
+```ts
+import * as react from "@pbuilder/sdk/react";
+
+// src/Button.tsx antes: const el = <Button />;
+await react
+  .find("src/Button.tsx")
+  .addImport("handleClick", "./handlers")
+  .setJsxProp("Button", "onClick", "{handleClick}");
+// -> import { handleClick } from "./handlers";
+// -> const el = <Button onClick={handleClick} />;
+```
+
+| Op | Qué hace |
+|---|---|
+| `setJsxProp(target, prop, value?)` | Asigna una prop en **el único** elemento que nombra `target`. `value` toma tres formas: `'"hi"'` (string), `'{count}'` (expresión), u omitido (shorthand booleano). |
+| `removeJsxProp(target, prop)` | Quita una prop del **único** elemento que nombra `target`. Una prop ausente es un no-op, y un `{...spread}` nunca se toca, aunque pueda traer la prop. |
+| `addJsxChild(target, jsx)` | Agrega `jsx`, un único elemento o fragmento JSX, como último hijo del **único** elemento que nombra `target`. Un hijo con el mismo texto ya presente es un no-op. |
+| `wrapJsxElement(target, wrapper)` | Envuelve el **único** elemento que nombra `target` en `wrapper`, un elemento JSX autocerrado cuyas props se conservan. Es un no-op cuando el target ya está directamente dentro de ese tag. |
+| `renameJsxElement(target, tag)` | Renombra el **único** elemento que nombra `target`, el tag de apertura y el de cierre juntos. No toca los imports. |
+| `addHookCall(component, statement)` | Inserta una sentencia en el cuerpo del componente llamado `component`, después de sus llamadas a hooks iniciales. Una sentencia idéntica ya presente es un no-op. |
+| `addComponentProp(component, name, type, opts?)` | Agrega `name: type` (`name?:` con `{ optional: true }`) al tipo de props del componente y a su parámetro desestructurado. El mismo nombre y tipo es un no-op; un tipo distinto rechaza. |
+
+Las ops de import son las del dialecto de TypeScript, con las mismas reglas, así que
+`addImport("React", "react")` imprime `import { React } from "react"`. Para
+`import React from "react"`, usa `addDefaultImport("React", "react")`.
+
+## Elegir el elemento
+
+Cada op de JSX edita exactamente un elemento, y rechaza cuando coinciden cero o varios.
+`target` es un nombre de tag (`"Button"`), o un objeto que suma props para acotar la
+coincidencia. El valor string de una prop debe ser igual al texto del inicializador del atributo
+tal como está escrito en el código, comillas incluidas; `true` coincide con la prop con cualquier
+valor, shorthand incluido:
+
+```ts
+// src/App.tsx antes:
+// <Routes>
+//   <Route path="/" element={<Home />} />
+//   <Route path="/users" element={<Users />} />
+// </Routes>
+await react
+  .find("src/App.tsx")
+  .setJsxProp({ tag: "Route", props: { path: '"/users"' } }, "caseSensitive");
+// -> <Route path="/users" element={<Users />} caseSensitive />
+```
+
+Un mensaje de rechazo nombra el tag y los nombres de las props, nunca sus valores.
+
+## Hijos, envoltorios y renombres
+
+`addJsxChild` pone el hijo en su propia línea con la indentación de sus hermanos, o en línea
+cuando el contenido del elemento está en línea. Un target autocerrado pasa a tener apertura y
+cierre. `jsx` debe ser exactamente un elemento o fragmento JSX; cualquier otra cosa se rechaza
+sin repetirla en el mensaje.
+
+```ts
+// src/App.tsx antes:
+// <Routes>
+//   <Route path="/" element={<Home />} />
+// </Routes>
+await react
+  .find("src/App.tsx")
+  .addImport("Users", "./pages/Users")
+  .addJsxChild("Routes", '<Route path="/users" element={<Users />} />');
+// -> <Routes>
+// ->   <Route path="/" element={<Home />} />
+// ->   <Route path="/users" element={<Users />} />
+// -> </Routes>
+```
+
+`wrapJsxElement` recibe un wrapper autocerrado y pone el target dentro:
+
+```ts
+// src/main.tsx antes: root.render(<App />);
+await react.find("src/main.tsx").wrapJsxElement("App", "<QueryProvider client={queryClient} />");
+// -> root.render(<QueryProvider client={queryClient}><App /></QueryProvider>);
+```
+
+`renameJsxElement` cambia el tag de apertura y el de cierre juntos. Los elementos anidados con el
+mismo tag no se tocan, y renombrar al mismo tag es un no-op:
+
+```ts
+// src/Toolbar.tsx antes: <Button onClick={save}>Save</Button>
+await react
+  .find("src/Toolbar.tsx")
+  .addImport("PrimaryButton", "./ui")
+  .renameJsxElement("Button", "PrimaryButton");
+// -> <PrimaryButton onClick={save}>Save</PrimaryButton>
+```
+
+Ninguna de estas ops agrega imports, así que combínalas con `addImport`.
+
+## Ops de componente
+
+`addHookCall` y `addComponentProp` reciben el nombre de un `component`. La op lo busca entre las
+declaraciones `function Name` de nivel superior del archivo, exportadas o no, y las arrow
+functions o function expressions de nivel superior asignadas con `const Name =`. Un componente
+envuelto (`memo(...)`, `forwardRef(...)`) no se encuentra, y cero o varias coincidencias
+rechazan.
+
+`addHookCall(component, statement)` inserta `statement` después de las llamadas a hooks
+iniciales del componente (sentencias que llaman a `useX(...)` o `React.useX(...)`), o al
+principio cuando no hay ninguna, con la indentación del cuerpo. `statement` debe ser exactamente
+una sentencia. Una sentencia idéntica ya presente en el cuerpo es un no-op, y una arrow con
+cuerpo de expresión (`() => <div />`) rechaza porque no tiene sentencias a las que agregar:
+
+```ts
+// src/Form.tsx antes:
+// export function Form() {
+//   const [name, setName] = useState("");
+//   return <form />;
+// }
+await react.find("src/Form.tsx").addHookCall("Form", "const t = useTranslation();");
+// -> export function Form() {
+// ->   const [name, setName] = useState("");
+// ->   const t = useTranslation();
+// ->   return <form />;
+// -> }
+```
+
+`addComponentProp(component, name, type, options?)` agrega `name: type`, o `name?: type` con
+`{ optional: true }`, al tipo de props del componente. Cuando el parámetro de props está
+desestructurado, también agrega `name` a la desestructuración, antes de un elemento `...rest`.
+El tipo de props es el type literal en línea del primer parámetro, o un `interface` o un `type`
+literal declarado en el mismo archivo y referenciado por nombre. Un tipo de props importado o
+sin tipar rechaza. Un componente sin parámetros recibe `({ name }: { name: type })`. El mismo
+nombre con el mismo texto de tipo es un no-op, y un tipo distinto rechaza. `type` debe ser
+exactamente un tipo:
+
+```ts
+// src/Card.tsx antes:
+// interface CardProps {
+//   title: string;
+// }
+// export function Card({ title }: CardProps) { ... }
+await react.find("src/Card.tsx").addComponentProp("Card", "subtitle", "string", { optional: true });
+// -> interface CardProps {
+// ->   title: string;
+// ->   subtitle?: string;
+// -> }
+// -> export function Card({ title, subtitle }: CardProps) { ... }
+```
+
+Dos sutilezas específicas de React:
+
+- **Precedencia sobre spreads.** Una prop insertada aterriza después de un `{...spread}` final,
+  así que **gana** en runtime bajo la precedencia por posición posterior de React:
+  `<Button {...rest} />` más `setJsxProp("Button", "onClick", "{safe}")` imprime
+  `<Button {...rest} onClick={safe} />`, y `safe` gana incluso si `rest` también provee un
+  `onClick`.
+- **Rechazo por colisión.** `addImport` sigue las
+  [reglas de colisión](/es/reference/dialects/typescript/#formas-de-import-y-archivos-barrel) de TypeScript: un `name` que ya está
+  ligado de otra forma en el archivo rechaza con
+  `a value or import binding named "X" already exists`. No hay argumento de alias para
+  esquivarlo; renombrar el binding existente o elegir otro `name` corre por tu cuenta.
+
+<Aside type="caution" title="El límite de confianza">
+El `value` de `setJsxProp`, el `jsx` de `addJsxChild`, el `wrapper` de `wrapJsxElement`, el
+`statement` de `addHookCall` y el `type` de `addComponentProp` se emiten tal cual dentro de
+código ejecutable, con el mismo límite de confianza que los strings `source` de TypeScript. El
+SDK verifica que cada uno sea un único nodo JSX, una sentencia o un tipo, y cuando no lo es lo
+rechaza sin repetirlo en el mensaje. No hace escapado ni sanitización. En contraste, los nombres de
+componente, de tag y de prop son argumentos de nombre validados y no son un canal de código
+confiable.
+</Aside>
+
+## Archivos `.jsx`
+
+Un archivo `.jsx` recibe el mismo handle que uno `.tsx`. El SDK lo parsea como JavaScript con
+JSX, así que las ops de JSX, de hooks y de imports se comportan igual que en `.tsx`:
+
+```ts
+// src/App.jsx antes:
+// export default function App() {
+//   return (
+//     <Routes>
+//       <Route path="/" element={<Home />} />
+//     </Routes>
+//   );
+// }
+await react
+  .find("src/App.jsx")
+  .addImport("Users", "./Users")
+  .addHookCall("App", "const t = useTranslation();")
+  .addJsxChild("Routes", '<Route path="/users" element={<Users />} />');
+```
+
+Un archivo `.jsx` no puede contener sintaxis de TypeScript, así que tres ops lo rechazan al
+llamarlas y dejan el archivo sin cambios: `addTypeImport`, `addComponentProp`, y
+`addClassProperty` cuando le pasas `scope` o `readonly`. Sin esas dos opciones,
+`addClassProperty` también funciona en `.jsx`. El error nombra la op y dice que esa edición
+necesita `.modify()`, por ejemplo `addComponentProp is not available for .jsx files`.
+
+## Ejemplo: agregar un `<Route>` (React)
+
+`addJsxChild` omite un hijo solo cuando ya está el mismo texto. Esta factory usa `.modify()`
+para omitir el `<Route>` cuando alguna ruta ya tiene ese `path`, sea cual sea su `element`, e
+importa la página en la misma escritura:
+
+```tsx title="src/App.tsx (antes)"
+import { Routes, Route } from "react-router-dom";
+import { Home } from "./pages/Home";
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<Home />} />
+    </Routes>
+  );
+}
+```
+
+```ts title="factory.ts"
+import { find, astLibrary } from "@pbuilder/sdk/react";
+
+export default async (input: { path: string; component: string }) => {
+  await find("src/App.tsx")
+    .addImport(input.component, `./pages/${input.component}`)
+    .modify((ast) => {
+      const routes = ast
+        .getDescendantsOfKind(astLibrary.SyntaxKind.JsxElement)
+        .find((el) => el.getOpeningElement().getTagNameNode().getText() === "Routes");
+      if (routes === undefined) {
+        throw new Error("src/App.tsx has no <Routes> element");
+      }
+
+      const exists = routes
+        .getDescendantsOfKind(astLibrary.SyntaxKind.JsxSelfClosingElement)
+        .some((el) => {
+          const attr = el.getAttribute("path");
+          return (
+            astLibrary.Node.isJsxAttribute(attr) &&
+            attr.getInitializer()?.getText() === JSON.stringify(input.path)
+          );
+        });
+      if (exists) return;
+
+      const children = routes.getJsxChildren().map((child) => child.getText()).join("").trim();
+      routes.setBodyText(`${children}\n<Route path="${input.path}" element={<${input.component} />} />`);
+    });
+};
+```
+
+```tsx title="src/App.tsx (después, con --path=/pricing --component=Pricing)"
+import { Routes, Route } from "react-router-dom";
+import { Home } from "./pages/Home";
+import { Pricing } from "./pages/Pricing";
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<Home />} />
+      <Route path="/pricing" element={<Pricing />} />
+    </Routes>
+  );
+}
+```
+
+Este factory comprueba antes de editar, así que una re-ejecución no escribe nada: la misma [idempotencia](/es/reference/dialects/typescript/#idempotencia-seguro-de-re-ejecutar) que te dan las ops nombradas.

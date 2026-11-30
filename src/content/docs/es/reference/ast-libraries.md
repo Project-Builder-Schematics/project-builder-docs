@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Cada [dialecto](/es/guides/modify/) parsea su tipo de archivo con una librería AST elegida por él. Esta página es el inventario: úsala para saber qué documentación de librería aplica al AST que recibes en `.modify()`, y cómo importar los helpers y tipos de esa librería. Para ejemplos completos, ver [Ediciones personalizadas con `.modify()`](/es/guides/modify/#ediciones-personalizadas-con-modify).
+Cada [dialecto](/es/concepts/dialects/) parsea su tipo de archivo con una librería AST elegida por él. Esta página es el inventario: úsala para saber qué documentación de librería aplica al AST que recibes en `.modify()`, y cómo importar los helpers y tipos de esa librería. Para ejemplos completos, ver [Ediciones personalizadas con `.modify()`](/es/concepts/dialects/#ediciones-personalizadas-con-modify).
 
 ## Dialectos actuales
 
@@ -24,7 +24,7 @@ Cada [dialecto](/es/guides/modify/) parsea su tipo de archivo con una librería 
 
 La columna de versión es la dependencia que declara el `package.json` del SDK, no una comprobación en tiempo de ejecución de lo que instaló tu gestor de paquetes. Tampoco tiene relación con el compilador de TypeScript que usa el SDK para su propio desarrollo.
 
-Hay dialectos de HTML, Vue y Svelte planificados; hasta que existan, edita esos archivos con [`find` de `@pbuilder/sdk/commons`](/es/guides/modify/#archivos-sin-dialecto).
+Hay dialectos de HTML, Vue y Svelte planificados; hasta que existan, edita esos archivos con [`find` de `@pbuilder/sdk/commons`](/es/concepts/dialects/#archivos-sin-dialecto).
 
 ## `astLibrary`
 

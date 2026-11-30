@@ -6,10 +6,10 @@ sidebar:
 ---
 
 `@pbuilder/sdk/aspnet` edita los archivos `.cs` de una aplicación ASP.NET Core. Su handle tiene
-todas las ops de [`@pbuilder/sdk/csharp`](/es/guides/csharp-dialect/) más `addService`, que
+todas las ops de [`@pbuilder/sdk/csharp`](/es/reference/dialects/csharp/) más `addService`, que
 registra un servicio en el contenedor de inyección de dependencias. Todas las ops se encadenan
 sobre un handle y el archivo se escribe una sola vez; ver
-[Modify](/es/guides/modify/#cómo-funciona-un-handle-de-dialecto) para cómo funciona un handle.
+[Dialectos](/es/concepts/dialects/#cómo-funciona-un-handle-de-dialecto) para cómo funciona un handle.
 
 ```csharp title="Program.cs (antes)"
 var builder = WebApplication.CreateBuilder(args);
@@ -46,7 +46,7 @@ app.Run();
 
 ## Ops heredadas de C#
 
-El handle tiene todas las ops del [dialecto C#](/es/guides/csharp-dialect/) con las mismas
+El handle tiene todas las ops del [dialecto C#](/es/reference/dialects/csharp/) con las mismas
 reglas: `addUsing`, `addBaseType`, `addMember` y `addConstructorParameter`. `find(path)` acepta
 los mismos archivos `.cs`, sea cual sea su contenido.
 
@@ -98,7 +98,7 @@ public static class DependencyInjection
 ```
 
 `serviceFrom` e `implementationFrom` agregan el `using` de cada tipo con las reglas del
-[`from`](/es/guides/csharp-dialect/#importar-con-from) del dialecto C#.
+[`from`](/es/reference/dialects/csharp/#importar-con-from) del dialecto C#.
 
 Un registro con el mismo lifetime, servicio e implementación que ya está en esas sentencias deja
 el archivo como está, así que una segunda ejecución no cambia nada:
@@ -136,14 +136,14 @@ archivo sin ese lugar falla solo cuando corre `addService`.
 Igual que en el dialecto C#, `.modify(fn)` le pasa a `fn` el `CsharpDocument` vivo. Parsea su
 `text` con `astLibrary` (`web-tree-sitter`) y el `language` exportado, y luego reemplaza `text`.
 Hay un ejemplo completo en
-[Ediciones a medida con `.modify()`](/es/guides/csharp-dialect/#ediciones-a-medida-con-modify).
+[Ediciones a medida con `.modify()`](/es/reference/dialects/csharp/#ediciones-a-medida-con-modify).
 Úsalo para registros que `addService` no escribe, como `AddDbContext<ShopDb>(...)` o un registro
 con una lambda de fábrica.
 
 ## Próximos pasos
 
-- [Dialecto C#](/es/guides/csharp-dialect/): las reglas completas de las ops heredadas.
-- [Dialecto MSBuild](/es/guides/msbuild-dialect/): referencia los proyectos que declaran estos
+- [Dialecto C#](/es/reference/dialects/csharp/): las reglas completas de las ops heredadas.
+- [Dialecto MSBuild](/es/reference/dialects/msbuild/): referencia los proyectos que declaran estos
   tipos.
 - [Librerías AST](/es/reference/ast-libraries/): qué librería y qué versión respalda cada
   dialecto.

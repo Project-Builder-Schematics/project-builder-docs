@@ -10,7 +10,7 @@ sidebar:
 solución .NET, como los puertos y adaptadores de una arquitectura hexagonal, donde una clase
 adaptadora implementa un puerto, recibe sus dependencias en su constructor primario e importa los
 namespaces que necesita. Todas las ops se encadenan sobre un handle y el archivo se escribe una
-sola vez; ver [Modify](/es/guides/modify/#cómo-funciona-un-handle-de-dialecto) para cómo
+sola vez; ver [Dialectos](/es/concepts/dialects/#cómo-funciona-un-handle-de-dialecto) para cómo
 funciona un handle.
 
 ```csharp title="src/Shop.Infrastructure/SqlOrders.cs (antes)"
@@ -47,8 +47,8 @@ public class SqlOrders(ShopDb db) : IOrders
 
 Todas las ops son idempotentes: si ejecutas la misma factory otra vez, el archivo no cambia. Para
 registrar servicios en una aplicación ASP.NET Core, usa el
-[dialecto ASP.NET](/es/guides/aspnet-dialect/), que tiene estas cuatro ops más `addService`. Los
-archivos de proyecto (`.csproj`) son del [dialecto MSBuild](/es/guides/msbuild-dialect/).
+[dialecto ASP.NET](/es/reference/dialects/aspnet/), que tiene estas cuatro ops más `addService`. Los
+archivos de proyecto (`.csproj`) son del [dialecto MSBuild](/es/reference/dialects/msbuild/).
 
 ## Archivos
 
@@ -372,12 +372,12 @@ public class Orders
 ```
 
 Las reglas generales de las ediciones a medida están en
-[Modify](/es/guides/modify/#reglas-para-las-ediciones-personalizadas).
+[Dialectos](/es/concepts/dialects/#reglas-para-las-ediciones-personalizadas).
 
 ## Próximos pasos
 
-- [Dialecto ASP.NET](/es/guides/aspnet-dialect/): todas las ops de esta página más `addService`.
-- [Dialecto MSBuild](/es/guides/msbuild-dialect/): agrega referencias de proyecto a archivos
+- [Dialecto ASP.NET](/es/reference/dialects/aspnet/): todas las ops de esta página más `addService`.
+- [Dialecto MSBuild](/es/reference/dialects/msbuild/): agrega referencias de proyecto a archivos
   `.csproj`.
 - [Librerías AST](/es/reference/ast-libraries/): qué librería y qué versión respalda cada
   dialecto.

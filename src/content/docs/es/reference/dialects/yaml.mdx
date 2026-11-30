@@ -10,7 +10,7 @@ por su ruta. Las ops cambian solo el nodo indicado, así que los comentarios, el
 claves, las anclas, los tags y los estilos sobreviven a la edición, cosa que no pasaría si
 reescribieras el archivo entero con `replaceContent`. El handle funciona como el de cualquier
 otro dialecto (un AST vivo, una escritura por flush); consulta
-[Modify](/es/guides/modify/#cómo-funciona-un-handle-de-dialecto) para ese modelo.
+[Dialectos](/es/concepts/dialects/#cómo-funciona-un-handle-de-dialecto) para ese modelo.
 
 ```ts
 import * as yaml from "@pbuilder/sdk/yaml";
@@ -32,7 +32,7 @@ await yaml
 ```
 
 El dialecto tiene 25 ops con nombre: las 15 ops estructurales que comparte con el
-[dialecto JSON](/es/guides/json-dialect/), más ops para comentarios, anclas y alias,
+[dialecto JSON](/es/reference/dialects/json/), más ops para comentarios, anclas y alias,
 presentación y documentos.
 
 ## Rutas y valores
@@ -104,7 +104,7 @@ Las directivas (`%YAML`, `%TAG`) y las líneas en blanco no tienen op con nombre
 
 ## Ops estructurales
 
-Son las 15 ops del [dialecto JSON](/es/guides/json-dialect/), con las mismas firmas y las
+Son las 15 ops del [dialecto JSON](/es/reference/dialects/json/), con las mismas firmas y las
 mismas reglas. Lee "objeto" como **mapping** y "array" como **sequence**. Cada una acepta además
 la opción `{ document }` como último argumento.
 
@@ -392,11 +392,11 @@ Una edición hecha con `.modify()` cuenta como tocar su documento, así que ese 
 a serializar con las normalizaciones de
 [Cómo se imprime el archivo](#cómo-se-imprime-el-archivo). Las reglas generales de las ediciones
 personalizadas (opera solo sobre el AST que recibes, `.modify()` no es un sandbox) están en
-[Modify](/es/guides/modify/#reglas-para-las-ediciones-personalizadas).
+[Dialectos](/es/concepts/dialects/#reglas-para-las-ediciones-personalizadas).
 
 ## Para ir más lejos
 
-- [Dialecto JSON](/es/guides/json-dialect/): las reglas completas de las 15 ops estructurales.
+- [Dialecto JSON](/es/reference/dialects/json/): las reglas completas de las 15 ops estructurales.
 - [Librerías AST](/es/reference/ast-libraries/): qué librería y qué versión respaldan cada
   dialecto.
 - La [guía del dialecto YAML](https://github.com/Project-Builder-Schematics/project-builder-sdk/blob/main/docs/guides/yaml-dialect.md)
