@@ -349,9 +349,12 @@ Each of these stops the sync or the run before it writes anything.
 | Error code | Exit | Cause | Fix |
 | --- | --- | --- | --- |
 | `sync_local_dialect_sdk_name` | 3 | The key is the name of an SDK dialect, such as `json`: `the local dialect "json" has the name of one of the SDK's dialects, which are never declared` | Pick a name that no SDK dialect uses |
-| `invalid_input` | 2 | The conformance file sits outside the base file's folder: `the local dialect "ini" has the conformance file "./tests/ini-conformance.ts" outside the folder of its base file`. After an earlier good sync, `builder execute` stops with the same error and the fix `fix this declaration in project-builder.json, then re-run 'builder sync'` | Move the fixture into the base file's folder |
-| — | 2 | The base file sits at the workspace root (`… has its base file "./ini.ts" at the workspace root`) or outside the workspace (`… has the path "../shared/ini/index.ts" outside the workspace`) | Put the base file in a folder inside the workspace |
+| `invalid_input` | 2 | The conformance file sits outside the base file's folder: `the local dialect "ini" has the conformance file "./tests/ini-conformance.ts" outside the folder of its base file`. `builder execute` stops with the same error | `move the conformance file into dialects/ini/, the folder of its base file, then re-run 'builder sync'` |
+| `invalid_input` | 2 | The base file sits at the workspace root: `the local dialect "ini" has its base file "./ini.ts" at the workspace root` | `move the base file into a folder of its own, such as dialects/ini/, then re-run 'builder sync'` |
+| `invalid_input` | 2 | The base file is outside the workspace: `the local dialect "ini" has the path "../shared/ini/index.ts" outside the workspace` | `point "path" at a file inside the workspace, then re-run 'builder sync'` |
 | `sync_local_dialect_unhashable` | 3 | The folder holds a symlink: `the folder "dialects/ini" of the local dialect "ini" holds the symlink "dialects/ini/shared.ts"` | Replace the symlink with a regular file |
 | `sync_dialect_fails_fixture` | 3 | The dialect fails a fixture case, for example `case "round_trip": A-11: print(parse(source)) must give back the source byte for byte`. No Lock is written, and an existing Lock stays unchanged | Fix the dialect so the case passes |
 | `sync_dialect_fails_fixture` | 3 | The declaration has no `conformance` key: `…its declaration names no conformance file` | Add `conformance` to the declaration |
 | `sync_dialect_fails_fixture` | 3 | The `conformance` file does not exist: `…its conformance file "./dialects/ini/missing.ts" does not exist` | Point `conformance` at the file that exports the fixture |
+
+The fix lines of the three `invalid_input` rows are the ones `builder` v0.19.10 prints, in `builder sync` and `builder execute` alike.

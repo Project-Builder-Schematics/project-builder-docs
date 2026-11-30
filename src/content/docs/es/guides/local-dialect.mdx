@@ -349,9 +349,12 @@ son una barrera de seguridad.
 | Código de error | Salida | Causa | Solución |
 | --- | --- | --- | --- |
 | `sync_local_dialect_sdk_name` | 3 | La clave es el nombre de un dialecto del SDK, como `json`: `the local dialect "json" has the name of one of the SDK's dialects, which are never declared` | Elige un nombre que ningún dialecto del SDK use |
-| `invalid_input` | 2 | El archivo de conformidad está fuera de la carpeta del archivo base: `the local dialect "ini" has the conformance file "./tests/ini-conformance.ts" outside the folder of its base file`. Después de una sincronización correcta anterior, `builder execute` se detiene con el mismo error y la solución `fix this declaration in project-builder.json, then re-run 'builder sync'` | Mueve el fixture a la carpeta del archivo base |
-| — | 2 | El archivo base está en la raíz del workspace (`… has its base file "./ini.ts" at the workspace root`) o fuera del workspace (`… has the path "../shared/ini/index.ts" outside the workspace`) | Pon el archivo base en una carpeta dentro del workspace |
+| `invalid_input` | 2 | El archivo de conformidad está fuera de la carpeta del archivo base: `the local dialect "ini" has the conformance file "./tests/ini-conformance.ts" outside the folder of its base file`. `builder execute` se detiene con el mismo error | `move the conformance file into dialects/ini/, the folder of its base file, then re-run 'builder sync'` |
+| `invalid_input` | 2 | El archivo base está en la raíz del workspace: `the local dialect "ini" has its base file "./ini.ts" at the workspace root` | `move the base file into a folder of its own, such as dialects/ini/, then re-run 'builder sync'` |
+| `invalid_input` | 2 | El archivo base está fuera del workspace: `the local dialect "ini" has the path "../shared/ini/index.ts" outside the workspace` | `point "path" at a file inside the workspace, then re-run 'builder sync'` |
 | `sync_local_dialect_unhashable` | 3 | La carpeta contiene un enlace simbólico: `the folder "dialects/ini" of the local dialect "ini" holds the symlink "dialects/ini/shared.ts"` | Reemplaza el enlace simbólico por un archivo normal |
 | `sync_dialect_fails_fixture` | 3 | El dialecto falla un caso del fixture, por ejemplo `case "round_trip": A-11: print(parse(source)) must give back the source byte for byte`. No se escribe ningún Lock, y un Lock existente queda sin cambios | Corrige el dialecto para que el caso pase |
 | `sync_dialect_fails_fixture` | 3 | La declaración no tiene la clave `conformance`: `…its declaration names no conformance file` | Agrega `conformance` a la declaración |
 | `sync_dialect_fails_fixture` | 3 | El archivo `conformance` no existe: `…its conformance file "./dialects/ini/missing.ts" does not exist` | Apunta `conformance` al archivo que exporta el fixture |
+
+Las líneas de solución de las tres filas `invalid_input` son las que imprime `builder` v0.19.10, tanto en `builder sync` como en `builder execute`.
