@@ -29,10 +29,26 @@ function lastCommitDate(url) {
 // https://astro.build/config
 export default defineConfig({
 	site: 'https://schematics.pbuilder.dev',
-	redirects: {
-		'/guides/dry-run': '/guides/pending-directives/',
-		'/es/guides/dry-run': '/es/guides/pending-directives/',
-	},
+	redirects: Object.fromEntries(
+		Object.entries({
+			'/guides/dry-run': '/guides/pending-directives/',
+			'/guides/modify': '/concepts/dialects/',
+			'/guides/json-dialect': '/reference/dialects/json/',
+			'/guides/yaml-dialect': '/reference/dialects/yaml/',
+			'/guides/css-dialect': '/reference/dialects/css/',
+			'/guides/nestjs-dialect': '/reference/dialects/nestjs/',
+			'/guides/angular-dialect': '/reference/dialects/angular/',
+			'/guides/csharp-dialect': '/reference/dialects/csharp/',
+			'/guides/aspnet-dialect': '/reference/dialects/aspnet/',
+			'/guides/msbuild-dialect': '/reference/dialects/msbuild/',
+			'/guides/mutation-verbs': '/reference/mutation-verbs/',
+			'/getting-started/testing': '/guides/testing/',
+			'/getting-started/how-it-works': '/concepts/how-it-works/',
+		}).flatMap(([from, to]) => [
+			[from, to],
+			[`/es${from}`, `/es${to}`],
+		]),
+	),
 	integrations: [
 		starlight({
 			title: 'Project Builder',
@@ -94,19 +110,68 @@ export default defineConfig({
 					label: 'Start Here',
 					translations: { es: 'Primeros pasos' },
 					collapsed: false,
-					items: [{ autogenerate: { directory: 'getting-started' } }],
+					items: [
+						'getting-started/overview',
+						'getting-started/installation',
+						'getting-started/your-first-schematic',
+						'guides/evaluate-without-sdk',
+						'guides/ai-agents',
+					],
 				},
 				{
-					label: 'Guides',
-					translations: { es: 'Guías' },
+					label: 'Author schematics',
+					translations: { es: 'Escribir schematics' },
 					collapsed: false,
-					items: [{ autogenerate: { directory: 'guides' } }],
+					items: [
+						'guides/templates',
+						'guides/scaffolding',
+						'guides/testing',
+						'guides/type-generation',
+						'guides/pending-directives',
+						'guides/error-handling',
+						'guides/local-dialect',
+					],
+				},
+				{
+					label: 'Run & operate',
+					translations: { es: 'Ejecutar y operar' },
+					collapsed: false,
+					items: ['guides/external-collections'],
+				},
+				{
+					label: 'Concepts',
+					translations: { es: 'Conceptos' },
+					collapsed: false,
+					items: ['concepts/how-it-works', 'concepts/dialects'],
 				},
 				{
 					label: 'Reference',
 					translations: { es: 'Referencia' },
 					collapsed: false,
-					items: [{ autogenerate: { directory: 'reference' } }],
+					items: [
+						{
+							label: 'CLI',
+							translations: { es: 'CLI' },
+							collapsed: true,
+							items: [
+								'reference/cli-commands',
+								'reference/cli-output-and-errors',
+								'reference/project-builder-json',
+							],
+						},
+						{
+							label: 'SDK',
+							translations: { es: 'SDK' },
+							collapsed: true,
+							items: ['reference/mutation-verbs', 'reference/ast-libraries'],
+						},
+						{
+							label: 'Dialects',
+							translations: { es: 'Dialectos' },
+							collapsed: true,
+							autogenerate: { directory: 'reference/dialects' },
+						},
+					],
 				},
 				{
 					label: 'Roadmap',
