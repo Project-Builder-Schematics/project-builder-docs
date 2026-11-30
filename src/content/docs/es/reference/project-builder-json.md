@@ -93,6 +93,41 @@ Dentro de un contenedor de schematics, la clave `schematics` está reservada par
 
 Todas las rutas son relativas al workspace y deben quedar dentro de él.
 
+### Roles
+
+Una entrada de schematic que el propio Manifest define puede declarar un `role`. Esto vale para una entrada de ruta en un contenedor de schematics (`{ "path": ... }`) y para un registro inline bajo la clave reservada `schematics` (por ejemplo `{ "inputs": {} }`). El campo significa lo mismo que `role` en una entrada de `collection.json`. Requiere la CLI v0.19.9 o posterior: las versiones anteriores ignoraban un `role` en `project-builder.json` y trataban cada uno de esos schematics como generador, así que `builder execute` ejecutaba un schematic de evaluación y `builder info` lo listaba como seleccionable.
+
+| Valor | Qué hace la CLI con el schematic |
+|---|---|
+| `generator` | El valor por defecto. `builder execute` lo ejecuta, y `builder validate` informa su Plan como comprobación de drift. |
+| `evaluation` | `builder validate` lo ejecuta e informa sus hallazgos. `builder execute` lo rechaza con `execute_schematic_not_executable` (razón `schematic_role_evaluation`), código de salida 2. |
+| `setup`, `teardown` | Un schematic de ciclo de vida. Solo se ejecuta en su momento del ciclo de vida, así que `builder execute` lo rechaza con `execute_schematic_not_executable` (razón `schematic_role_lifecycle`), código de salida 2. |
+
+Una entrada sin `role`, o con `"role": null`, es un generador. `builder info <collection>` lista cada schematic con su rol, y solo los generadores son seleccionables.
+
+```json
+{
+  "collections": {
+    "default": {
+      "api-endpoint": { "path": "./schematics/api-endpoint" },
+      "hex-boundaries": { "path": "./schematics/hex-boundaries", "role": "evaluation" }
+    }
+  }
+}
+```
+
+Aquí `builder validate default:hex-boundaries`, o `builder validate` sin argumento, ejecuta `hex-boundaries` e informa sus hallazgos. `builder execute default:hex-boundaries` falla con `execute_schematic_not_executable`.
+
+El valor debe ser uno de los cuatro strings exactos. Cualquier otro valor, como `""`, `"Generator"`, `"linter"`, un número, un objeto o un array, invalida toda la definición de la colección, así que se rechaza cada schematic de esa colección, no solo el que declara el rol. La CLI termina con código 3 y razón `schematic_role_unknown`. `builder execute` y `builder validate <collection>:<schematic>` informan `collection_definition_invalid`; `builder info` y `builder validate` sin argumento informan `info_collection_definition_invalid`. El detalle nombra el schematic y el valor tal como está escrito:
+
+```text
+schematic "hex-boundaries" declares the role "linter"; a role is generator, setup, teardown or evaluation
+```
+
+Para corregirlo, fija el rol en `generator`, `setup`, `teardown` o `evaluation`, o quítalo para un generador.
+
+`builder execute` y `builder validate` no ejecutan un schematic registrado solo inline. Por eso, un registro inline declarado como evaluación hace que `builder validate` sin argumento falle con `execute_unsupported_registration`, código de salida 2, el mismo error que da `builder execute` para él. Registra un schematic de evaluación como entrada de ruta o en un `collection.json`.
+
 ## `settings`
 
 | Clave | Tipo | Por defecto | Valores |

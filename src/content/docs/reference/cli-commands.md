@@ -556,7 +556,7 @@ For a generator, validate is a drift check. It reports the generator's Plan as `
   the Plan is the fix: run the generator with builder execute and the same inputs to apply it
 ```
 
-For an evaluation schematic, one whose entry in `collection.json` declares `"role": "evaluation"`, validate reports every finding the schematic returned, with its rule, severity, message, path and fix. The check fails when at least one finding has the severity `error`, and passes when every finding is a warning. Evaluation schematics need `@pbuilder/sdk` 0.20.0 or later.
+For an evaluation schematic, one whose entry declares `"role": "evaluation"`, validate reports every finding the schematic returned, with its rule, severity, message, path and fix. The check fails when at least one finding has the severity `error`, and passes when every finding is a warning. Evaluation schematics need `@pbuilder/sdk` 0.20.0 or later. The entry can be in a `collection.json` or in `project-builder.json`, as a path entry or an inline registration (CLI v0.19.9 or later); see [Roles](/reference/project-builder-json/#roles). An evaluation registered only inline cannot run: `builder validate` fails with `execute_unsupported_registration`.
 
 ```text
 error hello-content hello.txt — hello.txt must say hello (fix: default:greet) [evals:check]
