@@ -181,6 +181,7 @@ A failed `init` leaves the outputs written before the failure on disk. Once fixe
 |---|---|---|---|
 | `execute_ambiguous_registration` | 2 | registration is ambiguous | Note: resolve the collection or schematic to a single registration mode |
 | `execute_collection_not_found` | 2 | collection not found in project-builder.json | Note: check `project-builder.json` for the registered collection name |
+| `execute_dialect_cache_changed` | 3 | a dialect's cache copy changed since it was unpacked | Fix: run `builder sync` or `builder sync --frozen` to fetch the dialect's copy again. See [Publish and use a dialect package](/guides/published-dialect/#the-cache-check) |
 | `execute_dry_run_sdk_link_stale` (`sdk_link_on_factory_path`) | 4 | a Dry Run cannot use the chosen SDK: the workspace's node_modules/@pbuilder/sdk link is on the schematic's resolution path and points at another SDK | Fix: run without `--dry-run`, which repoints `node_modules/@pbuilder/sdk` to the chosen SDK; or delete `node_modules/@pbuilder/sdk` and run the Dry Run again. See [Dry run](/reference/cli-commands/#dry-run) |
 | `execute_interactive_needs_terminal` (`terminal_absent`) | 2 | --interactive needs a terminal to prompt for inputs | Fix: pass the inputs as flags: `builder execute <collection>:<schematic> --<name>=<value>`, or run in a terminal |
 | `execute_invalid_factory_pointer` | 2 | schematic's factory pointer does not parse | Note: edit `collection.json`'s factory to `<module>#<export>` |

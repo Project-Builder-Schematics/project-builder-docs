@@ -1,0 +1,278 @@
+---
+title: Publicar y usar un paquete de dialecto
+description: Distribuye un dialecto como paquete npm, decláralo con un rango de versiones en project-builder.json, fíjalo en el Lock con builder sync y úsalo desde un schematic.
+sidebar:
+  order: 13
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Un dialecto publicado es un dialecto que vive en un paquete npm. Publícalo cuando varios
+workspaces necesiten el mismo dialecto y copiar su carpeta en cada uno haría que las copias se
+desalineen. Si solo un workspace lo necesita, un [dialecto local](/es/guides/local-dialect/) es
+más simple.
+
+Un workspace que usa el paquete lo declara en el Manifest (`project-builder.json`) con un rango de
+versiones. `builder sync` descarga una versión que cumple el rango, ejecuta el fixture de
+conformidad del paquete y fija la versión en el Lock (`project-builder-lock.json`). Después, un
+schematic importa el dialecto por el nombre del paquete.
+
+Esta página usa un dialecto `ini` con una op, `setKey`, publicado como `@e2e-test/dialect-ini`.
+Cada archivo y cada mensaje de abajo salen de una ejecución de estos pasos.
+
+## Requisitos
+
+Necesitas la CLI `builder` v0.19.7 o posterior y `@pbuilder/sdk` 0.21.0 o posterior. Los pasos de
+esta página se ejecutaron exactamente con esas dos versiones, contra un registro local compatible
+con npm. El workspace declara el SDK en su `package.json`, tal como lo escribe
+`builder init --package-manager npm`.
+
+## El paquete
+
+Un paquete de dialecto tiene cuatro partes: un `package.json`, un archivo base que llama a
+`defineDialect`, el código del AST y un fixture de conformidad.
+
+```json title="package.json"
+{
+  "name": "@e2e-test/dialect-ini",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": { ".": "./index.js", "./conformance": "./conformance.js" },
+  "files": ["index.js", "ast.js", "conformance.js"],
+  "peerDependencies": { "@pbuilder/sdk": "^0.21.0" }
+}
+```
+
+- `exports` lista el archivo base como `.` y el fixture como `./conformance`. La sincronización
+  falla cuando el paquete no tiene el export `./conformance`.
+- El paquete nombra `@pbuilder/sdk` solo como dependencia peer. Un paquete que lo lista en
+  `dependencies` hace fallar la sincronización, porque traería su propia copia del SDK.
+- Este paquete no tiene otras dependencias.
+
+`index.js` llama a `defineDialect` de `@pbuilder/sdk/dialect`. El `name` debe ser el nombre del
+paquete. El fixture lee `find` y `astLibrary` de este módulo, así que exporta ambos:
+
+```js title="index.js"
+import { defineDialect } from "@pbuilder/sdk/dialect";
+import * as ast from "./ast.js";
+
+export * as astLibrary from "./ast.js";
+
+export const ini = defineDialect({
+  name: "@e2e-test/dialect-ini",
+  extensions: [".ini"],
+  ast: { parse: ast.parse, print: ast.print },
+  ops: { setKey: ast.setKey },
+});
+
+export const find = ini.find;
+```
+
+`ast.js` contiene el parser, el printer y la op. `print(parse(source))` debe devolver el texto
+original byte por byte:
+
+```js title="ast.js"
+export function parse(source) {
+  return { lines: source.split(/(?<=\n)/) };
+}
+
+export function print(ast) {
+  return ast.lines.join("");
+}
+
+export function setKey(ast, section, key, value) {
+  let current = null;
+  let lastInSection = -1;
+  for (let i = 0; i < ast.lines.length; i++) {
+    const text = ast.lines[i].replace(/\r?\n$/, "");
+    const eol = ast.lines[i].slice(text.length);
+    const header = /^\[(.*)\]\s*$/.exec(text);
+    if (header) { current = header[1]; if (current === section) lastInSection = i; continue; }
+    if (current !== section) continue;
+    lastInSection = i;
+    if (new RegExp("^" + key + "\\s*=").test(text)) {
+      ast.lines[i] = key + "=" + value + eol;
+      return;
+    }
+  }
+  const line = key + "=" + value + "\n";
+  if (lastInSection >= 0) ast.lines.splice(lastInSection + 1, 0, line);
+  else ast.lines.push("[" + section + "]\n", line);
+}
+```
+
+`conformance.js` exporta por defecto el fixture. Contiene el dialecto, textos de muestra, el
+módulo base completo, la librería de AST que el módulo debe exponer y un ejercicio de la librería:
+
+```js title="conformance.js"
+import * as module from "./index.js";
+import * as expectedAstLibrary from "./ast.js";
+
+export default {
+  dialect: module.ini,
+  samples: ["[server]\nport=80\n"],
+  module,
+  expectedAstLibrary,
+  libraryExercise: {
+    path: "example.ini",
+    seed: "[server]\nport=80\n",
+    expect: "[server]\nport=8080\n",
+    modify: (ast, library) => library.setKey(ast, "server", "port", "8080"),
+  },
+};
+```
+
+Publica el paquete con `npm publish`. La sincronización carga el dialecto desde
+`@pbuilder/sdk/dialect` sin una carpeta `node_modules` en el paquete.
+
+## Declararlo en el Manifest
+
+En el workspace que usa el dialecto, agrega una entrada en `dialects`. La clave es el nombre del
+paquete y el valor indica el registro y un rango de versiones:
+
+```json title="project-builder.json"
+"collections": { "default": { "set-ini": { "path": "./schematics/set-ini" } } },
+"dialects": { "@e2e-test/dialect-ini": { "registry": "npm", "range": "^1.0.0" } }
+```
+
+## Sincronizar
+
+```sh
+builder sync
+```
+
+La primera sincronización termina con código 0 e imprime `wrote project-builder-lock.json`. Descarga
+el paquete, ejecuta el fixture una vez y fija la versión en el Lock:
+
+```json title="project-builder-lock.json"
+"dialects": { "@e2e-test/dialect-ini": { "version": "1.0.0", "integrity": "sha512-…", "source": { "ecosystem": "npm", "registry": "…" }, "declaredBy": ["."] } }
+```
+
+El Lock también fija la versión del SDK. La sincronización escribe el paquete en la caché de builder
+bajo `npm/@e2e-test/dialect-ini/1.0.0/`, junto a un archivo `digests` con un `sha512` por archivo y
+un archivo `integrity`. No instala nada en el workspace: no existe `node_modules/@e2e-test`.
+
+Una segunda `builder sync` sin cambios imprime otra vez `wrote project-builder-lock.json`, no
+ejecuta el fixture y deja el Lock byte por byte igual.
+
+`builder sync --frozen` instala lo que fija el Lock. Sin cambios, termina con código 0, imprime
+`installed what project-builder-lock.json pins`, no ejecuta el fixture y deja el Lock como estaba.
+
+## Usarlo desde un schematic
+
+La factory importa el dialecto por el nombre del paquete:
+
+```ts title="schematics/set-ini/factory.ts"
+import type { Input } from "./schema.generated.ts";
+import { ini } from "@e2e-test/dialect-ini";
+
+export default async (input: Input) => {
+  await ini.find(input.file).setKey(input.section, input.key, input.value);
+};
+```
+
+El schema y el paso de codegen son los mismos que en la
+[guía de dialecto local](/es/guides/local-dialect/#usarlo-desde-un-schematic): da un `label` a cada
+propiedad y ejecuta `pbuilder-codegen` sobre la carpeta del schematic.
+
+El schematic edita un archivo que ya debe existir:
+
+```sh
+printf '[server]\nport=80\n' > app.ini
+```
+
+Previsualiza la ejecución primero. `--dry-run` es una opción global, así que va justo después de
+`execute`:
+
+```sh
+builder execute --dry-run default:set-ini --file=app.ini --section=server --key=port --value=8080
+```
+
+La previsualización termina con código 0, imprime `✓ done — 1 modify`, planifica
+`[{"class":"modify","path":"app.ini"}]`, advierte `warn_dry_run` y deja `app.ini` como estaba.
+Después, ejecútalo de verdad:
+
+```sh
+builder execute default:set-ini --file=app.ini --section=server --key=port --value=8080
+```
+
+Imprime `✓ done — 1 modify`, termina con código 0 y `app.ini` queda como `[server]\nport=8080\n`.
+
+## Versiones y rangos
+
+`builder sync` toma la versión más baja que cumple el rango. De ahí se siguen dos cosas.
+
+**Una versión nueva dentro del rango no se toma.** Con el Lock fijando 1.0.0 y el rango `^1.0.0`,
+publicar 1.1.0 no cambia nada: una `builder sync` simple termina con código 0, conserva 1.0.0, no
+ejecuta el fixture y deja el Lock byte por byte igual. Para pasar a 1.1.0, cambia el rango a
+`^1.1.0`.
+
+**Un cambio de rango necesita una sincronización simple.** Después de cambiar el rango,
+`builder sync --frozen` termina con código 3 y el Lock queda como estaba:
+
+```text
+✗ [CLI] the Manifest and the Lock disagree: project-builder-lock.json was resolved from other Manifest inputs
+  sync_lock_drift
+  Fix: run 'builder sync' to resolve the Manifest and rewrite project-builder-lock.json
+```
+
+Una `builder sync` simple fija entonces la versión nueva y ejecuta el fixture una vez para ella. La
+carpeta de la versión anterior queda en la caché de builder.
+
+### Una versión que falla el fixture
+
+Supón que la 1.2.0 del paquete falla el fixture: su `print` une las líneas con `"\n"`, así que los
+finales CRLF no se conservan. Con el Lock fijando 1.1.0 y el rango `^1.1.0`, la sincronización
+nunca mira la 1.2.0. Con el rango `^1.2.0`, la sincronización termina con código 3 y el Lock queda
+sin cambios:
+
+```text
+✗ [SDK] the dialect "@e2e-test/dialect-ini" at version 1.2.0 fails the conformance fixture: case "round_trip": A-11: print(parse(source)) must give back the source byte for byte
+  sync_dialect_fails_fixture
+  ask the dialect's author for a version that passes the conformance fixture, then narrow its range
+```
+
+La versión rechazada puede quedar descomprimida en la caché de builder. Si vuelves a sincronizar,
+el fixture se ejecuta otra vez y falla igual.
+
+Publicar una 1.2.1 correcta no lo arregla por sí solo. Con el rango todavía en `^1.2.0`, la
+sincronización sigue eligiendo la 1.2.0, la versión más baja del rango, y falla. Acota el rango para
+excluir la versión defectuosa, aquí `^1.2.1`. La sincronización termina entonces con código 0, fija
+la 1.2.1 y ejecuta el fixture una vez para ella.
+
+## La comprobación de la caché
+
+Antes de cada ejecución, el motor comprueba que la copia del paquete en la caché de builder siga
+coincidiendo con lo que se descomprimió. Cuando la copia cambió, `builder execute` se detiene antes
+de que corra la factory, con o sin `--dry-run`. Termina con código 3, deja tus archivos sin cambios
+e imprime una línea JSON que nombra el dialecto:
+
+```text
+{"error":{"code":"execute_dialect_cache_changed","op":"native.execute","message":"the Frame stopped before its factory ran: dialect \"@e2e-test/dialect-ini\": its cache copy changed since it was unpacked; run `builder sync`","suggestions":["run 'builder sync' to fetch the dialect's copy again"],"reason":"workspace_inconsistent","layer":"engine","detail":"","log_written":false},"warnings":[]}
+```
+
+Ejecuta `builder sync` o `builder sync --frozen`. Cualquiera de las dos restaura la copia a los
+bytes publicados, elimina los archivos que se le agregaron, no ejecuta el fixture y deja el Lock
+byte por byte igual. Después, `builder execute` vuelve a funcionar.
+
+<Aside type="caution" title="No es una barrera de seguridad">
+Esta comprobación asegura que el código de dialecto que se ejecuta es el que fija el Lock. Es una
+comprobación de consistencia, no una barrera de seguridad.
+</Aside>
+
+## Errores que puedes ver
+
+Cada uno de estos detiene la sincronización o la ejecución antes de que escriba nada. Una
+sincronización fallida no escribe Lock.
+
+| Código de error | Salida | Causa | Solución |
+| --- | --- | --- | --- |
+| `sync_dialect_fails_fixture` | 3 | El dialecto falla un caso del fixture, por ejemplo `case "round_trip": A-11: print(parse(source)) must give back the source byte for byte` | Pide al autor del dialecto una versión que pase el fixture de conformidad y luego acota su rango |
+| `sync_dialect_fails_fixture` | 3 | El `name` de `defineDialect` no es el nombre del paquete: `case "name_mismatch": A-16: the dialect's name is not the name of its package` | Pon en `name` el nombre del paquete |
+| `sync_dialect_fails_fixture` | 3 | El paquete no tiene el export `./conformance`: `case "fixture_missing": CA-13: the package exports no ./conformance fixture` | Exporta el fixture como `./conformance` |
+| `sync_dialect_own_sdk` | 3 | El paquete trae su propia copia del SDK: `the dialect "@e2e-test/ini-ownsdk" at version 1.0.0 fails the sync as bringing its own copy of the SDK` | Pide al autor del dialecto que nombre @pbuilder/sdk solo como dependencia peer |
+| `sync_dialect_wildcard_export` | 3 | El paquete exporta un subpath con comodín: `…exports the wildcard subpath "./*"; a Frame can only reach subpaths it can list` | Pide al autor del dialecto que liste cada subpath de exports de forma explícita |
+| `sync_resolution_conflict` | 3 | Ninguna versión del SDK satisface al workspace y al dialecto: `the workspace requires the SDK in the range "^0.21.0"; "@e2e-test/ini-sdkmajor" requires the SDK in the range "^1.0.0"` | Alinea los rangos que nombra el fallo, en project-builder.json o eligiendo otras versiones de librería |
+| `sync_fixture_could_not_run` | 5 | El fixture no pudo ejecutarse: `the conformance fixture could not run on the dialect "@e2e-test/ini-crash" at version 1.0.0` | Vuelve a ejecutar `builder sync`; si sigue pasando, comprueba que el Bun del SDK pueda iniciar |
+| `sync_lock_drift` | 3 | `builder sync --frozen` después de un cambio en el Manifest, como un rango nuevo | Ejecuta `builder sync` para resolver el Manifest y reescribir el Lock |
+| `execute_dialect_cache_changed` | 3 | La copia en caché de un dialecto cambió desde que se descomprimió | Ejecuta `builder sync` o `builder sync --frozen` para descargar de nuevo la copia del dialecto |

@@ -198,6 +198,9 @@ Dos diferencias con una edición de dialecto:
   `.csproj`, `.props`, `.targets` y `.slnx`.
 - [Librerías AST](/es/reference/ast-libraries/): qué librería y versión respaldan a cada
   dialecto, y cómo las expone `astLibrary`.
+- [Publicar y usar un paquete de dialecto](/es/guides/published-dialect/): distribuye un dialecto como
+  paquete npm y decláralo en `project-builder.json` con un rango de versiones. Para un dialecto que
+  vive en un solo workspace, consulta [Escribir un dialecto local](/es/guides/local-dialect/).
 - Construir un dialecto propio es una superficie para contribuidores. Todo dialecto debe
   exportar su librería completa como `astLibrary`, y su fixture de conformance debe pasar el
   módulo real y un ejercicio de la librería. Ver la
