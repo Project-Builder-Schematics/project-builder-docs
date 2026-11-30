@@ -21,7 +21,7 @@ Cada archivo y cada mensaje de abajo salen de una ejecución de estos pasos.
 
 ## Requisitos
 
-Necesitas la CLI `builder` v0.19.3 o posterior y `@pbuilder/sdk` 0.20.0 o posterior. Los pasos de
+Necesitas la CLI `builder` v0.19.6 o posterior y `@pbuilder/sdk` 0.20.0 o posterior. Los pasos de
 esta página se ejecutaron exactamente con esas dos versiones. Para comprobar el fixture a mano
 también necesitas `bun` en tu `PATH`.
 
@@ -325,12 +325,14 @@ the local dialect "ini" changed since the Lock: the hash of its folder "dialects
 Un archivo eliminado aparece como `the file "dialects/ini/ast.ts" as removed`. La línea de
 solución indica ejecutar `builder sync`. El fixture no se ejecuta y el Lock queda como estaba.
 
-`builder execute` se detiene antes de que se ejecute la factory. Termina con código 5 y deja
-`app.ini` sin cambios:
+`builder execute` se detiene antes de que se ejecute la factory, con `--dry-run` o sin él. Termina
+con código 3 y el código de error `execute_dialect_changed`, y deja `app.ini` sin cambios:
 
 ```text
 the Frame stopped before its factory ran: dialect "ini": its folder changed since the Lock was written; run `builder sync`
 ```
+
+Su línea de solución dice `run 'builder sync' to bring the dialect in line with project-builder-lock.json`.
 
 Ejecuta un `builder sync` simple. Vuelve a ejecutar el fixture y actualiza `hash` y `files` en el
 Lock. Después, `builder execute` vuelve a funcionar y `builder sync --frozen` imprime
@@ -346,19 +348,14 @@ son una barrera de seguridad.
 | Código de error | Salida | Causa | Solución |
 | --- | --- | --- | --- |
 | `sync_local_dialect_sdk_name` | 3 | La clave es el nombre de un dialecto del SDK, como `json`: `the local dialect "json" has the name of one of the SDK's dialects, which are never declared` | Elige un nombre que ningún dialecto del SDK use |
-| `invalid_input` | 2 | El archivo de conformidad está fuera de la carpeta del archivo base: `the local dialect "ini" has the conformance file "./tests/ini-conformance.ts" outside the folder of its base file` | Mueve el fixture a la carpeta del archivo base |
+| `invalid_input` | 2 | El archivo de conformidad está fuera de la carpeta del archivo base: `the local dialect "ini" has the conformance file "./tests/ini-conformance.ts" outside the folder of its base file`. Después de una sincronización correcta anterior, `builder execute` se detiene con el mismo error y la solución `fix this declaration in project-builder.json, then re-run 'builder sync'` | Mueve el fixture a la carpeta del archivo base |
 | — | 2 | El archivo base está en la raíz del workspace (`… has its base file "./ini.ts" at the workspace root`) o fuera del workspace (`… has the path "../shared/ini/index.ts" outside the workspace`) | Pon el archivo base en una carpeta dentro del workspace |
 | `sync_local_dialect_unhashable` | 3 | La carpeta contiene un enlace simbólico: `the folder "dialects/ini" of the local dialect "ini" holds the symlink "dialects/ini/shared.ts"` | Reemplaza el enlace simbólico por un archivo normal |
 | `sync_dialect_fails_fixture` | 3 | El dialecto falla un caso del fixture, por ejemplo `case "round_trip": A-11: print(parse(source)) must give back the source byte for byte`. No se escribe ningún Lock, y un Lock existente queda sin cambios | Corrige el dialecto para que el caso pase |
 | `sync_dialect_fails_fixture` | 3 | La declaración no tiene la clave `conformance`: `…its declaration names no conformance file` | Agrega `conformance` a la declaración |
+| `sync_dialect_fails_fixture` | 3 | El archivo `conformance` no existe: `…its conformance file "./dialects/ini/missing.ts" does not exist` | Apunta `conformance` al archivo que exporta el fixture |
 
 ## Problemas conocidos
 
-- `builder execute` informa un dialecto que cambió desde el Lock con el código de error genérico
-  `engine_native_developer_fault`, aunque su mensaje nombra la causa
-  ([cli#247](https://github.com/Project-Builder-Schematics/project-builder-cli/issues/247)).
-- Una ruta `conformance` a un archivo que no existe hace que la sincronización informe
-  `sync_fixture_could_not_run`, con código de salida 5, en lugar de un fallo del fixture
-  ([cli#248](https://github.com/Project-Builder-Schematics/project-builder-cli/issues/248)).
 - El README del SDK enlaza una guía para escribir dialectos que el paquete de npm no incluye
   ([sdk#287](https://github.com/Project-Builder-Schematics/project-builder-sdk/issues/287)).
