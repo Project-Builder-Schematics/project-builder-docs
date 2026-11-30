@@ -152,7 +152,7 @@ export default defineConfig({
 						{
 							label: 'CLI',
 							translations: { es: 'CLI' },
-							collapsed: true,
+							collapsed: false,
 							items: [
 								'reference/cli-commands',
 								'reference/cli-output-and-errors',
@@ -162,7 +162,7 @@ export default defineConfig({
 						{
 							label: 'SDK',
 							translations: { es: 'SDK' },
-							collapsed: true,
+							collapsed: false,
 							items: ['reference/mutation-verbs', 'reference/ast-libraries'],
 						},
 						{
