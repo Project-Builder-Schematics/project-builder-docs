@@ -10,7 +10,7 @@ archivos compartidos `.props` y `.targets` y las soluciones `.slnx`. Tiene una o
 `addProjectReference`, pensada para schematics que generan varios proyectos y los conectan entre
 sí, como las capas de una solución hexagonal. El dialecto edita el texto XML directamente y nunca
 ejecuta la CLI `dotnet`. Todas las ops se encadenan sobre un handle y el archivo se escribe una
-sola vez; ver [Modify](/es/guides/modify/#cómo-funciona-un-handle-de-dialecto) para cómo
+sola vez; ver [Dialectos](/es/concepts/dialects/#cómo-funciona-un-handle-de-dialecto) para cómo
 funciona un handle.
 
 ```xml title="src/Shop.Infrastructure/Shop.Infrastructure.csproj (antes)"
@@ -170,11 +170,11 @@ export const run = async () => {
 ```
 
 Las reglas generales de las ediciones a medida están en
-[Modify](/es/guides/modify/#reglas-para-las-ediciones-personalizadas).
+[Dialectos](/es/concepts/dialects/#reglas-para-las-ediciones-personalizadas).
 
 ## Próximos pasos
 
-- [Dialecto C#](/es/guides/csharp-dialect/) y [Dialecto ASP.NET](/es/guides/aspnet-dialect/):
+- [Dialecto C#](/es/reference/dialects/csharp/) y [Dialecto ASP.NET](/es/reference/dialects/aspnet/):
   edita los archivos `.cs` de los proyectos que referencias.
 - [Librerías AST](/es/reference/ast-libraries/): qué librería y qué versión respalda cada
   dialecto.

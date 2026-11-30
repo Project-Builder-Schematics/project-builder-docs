@@ -19,8 +19,8 @@ The **SDK** (`@pbuilder/sdk`) has two responsibilities. First, it produces **IR
 (instruction records)**: JSON directives that describe *what should happen* ("create this
 file with this content", "move this one there"). Your factory never writes to your
 project; it emits intent. Second, it owns the **developer experience**: typed
-[mutation verbs](/guides/mutation-verbs/), [templates](/guides/templates/),
-[dialects](/guides/modify/), and the testing harness. Together they make file mutation,
+[mutation verbs](/reference/mutation-verbs/), [templates](/guides/templates/),
+[dialects](/concepts/dialects/), and the testing harness. Together they make file mutation,
 historically a painful job, feel simple.
 
 The SDK and the engine hold a **conversation**. Directives don't cross one by one: as your

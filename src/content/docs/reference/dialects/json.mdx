@@ -13,7 +13,7 @@ value by its **path** and call a named op. Each op changes only the bytes it mus
 order, blank lines, indentation, line endings, a UTF-8 BOM, and the trailing newline all survive.
 
 The handle works like every other dialect handle: ops chained on it coalesce into one write, and
-`await` follows the rules in [How a dialect handle works](/guides/modify/#how-a-dialect-handle-works).
+`await` follows the rules in [How a dialect handle works](/concepts/dialects/#how-a-dialect-handle-works).
 
 ## Opening a file
 
@@ -416,6 +416,6 @@ export default async () => {
 <Aside type="note" title="You own the edits">
 Edits made in `.modify()` skip the named ops' checks. `jsonc-parser` does not validate values or
 detect the document's indentation for you: pass `formattingOptions` that match the file, and
-keep the text valid JSON. The [rules for custom edits](/guides/modify/#rules-for-custom-edits)
+keep the text valid JSON. The [rules for custom edits](/concepts/dialects/#rules-for-custom-edits)
 apply here too.
 </Aside>

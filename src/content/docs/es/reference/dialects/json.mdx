@@ -15,7 +15,7 @@ un BOM UTF-8 y el salto de línea final se conservan.
 
 El handle funciona como cualquier otro handle de dialecto: las ops encadenadas sobre él se
 combinan en una sola escritura, y `await` sigue las reglas de
-[Cómo funciona un handle de dialecto](/es/guides/modify/#cómo-funciona-un-handle-de-dialecto).
+[Cómo funciona un handle de dialecto](/es/concepts/dialects/#cómo-funciona-un-handle-de-dialecto).
 
 ## Abrir un archivo
 
@@ -425,6 +425,6 @@ export default async () => {
 Las ediciones hechas en `.modify()` se saltan las verificaciones de las ops nombradas.
 `jsonc-parser` no valida valores ni detecta la indentación del documento por ti: pasa
 `formattingOptions` que coincidan con el archivo y mantén el texto como JSON válido. Las
-[reglas para las ediciones personalizadas](/es/guides/modify/#reglas-para-las-ediciones-personalizadas)
+[reglas para las ediciones personalizadas](/es/concepts/dialects/#reglas-para-las-ediciones-personalizadas)
 también aplican aquí.
 </Aside>

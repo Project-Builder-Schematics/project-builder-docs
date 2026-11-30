@@ -9,7 +9,7 @@ sidebar:
 path. The ops change only the addressed node, so comments, key order, anchors, tags, and styles
 survive the edit, which they would not if you rewrote the whole file with `replaceContent`. The
 handle works like every other dialect handle
-(one live AST, one write per flush); see [Modify](/guides/modify/#how-a-dialect-handle-works)
+(one live AST, one write per flush); see [Dialects](/concepts/dialects/#how-a-dialect-handle-works)
 for that model.
 
 ```ts
@@ -32,7 +32,7 @@ await yaml
 ```
 
 The dialect has 25 named ops: the 15 structural ops it shares with the
-[JSON dialect](/guides/json-dialect/), plus ops for comments, anchors and aliases, presentation,
+[JSON dialect](/reference/dialects/json/), plus ops for comments, anchors and aliases, presentation,
 and documents.
 
 ## Paths and values
@@ -100,7 +100,7 @@ Directives (`%YAML`, `%TAG`) and blank-line spacing have no named op. Edit them 
 
 ## Structural ops
 
-These are the 15 ops of the [JSON dialect](/guides/json-dialect/), with the same signatures and
+These are the 15 ops of the [JSON dialect](/reference/dialects/json/), with the same signatures and
 the same rules. Read "object" as **mapping** and "array" as **sequence**. Each one also takes the
 `{ document }` option as its last argument.
 
@@ -383,10 +383,10 @@ An edit made through `.modify()` counts as touching its document, so that docume
 re-serialized with the normalizations listed in
 [How the file is printed](#how-the-file-is-printed). The general rules for custom edits (operate
 only on the AST you are handed, `.modify()` is not a sandbox) are in
-[Modify](/guides/modify/#rules-for-custom-edits).
+[Dialects](/concepts/dialects/#rules-for-custom-edits).
 
 ## Going further
 
-- [JSON dialect](/guides/json-dialect/): the full rules of the 15 structural ops.
+- [JSON dialect](/reference/dialects/json/): the full rules of the 15 structural ops.
 - [AST libraries](/reference/ast-libraries/): which library and version back each dialect.
 - The SDK's [YAML dialect guide](https://github.com/Project-Builder-Schematics/project-builder-sdk/blob/main/docs/guides/yaml-dialect.md).

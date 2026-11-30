@@ -11,7 +11,7 @@ sincronizado desde una exportación JSON (por ejemplo, variables de Figma). Cada
 declaración que indica, y el resto de los bytes del archivo queda como estaba. El handle funciona
 como el de cualquier otro dialecto: las ops encadenadas sobre él se combinan en una sola
 escritura, y `await` sigue las reglas de
-[Cómo funciona un handle de dialecto](/es/guides/modify/#cómo-funciona-un-handle-de-dialecto).
+[Cómo funciona un handle de dialecto](/es/concepts/dialects/#cómo-funciona-un-handle-de-dialecto).
 
 ## Sincronizar tokens en un archivo de Tailwind 4
 
@@ -200,7 +200,7 @@ await css.find("app.css").modify((root) => {
 
 ### Leer un valor con `getDeclaration`
 
-Sobre el handle, `getDeclaration(target, property)` es una [query](/es/guides/modify/#queries).
+Sobre el handle, `getDeclaration(target, property)` es una [query](/es/concepts/dialects/#queries).
 Termina la cadena y resuelve a `{ value, important }`, o a `undefined` cuando falta el bloque o
 la declaración. Ve todas las ops encadenadas antes que ella, y esas ops se confirman igual:
 
@@ -257,7 +257,7 @@ css.getDeclaration(root, { selector: ":root" }, "--radius"); // { value: "4px", 
 ```
 
 Las ediciones hechas en `.modify()` saltan las validaciones de las ops. Las
-[reglas para las ediciones personalizadas](/es/guides/modify/#reglas-para-las-ediciones-personalizadas)
+[reglas para las ediciones personalizadas](/es/concepts/dialects/#reglas-para-las-ediciones-personalizadas)
 también aplican aquí.
 
 ## Para ir más lejos

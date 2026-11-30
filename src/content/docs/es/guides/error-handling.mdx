@@ -19,7 +19,7 @@ factory retorna. Por eso, un `AuthoringError` lanzado (o cualquier error) antes 
 el proyecto de destino exactamente como estaba. No hay estado de escritura parcial que limpiar,
 y por eso los verbos mismos son estrictos: `create` rechaza una ruta existente,
 `replaceContent` rechaza una faltante, y las sobrescrituras requieren un `{ force: true }`
-explícito. Consulta [Verbos de mutación](/es/guides/mutation-verbs/) para la semántica exacta
+explícito. Consulta [Verbos de mutación](/es/reference/mutation-verbs/) para la semántica exacta
 de cada verbo.
 
 ## Cómo aparecen los errores
@@ -43,7 +43,7 @@ if (result.error instanceof AuthoringError) {
 }
 ```
 
-La [guía de testing](/es/getting-started/testing/) cubre el harness en sí.
+La [guía de testing](/es/guides/testing/) cubre el harness en sí.
 
 ## Cuando una factory lanza un `Error` común
 
@@ -161,7 +161,7 @@ Escribe factories que traten el rechazo como un resultado esperado:
 
 - Previene `path-collision` leyendo primero. El rechazo más común es una re-ejecución que
   choca con un archivo creado por el run anterior. Ramifica sobre
-  [la tricotomía de `find().read()`](/es/guides/mutation-verbs/#leer-archivos-findpathread)
+  [la tricotomía de `find().read()`](/es/reference/mutation-verbs/#leer-archivos-findpathread)
   (crear cuando está ausente, actualizar cuando está presente) en lugar de recurrir a
   `{ force: true }`, que convierte cada re-ejecución en una sobrescritura silenciosa.
 - Pasa `force: true` solo cuando sobrescribir es la intención. Las colisiones fail-closed
@@ -180,7 +180,7 @@ Escribe factories que traten el rechazo como un resultado esperado:
 
 ## Próximos pasos
 
-- [Verbos de mutación](/es/guides/mutation-verbs/): los siete verbos de autoría y la regla de
+- [Verbos de mutación](/es/reference/mutation-verbs/): los siete verbos de autoría y la regla de
   la tricotomía de lectura.
 - [Directivas pendientes](/es/guides/pending-directives/): previsualiza los cambios planificados de un factory antes de
   que algo se confirme.

@@ -19,7 +19,7 @@ tree; disk writes happen at Commit, after your factory returns. A thrown
 There is no partial-write state to clean up, which is why the verbs themselves are strict:
 `create` rejects an existing path, `replaceContent` rejects a missing one, and overwrites
 require an explicit `{ force: true }`. See
-[Mutation verbs](/guides/mutation-verbs/) for each verb's exact semantics.
+[Mutation verbs](/reference/mutation-verbs/) for each verb's exact semantics.
 
 ## How errors surface
 
@@ -42,7 +42,7 @@ if (result.error instanceof AuthoringError) {
 }
 ```
 
-The [testing guide](/getting-started/testing/) covers the harness itself.
+The [testing guide](/guides/testing/) covers the harness itself.
 
 ## When a factory throws a plain `Error`
 
@@ -159,7 +159,7 @@ Write factories that treat rejection as an expected outcome:
 
 - Prevent `path-collision` by reading first. The most common rejection is a re-run
   hitting a file the previous run created. Branch on
-  [`find().read()`'s trichotomy](/guides/mutation-verbs/#reading-files-findpathread)
+  [`find().read()`'s trichotomy](/reference/mutation-verbs/#reading-files-findpathread)
   (create when absent, update when present) instead of reaching for `{ force: true }`, which
   turns every re-run into a silent overwrite.
 - Pass `force: true` only when overwriting is the intent. Fail-closed collisions are the
@@ -178,6 +178,6 @@ Write factories that treat rejection as an expected outcome:
 
 ## Next steps
 
-- [Mutation verbs](/guides/mutation-verbs/): the seven authoring verbs and the
+- [Mutation verbs](/reference/mutation-verbs/): the seven authoring verbs and the
   read-trichotomy rule.
 - [Pending directives](/guides/pending-directives/): preview a factory's planned changes before anything commits.

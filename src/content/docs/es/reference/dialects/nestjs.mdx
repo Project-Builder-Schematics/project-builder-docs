@@ -8,7 +8,7 @@ sidebar:
 `@pbuilder/sdk/nestjs` edita los archivos `.ts` de un proyecto NestJS. Su handle tiene todas
 las ops de `@pbuilder/sdk/typescript` más cuatro ops que importan una clase y la registran en
 el decorador `@Module` del archivo. Todas las ops se encadenan sobre un handle y el archivo se
-escribe una sola vez; ver [Modify](/es/guides/modify/#cómo-funciona-un-handle-de-dialecto)
+escribe una sola vez; ver [Dialectos](/es/concepts/dialects/#cómo-funciona-un-handle-de-dialecto)
 para cómo funciona un handle.
 
 ```ts
@@ -37,7 +37,7 @@ export class AppModule {}
 
 ## Ops heredadas de TypeScript
 
-El handle tiene todas las ops del [dialecto TypeScript](/es/guides/modify/): `addImport`,
+El handle tiene todas las ops del [dialecto TypeScript](/es/reference/dialects/typescript/): `addImport`,
 `addDefaultImport`, `addNamespaceImport`, `addTypeImport`, `addSideEffectImport`,
 `addReExport`, `addExportAll`, `addFunction`, `addVariable`, `addClass`, `addArrayElement`,
 `addClassProperty`, `removeImport`, `removeExport`, `removeExportAll` y `sortImports`. Una op que el dialecto TypeScript
@@ -88,7 +88,7 @@ Igual que el dialecto TypeScript, `find(path)` acepta cualquier ruta `.ts`. Un a
 
 Las ops de `@Module` reciben un nombre de clase. Para una entrada como `ConfigModule.forRoot()`
 o `{ provide: TOKEN, useValue: 1 }`, usa la op heredada
-[`addArrayElement`](/es/guides/modify/#arrays-anidados-addarrayelement) con una raíz
+[`addArrayElement`](/es/reference/dialects/typescript/#arrays-anidados-addarrayelement) con una raíz
 `decorator`, y agrega el import tú mismo:
 
 ```ts
@@ -127,6 +127,6 @@ await nestjs
 
 ## Próximos pasos
 
-- [Modify](/es/guides/modify/): los dialectos TypeScript y React y cómo funciona un handle.
+- [Dialectos](/es/concepts/dialects/): cómo funciona un handle de dialecto, `.modify()` y los archivos sin dialecto.
 - [Librerías AST](/es/reference/ast-libraries/): qué librería y qué versión respalda cada
   dialecto.

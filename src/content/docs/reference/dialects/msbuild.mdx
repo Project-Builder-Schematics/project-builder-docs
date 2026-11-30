@@ -10,7 +10,7 @@ and `.targets` files and `.slnx` solutions. It has one named op, `addProjectRefe
 fits schematics that scaffold several projects and wire them together, such as the layers of a
 hexagonal solution. The dialect edits the XML text itself and never runs the `dotnet` CLI. All
 ops chain on one handle and the file is written once; see
-[Modify](/guides/modify/#how-a-dialect-handle-works) for how a handle works.
+[Dialects](/concepts/dialects/#how-a-dialect-handle-works) for how a handle works.
 
 ```xml title="src/Shop.Infrastructure/Shop.Infrastructure.csproj (before)"
 <Project Sdk="Microsoft.NET.Sdk">
@@ -164,11 +164,11 @@ export const run = async () => {
 </Project>
 ```
 
-The general rules for custom edits are in [Modify](/guides/modify/#rules-for-custom-edits).
+The general rules for custom edits are in [Dialects](/concepts/dialects/#rules-for-custom-edits).
 
 ## Next steps
 
-- [C# dialect](/guides/csharp-dialect/) and [ASP.NET dialect](/guides/aspnet-dialect/): edit the
+- [C# dialect](/reference/dialects/csharp/) and [ASP.NET dialect](/reference/dialects/aspnet/): edit the
   `.cs` files of the projects you reference.
 - [AST libraries](/reference/ast-libraries/): which library and version back each dialect.
 - The SDK's [MSBuild dialect guide](https://github.com/Project-Builder-Schematics/project-builder-sdk/blob/main/docs/guides/msbuild-dialect.md).

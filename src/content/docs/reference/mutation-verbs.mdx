@@ -91,7 +91,7 @@ batch, rejecting the write as unrepresentable.
 - `templateFile` is only usable inside a run started with `packageDir`; there is no
   resolution anchor otherwise (`reason: "invalid-input"`, never a silent cwd fallback). The
   CLI passes `packageDir` automatically; in tests you pass it yourself (see
-  [Testing](/getting-started/testing/)).
+  [Testing](/guides/testing/)).
 - A `templateFile` that is binary (a null byte or invalid UTF-8 anywhere in the file) or
   larger than the 4 MiB inline-render limit fails loud with `reason: "invalid-input"`; it
   never silently falls back to a by-reference copy.
@@ -120,7 +120,7 @@ replaceContent("src/config.json", '{ "version": "2.0.0" }');
 <Aside type="note">
 A rejected `.replaceContent()` reports `verb: "modify"` on its `AuthoringError`, not
 `"replaceContent"`, because it lowers to the same wire mutation as a dialect handle's `.modify(fn)`
-escape hatch (see [the Modify guide](/guides/modify/)). This is
+escape hatch (see [the dialects overview](/concepts/dialects/)). This is
 deliberate, not a stale rename; details are in the
 [error handling guide](/guides/error-handling/).
 </Aside>
@@ -234,7 +234,7 @@ can chain over) is deliberate.
 The eighth mutation is the one that doesn't come from `@pbuilder/sdk/commons`, by
 design. Every verb above treats a file as text; `modify` is a structural edit,
 and to edit a file structurally you first have to understand it, which means parsing it
-into an AST. That understanding lives in the [dialects](/guides/modify/):
+into an AST. That understanding lives in the [dialects](/concepts/dialects/):
 
 ```ts
 import * as ts from "@pbuilder/sdk/typescript";
@@ -251,7 +251,7 @@ the whole chain coalesces and reaches the engine as **one `modify` instruction c
 final file content**. The engine never sees the AST. `replaceContent` lowers to the same
 wire mutation, which is why its errors report `verb: "modify"`.
 
-See [Modify](/guides/modify/) for the full authoring
+See [Dialects](/concepts/dialects/) for the full authoring
 surface.
 
 ## Package-local sources
@@ -336,7 +336,7 @@ verbs are built for this:
 
 A production factory appending to a list, for example, would also skip the append when the
 entry is already listed: read the content, check for the entry, and only then
-`replaceContent`. The [testing guide](/getting-started/testing/) shows how to assert
+`replaceContent`. The [testing guide](/guides/testing/) shows how to assert
 idempotence with seeded trees.
 
 ## Next steps

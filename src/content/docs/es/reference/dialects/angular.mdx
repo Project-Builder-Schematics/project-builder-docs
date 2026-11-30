@@ -9,7 +9,7 @@ sidebar:
 las ops de `@pbuilder/sdk/typescript` más ops para componentes standalone, los providers raíz
 de la aplicación, rutas, la metadata de `@NgModule` y miembros de clase como signals y
 dependencias inyectadas. Todas las ops se encadenan sobre un handle y el archivo se escribe una
-sola vez; ver [Modify](/es/guides/modify/#cómo-funciona-un-handle-de-dialecto) para cómo
+sola vez; ver [Dialectos](/es/concepts/dialects/#cómo-funciona-un-handle-de-dialecto) para cómo
 funciona un handle.
 
 Cada op encuentra su destino a partir del código del archivo, sin importar cómo se llame el
@@ -52,7 +52,7 @@ export const appConfig: ApplicationConfig = {
 
 ## Ops heredadas de TypeScript
 
-El handle tiene todas las ops del [dialecto TypeScript](/es/guides/modify/): `addImport`,
+El handle tiene todas las ops del [dialecto TypeScript](/es/reference/dialects/typescript/): `addImport`,
 `addDefaultImport`, `addNamespaceImport`, `addTypeImport`, `addSideEffectImport`,
 `addReExport`, `addExportAll`, `addFunction`, `addVariable`, `addClass`, `removeImport`,
 `removeExport`, `removeExportAll`, `addArrayElement`, `addClassProperty` y `sortImports`. Una op que el
@@ -440,7 +440,7 @@ await angular
 
 ## Próximos pasos
 
-- [Modify](/es/guides/modify/): los dialectos TypeScript y React y cómo funciona un handle.
-- [Dialecto NestJS](/es/guides/nestjs-dialect/): el mismo enfoque para un `@Module` de NestJS.
+- [Dialectos](/es/concepts/dialects/): cómo funciona un handle de dialecto, `.modify()` y los archivos sin dialecto.
+- [Dialecto NestJS](/es/reference/dialects/nestjs/): el mismo enfoque para un `@Module` de NestJS.
 - [Librerías AST](/es/reference/ast-libraries/): qué librería y qué versión respalda cada
   dialecto.

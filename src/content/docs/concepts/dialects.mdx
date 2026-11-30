@@ -1,0 +1,200 @@
+---
+title: Dialects
+description: "What every dialect shares: the coalescing handle, queries, the .modify() escape hatch, and editing files that have no dialect."
+sidebar:
+  label: Overview
+  order: 1
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+When string-level mutation isn't enough ("add an import to this module", "set a prop on this
+JSX element"), **dialects** provide structured, AST-aware operations for one file type. A dialect
+never edits text by search-and-replace: it parses the file into an AST, mutates the tree, and
+prints the result back. Each file type gets the AST library that fits it best. The
+[TypeScript](/reference/dialects/typescript/) and [React](/reference/dialects/react/) dialects
+(`@pbuilder/sdk/typescript` and `@pbuilder/sdk/react`) are both built on TypeScript's own AST
+(surfaced through ts-morph), because TS and TSX share a grammar. JSON and
+YAML files have dialects of their own: see [JSON dialect](/reference/dialects/json/) and
+[YAML dialect](/reference/dialects/yaml/), and CSS files use the [CSS dialect](/reference/dialects/css/).
+The [React dialect](/reference/dialects/react/), the [NestJS dialect](/reference/dialects/nestjs/) and the
+[Angular dialect](/reference/dialects/angular/) add framework ops on top of the TypeScript ones.
+`.cs` files use the [C# dialect](/reference/dialects/csharp/), which the
+[ASP.NET dialect](/reference/dialects/aspnet/) extends, and .NET project files use the
+[MSBuild dialect](/reference/dialects/msbuild/).
+
+## How a dialect handle works
+
+A dialect's entry point is its own `find(path)`: it opens a **coalescing, awaitable handle**.
+Every op you chain mutates the same live AST, and the handle serializes to exactly **one**
+`replaceContent`-style directive when it flushes.
+
+```ts
+import * as ts from "@pbuilder/sdk/typescript";
+
+await ts.find("src/index.ts")
+  .addImport("readFileSync", "node:fs")
+  .addFunction("hi", "(): void {}", { export: true });
+```
+
+A read (`.read()` on the handle, or any read on any path) drains the open directive first; a
+chain with one mid-chain read produces exactly two cumulative directives, and no edit is lost.
+
+The handle is a **thenable**, the one async departure from the SDK's otherwise synchronous
+verbs. `await` is not required for correctness: the run boundary drains every outstanding handle
+before the run flushes, so a forgotten `await` still commits its edit, and a chain that throws
+still surfaces its error contained at the run boundary instead of as an unhandled rejection.
+`await` the chain yourself when you need to sequence a read after your own write, or to observe
+a failure locally in your own `try`/`catch`.
+
+### Queries
+
+Most ops write and return the handle, so they chain. A dialect can also declare queries, which
+read a value. A query ends the chain: `await` it and it resolves to the value. It sees every op
+chained before it on the same handle, writes nothing, and the ops before it still commit. A
+query that would change the file rejects and fails the run. The
+[CSS dialect](/reference/dialects/css/)'s `getDeclaration` is a query.
+
+## Custom edits with `.modify()`
+
+Named ops cover the common edits. When the change you need is not in that vocabulary, use
+`.modify(fn)`, which every dialect handle has. Pick the tool by the edit:
+
+| You need to… | Use |
+|---|---|
+| Add, remove or sort imports, add a top-level declaration, append to an array, add a class property, edit one JSX element's props, children, wrapper or tag, add a hook call or a prop to a React component | The dialect's [named ops](/reference/dialects/typescript/) |
+| Make any other structural change to a `.ts`, `.tsx` or `.jsx` file | `.modify(fn)` on the dialect handle |
+| Register a provider, controller, module import or export in a NestJS `@Module` | The [NestJS dialect](/reference/dialects/nestjs/) |
+| Register a component, provider or route, or add a signal or `inject()` member in Angular | The [Angular dialect](/reference/dialects/angular/) |
+| Edit a JSON, YAML or CSS file | The [JSON](/reference/dialects/json/), [YAML](/reference/dialects/yaml/) or [CSS](/reference/dialects/css/) dialect |
+| Add a using directive, base type, member or constructor parameter to a `.cs` file | The [C# dialect](/reference/dialects/csharp/) |
+| Register a service in an ASP.NET Core dependency injection container | The [ASP.NET dialect](/reference/dialects/aspnet/) |
+| Add a project reference to a `.csproj`, `.props`, `.targets` or `.slnx` file | The [MSBuild dialect](/reference/dialects/msbuild/) |
+| Edit a file type no dialect covers, such as Markdown | [`find` from `@pbuilder/sdk/commons`](#files-without-a-dialect) |
+
+The callback receives **only the AST**: a ts-morph `SourceFile` for the TypeScript and React dialects,
+the same live instance the named ops mutate. There is no second argument. Named ops and
+`.modify()` calls chained on one handle still flush as a **single** write, in chain order.
+
+### The dialect's AST library: `astLibrary`
+
+Custom edits usually need more than the methods on the AST: enum constants such as
+`SyntaxKind`, type guards such as `Node.isStringLiteral`, and type names for your own
+annotations. Each dialect exports its complete AST library as `astLibrary`, from the same
+entry point as `find`:
+
+```ts
+import { find, astLibrary } from "@pbuilder/sdk/typescript";
+
+astLibrary.SyntaxKind.ArrayLiteralExpression;   // runtime constant
+astLibrary.Node.isStringLiteral(node);           // runtime helper
+type Routes = astLibrary.ArrayLiteralExpression; // type-only access
+```
+
+Use the `astLibrary` of the dialect whose handle you are editing: `@pbuilder/sdk/typescript`
+for `.ts`, `@pbuilder/sdk/react` for `.tsx` and `.jsx`. You do not need to add ts-morph to your own
+dependencies to work with the AST. Each dialect owns its library and version; which library
+backs each dialect is listed in [AST libraries](/reference/ast-libraries/).
+
+Worked examples of `.modify()` live with the dialect they use: [register a route (TypeScript)](/reference/dialects/typescript/#example-register-a-route-typescript) and [add a `<Route>` (React)](/reference/dialects/react/#example-add-a-route-react).
+
+### Rules for custom edits
+
+- **Operate only on the `ast` the callback hands you**, with the `astLibrary` of the same
+  dialect. If your project also installs ts-morph directly, that copy is a separate realm: a
+  `Node` or `SourceFile` created from it is not interchangeable with the callback's AST, even
+  at the same version. Do not pass objects across that boundary, and do not assume AST objects
+  from different dialects are interchangeable.
+- **`.modify()` runs with full process privilege and is not a sandbox.** Your own callbacks
+  are your own trust; treat third-party dialects or op-packs built on it accordingly.
+- **Strings you insert are code.** Text passed to `addElement`, `setBodyText` and similar
+  methods is inserted verbatim, so sanitize anything derived from user input.
+
+<Aside type="note" title="Mixing AST ops with replaceContent">
+A dialect handle's `.replaceContent(content)` rejects while an AST op (named or `.modify()`) is
+still pending on the same handle, because the wholesale overwrite would silently lose the buffered
+edit. The documented escape is `.read()`, which drains the pending edit first:
+
+```ts
+const handle = ts.find("src/index.ts").addImport("readFileSync", "node:fs");
+await handle.read(); // drains the pending addImport edit
+handle.replaceContent("new content"); // succeeds — a legitimate sequential edit
+```
+</Aside>
+
+## Files without a dialect
+
+Dialects exist for `.ts`, `.tsx`, `.jsx`, `.json`, `.jsonc`, `.yaml`, `.yml`, `.css`, `.cs`,
+`.csproj`, `.props`, `.targets` and `.slnx` today. Any other
+file (a Markdown index, an `.scss` stylesheet, an `.env` file) is still editable with `find` from `@pbuilder/sdk/commons`: it
+returns a handle for **any** path, with `read()` plus the text-level verbs
+(`replaceContent`, `rename`, `move`, `copy`, `remove`). There is no AST: read the content,
+transform it with whatever parser fits the format, and write the result back.
+
+The example below uses a JSON file because the round trip is short. In a real factory, edit JSON
+with the [JSON dialect](/reference/dialects/json/), which keeps the file's formatting and comments.
+
+```json title="config/features.json (before)"
+{
+  "enabled": ["search"]
+}
+```
+
+```ts title="factory.ts"
+import { find, replaceContent } from "@pbuilder/sdk/commons";
+
+export default async (input: { flag: string }) => {
+  const content = await find("config/features.json").read();
+  if (content === undefined) {
+    throw new Error("config/features.json not found");
+  }
+
+  const config = JSON.parse(content) as { enabled: string[] };
+  if (config.enabled.includes(input.flag)) return;
+
+  config.enabled.push(input.flag);
+  replaceContent("config/features.json", `${JSON.stringify(config, null, 2)}\n`);
+};
+```
+
+```json title="config/features.json (after, with --flag=billing)"
+{
+  "enabled": [
+    "search",
+    "billing"
+  ]
+}
+```
+
+Two differences from a dialect edit:
+
+- **You own the formatting.** Re-serializing rewrites the whole file. Here, `JSON.stringify`
+  reflows the array. Use a format-preserving parser when layout matters.
+- **Handle the three read states.** `read()` resolves `undefined` for a missing file and `""`
+  for an empty one; branch with strict comparisons, as described in
+  [Reading files](/reference/mutation-verbs/#reading-files-findpathread).
+
+## Going further
+
+- [JSON dialect](/reference/dialects/json/) and [YAML dialect](/reference/dialects/yaml/): named ops
+  for JSON, JSONC and YAML files that keep comments and formatting.
+- [CSS dialect](/reference/dialects/css/): set and remove declarations in a `.css` file, such as
+  design tokens in a Tailwind `@theme` block.
+- [NestJS dialect](/reference/dialects/nestjs/): register classes in a NestJS `@Module`.
+- [Angular dialect](/reference/dialects/angular/): register components, providers and routes, and
+  add signal and `inject()` members.
+- [C# dialect](/reference/dialects/csharp/) and [ASP.NET dialect](/reference/dialects/aspnet/): add
+  using directives, base types, members, constructor parameters and service registrations to
+  `.cs` files.
+- [MSBuild dialect](/reference/dialects/msbuild/): add project references to `.csproj`, `.props`,
+  `.targets` and `.slnx` files.
+- [AST libraries](/reference/ast-libraries/): which library and version back each dialect,
+  and how `astLibrary` exposes them.
+- Building a dialect of your own is a contributor-level surface. Every dialect must export
+  its complete library as `astLibrary`, and its conformance fixture must pass the actual module
+  and a library exercise. See the SDK's
+  [dialect authoring guide](https://github.com/Project-Builder-Schematics/project-builder-sdk/blob/main/docs/guides/authoring-a-dialect.md#mandatory-module-export-and-fixture-migration).
+
+Support for more file types such as HTML (each backed by its own parser/AST library), and
+framework-aware dialects for Vue and Svelte, are planned. Until then, edit those files with `find` from
+`@pbuilder/sdk/commons`.

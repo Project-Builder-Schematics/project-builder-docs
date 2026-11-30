@@ -1,0 +1,333 @@
+---
+title: Dialecto TypeScript
+description: "Edita archivos .ts con @pbuilder/sdk/typescript: ops nombradas para imports, declaraciones, arrays y propiedades de clase, con re-ejecuciones idempotentes."
+sidebar:
+  label: TypeScript
+  order: 1
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Esta página cubre las ops de `@pbuilder/sdk/typescript`. Cómo funciona un handle de dialecto, las queries y `.modify()` son iguales para todos los dialectos y se describen en [Dialectos](/es/concepts/dialects/).
+
+```ts
+import * as ts from "@pbuilder/sdk/typescript";
+
+await ts.find("src/index.ts")
+  .addImport("readFileSync", "node:fs")
+  .addFunction("hi", "(): void {}", { export: true });
+```
+
+| Op | Qué hace |
+|---|---|
+| `addImport(name, from, opts?)` | Agrega `import { name } from "from"`, fusionándose con una cláusula existente del mismo módulo. Idempotente: llamarla dos veces nunca duplica el import. Con `{ position: "sorted" }` ubica el import en orden en lugar de agregarlo al final. Ver [Imports ordenados](#imports-ordenados). |
+| `addDefaultImport(name, from)` | Agrega `import name from "from"`, fusionándose con una declaración de ese módulo que todavía no tiene default. Rechaza un segundo default con otro nombre. |
+| `addNamespaceImport(name, from)` | Agrega `import * as name from "from"`, fusionándose con una declaración que solo tiene default. Junto a imports nombrados abre su propia declaración. |
+| `addTypeImport(name, from)` | Agrega `import type { name } from "from"` como sentencia propia, nunca fusionada con un import de valor. No hace nada si el módulo ya importa `name`, como valor o como tipo. |
+| `addSideEffectImport(from)` | Agrega `import "from"`. No hace nada si ese import simple ya existe. |
+| `addReExport(name, from)` | Agrega `export { name } from "from"`, fusionándose con un re-export existente de ese módulo. Rechaza un nombre que el archivo ya exporta. |
+| `addExportAll(from, { as? })` | Agrega `export * from "from"`, o `export * as ns from "from"` con `{ as: "ns" }`. |
+| `removeImport(name, from)` | Elimina el binding nombrado; borra la sentencia completa cuando era el último. Idempotente sobre un binding ausente. |
+| `removeExport(name, from)` | Elimina un re-export nombrado; borra la sentencia cuando era el último. Idempotente si no existe. |
+| `removeExportAll(from, { as? })` | Elimina `export * from "from"` (o la forma con `as`). Idempotente si no existe. |
+| `sortImports()` | Ordena las declaraciones de import del archivo por módulo, y los nombres dentro de las llaves de cada una. Solo reordena. Es un no-op en un archivo ya ordenado. Ver [Imports ordenados](#imports-ordenados). |
+| `addFunction(name, source, opts?)` | Agrega una función de nivel superior al final. `source` **incluye** las llaves (`"(): void {}"`). |
+| `addVariable(name, initializer, opts?)` | Agrega una variable de nivel superior al final (`kind` por defecto es `const`). |
+| `addClass(name, source, opts?)` | Agrega una clase de nivel superior al final. `source` **excluye** las llaves, y la op las agrega. |
+| `addArrayElement(locator, element)` | Agrega `element` al array literal al que apunta `locator`, manteniendo el formato de la lista. No hace nada si el elemento ya está. Ver [Arrays anidados](#arrays-anidados-addarrayelement). |
+| `addClassProperty(className, name, initializer, opts?)` | Agrega `name = initializer;` después de la última propiedad de la única clase llamada `className`. No hace nada si la misma propiedad ya existe. |
+| `.modify(fn)` | El escape universal: acceso directo a [ts-morph](https://ts-morph.com) sobre el AST del archivo para todo lo que las ops nombradas no cubren. |
+
+Nota el contraste deliberado entre las dos convenciones de `source`:
+
+```ts
+// addFunction: source INCLUYE las llaves
+await ts.find("src/index.ts").addFunction("hi", "(): void {}", { export: true });
+// -> export function hi(): void {}
+
+// addClass: source EXCLUYE las llaves (la op las agrega)
+await ts.find("src/index.ts").addClass("Point", "  x = 0;");
+// -> class Point {\n  x = 0;\n}
+```
+
+`addVariable` emite `{export }{kind} {name} = {initializer};`. `kind` acepta `"const"` (por
+defecto), `"let"` o `"var"`, y rechaza cualquier otro valor:
+
+```ts
+await ts.find("src/index.ts").addVariable("counter", "0", { export: true, kind: "let" });
+// -> export let counter = 0;
+```
+
+## Formas de import y archivos barrel
+
+Cada forma de import tiene su propia op. Ejecutar una dos veces cambia el archivo una sola vez:
+
+```ts
+await ts
+  .find("src/main.ts")
+  .addDefaultImport("express", "express")
+  .addTypeImport("Request", "express")
+  .addSideEffectImport("reflect-metadata");
+// -> import express from "express";
+// -> import type { Request } from "express";
+// -> import "reflect-metadata";
+```
+
+Las ops de re-export arman archivos barrel. Genera un archivo y después expórtalo desde
+`index.ts`:
+
+```ts
+import { create } from "@pbuilder/sdk/commons";
+import * as ts from "@pbuilder/sdk/typescript";
+
+create("src/user.service.ts", { template: "export class UserService {}", options: {} });
+await ts
+  .find("src/index.ts")
+  .addReExport("UserService", "./user.service")
+  .addExportAll("./dto");
+// -> export { UserService } from "./user.service";
+// -> export * from "./dto";
+```
+
+`addReExport` y `addExportAll` rechazan un nombre que el archivo ya exporta por cualquier vía
+(otro re-export, un `export * as` o una declaración exportada), porque dos exports con el mismo
+nombre son TypeScript inválido. `addReExport` y `removeExport` comparan por el nombre de
+origen, así que `export { name as Y }` ya cuenta. `removeExport` nunca toca un `export { x }`
+local ni un `export *`, y cada forma de `export *` solo se elimina a sí misma.
+
+**Validación de nombres.** Cada op revisa `name` antes de tocar el archivo. Tiene que ser un
+identificador JavaScript ASCII simple (`^[A-Za-z_$][A-Za-z0-9_$]*$`), no una palabra reservada
+ni restringida en modo estricto (`class`, `await`, `eval`, `arguments`, …), y no puede ser
+`__proto__`, `constructor` ni `prototype`. Un nombre rechazado deja el archivo sin cambios, y
+`removeImport` lo rechaza aunque no hubiera nada que eliminar.
+
+**Reglas de colisión.** Las ops `add*` fallan ruidosamente ante una colisión de nombre con una
+declaración de valor o un binding de import existente, porque dos declaraciones de valor compartiendo
+un nombre es TypeScript inválido. Un binding de import es cualquier forma de import: nombrado,
+default (`import X from "m"`) y de namespace (`import * as X from "m"`), incluidos los de solo
+tipo. Un `type`/`interface` que comparte el nombre **no** colisiona
+(TypeScript permite legalmente que un valor y un tipo compartan identificador).
+
+<Aside type="caution" title="Strings de source insertados tal cual">
+Los strings de `source`/`initializer` se insertan **tal cual**, sin validarse ni
+sanitizarse, así que el autor es dueño de su sintaxis, y cualquier cosa derivada de entrada no
+confiable (opciones de schema, respuestas del CLI, datos de red) es responsabilidad del autor
+sanitizarla.
+</Aside>
+
+## Imports ordenados
+
+Por defecto, `addImport` agrega al final. Pasa `{ position: "sorted" }` para mantener los
+imports de un archivo en orden: el nombre va a su lugar alfabético dentro de las llaves, y una
+declaración nueva va junto a sus hermanas de carpeta, antes de la primera que ordena después de
+ella.
+
+```ts
+// import { BookOpen, Users } from "lucide-react";
+// import { authorHandlers } from "./domains/authors.mock";
+// import { config } from "./config";
+await ts.find("src/mocks/handlers.ts")
+  .addImport("LayoutDashboard", "lucide-react", { position: "sorted" })
+  .addImport("bookHandlers", "./domains/books.mock", { position: "sorted" });
+// import { BookOpen, LayoutDashboard, Users } from "lucide-react";
+// import { authorHandlers } from "./domains/authors.mock";
+// import { bookHandlers } from "./domains/books.mock";
+// import { config } from "./config";
+```
+
+`sortImports()` ordena el archivo completo: sus declaraciones de import por módulo, y los nombres
+dentro de las llaves de cada declaración, con el mismo orden. Un formato de llaves en varias
+líneas se conserva.
+
+Ambas siguen las mismas reglas:
+
+- El orden no distingue mayúsculas, y los specifiers de paquete (`react`, `node:fs`, `@/lib`)
+  van antes que los relativos.
+- Las hermanas de carpeta de un módulo son los imports existentes que comparten más segmentos
+  iniciales de ruta con `from`. En un archivo sin imports, la declaración va donde la pondría la
+  forma sin ordenar.
+- El `addImport` ordenado nunca mueve imports existentes, así que un archivo que estaba
+  desordenado sigue desordenado alrededor de la línea nueva. Una declaración nueva va encima de
+  un comentario pegado al import que la sigue.
+- Sin la opción, `addImport` se comporta como antes. Cualquier otro valor de `position` rechaza y
+  deja el archivo sin cambios.
+- Los imports insertados respetan las comillas y los punto y coma del archivo, como toda
+  inserción.
+- `sortImports` solo reordena. Nunca combina dos declaraciones del mismo módulo, ni quita un
+  import sin uso, ni reformatea uno, y en un archivo ya ordenado no escribe nada.
+- Las declaraciones se mueven solo dentro de una racha de imports consecutivos. Una línea en
+  blanco, un comentario, un import de efecto secundario (`import "./polyfills";`, cuya posición
+  cambia el comportamiento) o una declaración con un comentario pegado cortan la racha, y nada la
+  cruza. Las llaves que contienen un comentario conservan su orden.
+
+## Arrays anidados: `addArrayElement`
+
+La mayoría de los generadores crean un archivo y después lo registran en algún lado: un provider
+en `appConfig`, un guard en una ruta, un módulo en `@NgModule`. `addArrayElement(locator, element)`
+hace esa edición. El `locator` nombra una raíz y después un `path` desde esa raíz hasta el array:
+
+| Raíz | Empieza en |
+|---|---|
+| `{ variable: "appConfig", path }` | El inicializador de esa variable de nivel superior |
+| `{ call: "bootstrapApplication", argument: 1, path }` | Ese argumento de la única llamada a `bootstrapApplication` |
+| `{ decorator: "NgModule", path }` | El argumento del único `@NgModule(...)` |
+
+Cada segmento del `path` es una clave de objeto (`"providers"`) o una coincidencia como
+`{ path: "admin" }`, que selecciona el único elemento del array cuya propiedad `path` vale
+`"admin"`. No hay índices numéricos, porque un índice apunta al elemento equivocado en cuanto
+alguien reordena el array. En cada paso la op mira a través de `as`, `satisfies`, aserciones
+`<T>`, `!` y paréntesis.
+
+```ts
+await ts
+  .find("src/app/app.config.ts")
+  .addImport("provideHttpClient", "@angular/common/http")
+  .addArrayElement({ variable: "appConfig", path: ["providers"] }, { expression: "provideHttpClient()" });
+// antes:   providers: [provideRouter(routes)],
+// después: providers: [provideRouter(routes), provideHttpClient()],
+```
+
+Una coincidencia entra en una entrada de una lista. Acá la ruta `admin` todavía no tiene la clave
+`providers`, así que la op la crea:
+
+```ts
+await ts
+  .find("src/app/app.routes.ts")
+  .addImport("AdminGuard", "./admin/admin.guard")
+  .addArrayElement({ variable: "routes", path: [{ path: "admin" }, "providers"] }, "AdminGuard");
+```
+
+```ts
+// antes
+export const routes: Routes = [
+  { path: "", component: HomeComponent },
+  {
+    path: "admin",
+    component: AdminComponent,
+  },
+];
+
+// después
+export const routes: Routes = [
+  { path: "", component: HomeComponent },
+  {
+    path: "admin",
+    component: AdminComponent,
+    providers: [AdminGuard],
+  },
+];
+```
+
+La op crea una clave que falta (`{}` pasa a ser `{ providers: [X] }`) y el siguiente argumento
+que falta de una llamada o un decorador (`bootstrapApplication(App)` pasa a ser
+`bootstrapApplication(App, { providers: [X] })`). Rechaza, y deja el archivo sin cambios, cuando:
+
+- la raíz no existe, o una coincidencia no selecciona nada;
+- la raíz o una coincidencia seleccionan más de un nodo;
+- el argumento está más allá del siguiente, como `argument: 2` sobre `bootstrapApplication(App)`;
+- la clave que falta podría venir ya de un spread (`{ ...base }`), de una clave computada o de un
+  getter o setter, porque una clave nueva podría ocultarla.
+
+`element` es un identificador, o `{ expression: "..." }` para código. La expresión tiene que
+parsear como exactamente una expresión, así que no puede cerrar el array ni agregar una
+sentencia. Fuera de eso la op la inserta tal cual, así que nunca la armes con entrada del
+consumidor. Un elemento que ya está en el array no cambia nada: los elementos se comparan token
+por token, y los espacios, los comentarios y las comas finales no cuentan. El elemento nuevo
+sigue el formato de la lista. Una lista de una línea queda en una línea, una lista multilínea
+recibe una línea nueva con la indentación de la última entrada, y una coma final se mantiene.
+La op no agrega imports, así que combínala con `addImport`.
+
+## Propiedades de clase: `addClassProperty`
+
+`addClassProperty(className, name, initializer, options?)` escribe
+`{scope }{readonly }name = initializer;` en una clase existente. `options` es
+`{ scope?: "public" | "protected" | "private"; readonly?: boolean }`, y una opción omitida no
+escribe nada.
+
+```ts
+await ts
+  .find("src/app/user.service.ts")
+  .addImport("inject", "@angular/core")
+  .addClassProperty("UserService", "http", "inject(HttpClient)", { scope: "private", readonly: true });
+```
+
+```ts
+// antes
+export class UserService {
+  private readonly cache = new Map<string, User>();
+
+  load(id: string) {
+    return this.cache.get(id);
+  }
+}
+
+// después
+export class UserService {
+  private readonly cache = new Map<string, User>();
+  private readonly http = inject(HttpClient);
+
+  load(id: string) {
+    return this.cache.get(id);
+  }
+}
+```
+
+La propiedad va después de la última propiedad de la clase, lo que deja las propiedades por
+encima del constructor y los métodos. Una clase sin propiedades la recibe como primer miembro.
+El archivo tiene que tener exactamente una clase llamada `className`. Una propiedad con la misma
+declaración no cambia nada, y cualquier otro miembro llamado `name`, incluido un método, rechaza.
+`initializer` tiene que parsear como una expresión y se inserta tal cual, igual que
+`{ expression }`. La op no agrega imports.
+
+## Idempotencia: seguro de re-ejecutar
+
+Los factories se re-ejecutan contra proyectos ya generados, y las ops de import están
+construidas para eso: `addImport` llamada dos veces con el mismo nombre y módulo nunca duplica
+la línea de import, y `removeImport` sobre un binding ausente es un no-op (cero directivas
+emitidas), así que no necesitas tu propio chequeo de "¿ya está ahí?".
+
+## Ejemplo: registrar una ruta (TypeScript)
+
+[`addArrayElement`](#arrays-anidados-addarrayelement) solo acepta código que escribiste tú. Cuando
+el elemento viene de la entrada del consumidor, ármalo en `.modify()` para controlar las comillas.
+Esta factory agrega una ruta que recibe como entrada a un array `routes` exportado, y no hace nada
+si la ruta ya está:
+
+```ts title="src/routes.ts (antes)"
+export const routes = [
+  "/",
+  "/about",
+];
+```
+
+```ts title="factory.ts"
+import { find, astLibrary } from "@pbuilder/sdk/typescript";
+
+type ArrayLiteral = astLibrary.ArrayLiteralExpression;
+
+export default async (input: { path: string }) => {
+  await find("src/routes.ts").modify((ast) => {
+    const routes: ArrayLiteral = ast
+      .getVariableDeclarationOrThrow("routes")
+      .getInitializerIfKindOrThrow(astLibrary.SyntaxKind.ArrayLiteralExpression);
+
+    const alreadyRegistered = routes
+      .getElements()
+      .some((el) => astLibrary.Node.isStringLiteral(el) && el.getLiteralValue() === input.path);
+
+    if (!alreadyRegistered) {
+      routes.addElement(JSON.stringify(input.path));
+    }
+  });
+};
+```
+
+```ts title="src/routes.ts (después, con --path=/pricing)"
+export const routes = [
+  "/",
+  "/about",
+  "/pricing"
+];
+```
+
+Ejecutarla otra vez con la misma entrada deja el archivo sin cambios.

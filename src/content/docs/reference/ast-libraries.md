@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Each [dialect](/guides/modify/) parses its file type with an AST library of its own choosing. This page is the inventory: use it to know which library's documentation applies to the AST you receive in `.modify()`, and how to import that library's helpers and types. For worked examples, see [Custom edits with `.modify()`](/guides/modify/#custom-edits-with-modify).
+Each [dialect](/concepts/dialects/) parses its file type with an AST library of its own choosing. This page is the inventory: use it to know which library's documentation applies to the AST you receive in `.modify()`, and how to import that library's helpers and types. For worked examples, see [Custom edits with `.modify()`](/concepts/dialects/#custom-edits-with-modify).
 
 ## Current dialects
 
@@ -24,7 +24,7 @@ Each [dialect](/guides/modify/) parses its file type with an AST library of its 
 
 The version column is the dependency the SDK's `package.json` declares, not a runtime check of what your package manager installed. It is also unrelated to the TypeScript compiler the SDK uses for its own development.
 
-HTML and dialects for Vue and Svelte are planned; until they ship, edit those files with [`find` from `@pbuilder/sdk/commons`](/guides/modify/#files-without-a-dialect).
+HTML and dialects for Vue and Svelte are planned; until they ship, edit those files with [`find` from `@pbuilder/sdk/commons`](/concepts/dialects/#files-without-a-dialect).
 
 ## `astLibrary`
 

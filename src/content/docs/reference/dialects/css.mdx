@@ -10,7 +10,7 @@ mix generated values with hand-written CSS, such as a design-token file synced f
 (Figma variables, for example). Each op edits only the declaration it addresses, and every other
 byte of the file stays as it was. The handle works like every other dialect handle: ops chained
 on it coalesce into one write, and `await` follows the rules in
-[How a dialect handle works](/guides/modify/#how-a-dialect-handle-works).
+[How a dialect handle works](/concepts/dialects/#how-a-dialect-handle-works).
 
 ## Syncing tokens into a Tailwind 4 file
 
@@ -193,7 +193,7 @@ await css.find("app.css").modify((root) => {
 
 ### Reading a value with `getDeclaration`
 
-On the handle, `getDeclaration(target, property)` is a [query](/guides/modify/#queries). It ends
+On the handle, `getDeclaration(target, property)` is a [query](/concepts/dialects/#queries). It ends
 the chain and resolves to `{ value, important }`, or `undefined` when the block or declaration
 is missing. It sees every op chained before it, and those ops still commit:
 
@@ -250,7 +250,7 @@ css.getDeclaration(root, { selector: ":root" }, "--radius"); // { value: "4px", 
 ```
 
 Edits made in `.modify()` skip the ops' checks. The general
-[rules for custom edits](/guides/modify/#rules-for-custom-edits) apply here too.
+[rules for custom edits](/concepts/dialects/#rules-for-custom-edits) apply here too.
 
 ## Going further
 
