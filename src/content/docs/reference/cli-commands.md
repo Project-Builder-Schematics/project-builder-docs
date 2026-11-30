@@ -235,38 +235,23 @@ A source that is set but names an unusable directory fails the run: `execute` ne
 }
 ```
 
-**The value.** An absolute path is used as is; a relative path resolves against the directory that holds `project-builder.json`. The path is canonicalised: symbolic links in it are resolved, so on macOS `/tmp/sdk` becomes `/private/tmp/sdk`. Paths with spaces and `..` segments work. The root may live outside the workspace or inside it: its location alone does not make it valid. The value is checked when `execute` or `new schematic` runs, not when the configuration is read.
+An absolute path is used as is; a relative path resolves against the directory that holds `project-builder.json`. The path is canonicalised, so symbolic links in it are resolved. The value is checked when `execute` or `new schematic` runs, not when the configuration is read. For setup, the link `execute` creates and how to undo it, see [Use an external SDK root](/guides/external-sdk-root/).
 
-**What the root must be.** The package directory itself, as a global install lays it out:
-
-| Install | `sdk.root` |
-|---|---|
-| `bun add -g @pbuilder/sdk` | `~/.bun/install/global/node_modules/@pbuilder/sdk` (expand `~` and write the full path) |
-| `npm install -g @pbuilder/sdk` | `<npm root -g>/@pbuilder/sdk` (run `npm root -g` to get the prefix) |
-
-Before linking anything, `execute` validates the root:
+**What the root must be.** The `@pbuilder/sdk` package directory itself, as a global install lays it out (`~/.bun/install/global/node_modules/@pbuilder/sdk` for `bun add -g`, `<npm root -g>/@pbuilder/sdk` for `npm install -g`). Before linking anything, `execute` validates the root:
 
 - **Identity**: its `package.json` name is `@pbuilder/sdk`.
 - **Distribution**: `dist/runner-manifest.json` is present, names an entry and a files list, and the entry and every listed file exist under the root. SDK 0.15.x moved its files, so it needs CLI v0.12.1 or later; v0.12.0 refuses it with `sdk_root_dist_incomplete`. Before each runner starts, the engine also compares every listed file with the SHA-256 digest the runner manifest gives; a file that differs, is missing or is a symbolic link fails the run before any factory runs, and the error does not name the file.
 - **Version**: the installed version meets the [SDK requirement](#sdk-requirement), selected exactly as for a local install.
-- **Dependencies**: the SDK's own runtime dependencies (today `ts-morph`) resolve from a `node_modules` at or above the root. A package-manager cache directory does not qualify. The workspace's own install goes through the same check.
+- **Dependencies**: the SDK's own runtime dependencies resolve from a `node_modules` at or above the root. A package-manager cache directory does not qualify. The workspace's own install goes through the same check.
 - **Permissions**: the root is not writable by its group or by other users, no directory above it is world-writable without the sticky bit, and the root and its ancestors are owned by you or by root. A directory above the root that is only **group**-writable does not fail the run: it emits the `warn_sdk_root_group_writable` warning and execution continues.
 
-**The link.** When the run commits, `execute` creates exactly one entry: `node_modules/@pbuilder/sdk` in the workspace, a **symbolic link** to the canonical root. It creates `node_modules/` and `node_modules/@pbuilder/` when they are missing, and writes nothing else. Re-running with the same root reuses the link without writing; naming a different root repoints it. A failed write leaves no partial link. Runs that do not commit (`--dry-run` or `--commit=never`) never create or repoint the link; see [Dry run](#dry-run).
+**The link.** When the run commits, `execute` creates exactly one entry: `node_modules/@pbuilder/sdk`, a **symbolic link** to the canonical root. Runs that do not commit (`--dry-run` or `--commit=never`) never create or repoint it; see [Dry run](#dry-run). A real `node_modules/@pbuilder/sdk` that differs from the root fails with `execute_sdk_link_path_conflict`, and deleting `sdk.root` leaves the link in place, so the next run fails with `execute_manifest_path_escape` until you delete it.
 
-**A local install wins nothing silently.** If `node_modules/@pbuilder/sdk` is already a real directory, `execute` never overwrites it and never picks one of the two for you: it fails with `execute_sdk_link_path_conflict`. The only exception is a local entry that canonically resolves to the same directory as the configured root; then the run proceeds with no error and no write. Neither installation is ever modified.
-
-**`builder new schematic`** resolves the SDK root the way `execute` does (`--sdk-root`, then `BUILDER_SDK_ROOT`, then `sdk.root`, then the workspace install), with no prior `execute` and no link. It validates the root the same way, except for the version requirement, which only `execute` enforces. A root that is given but refused fails the command with `new_sdk_codegen_undeclared` before any file is written; only when no SDK root is present at all does it write the scaffold, warn and skip `schema.generated.ts`. See [`builder new schematic`](#builder-new-schematic). It never runs anything from a root that failed validation.
+**`builder new schematic`** resolves the SDK root the way `execute` does, with no prior `execute` and no link. It validates the root the same way, except for the version requirement, which only `execute` enforces. A root that is given but refused fails the command with `new_sdk_codegen_undeclared` before any file is written; only when no SDK root is present at all does it write the scaffold, warn and skip `schema.generated.ts`. See [`builder new schematic`](#builder-new-schematic).
 
 **`builder info`** ignores `sdk.root`, valid or not.
 
-**Messages never contain the path.** No error, warning, suggestion or JSON field includes the configured root's filesystem path. Locations are described relative to the root: "the configured root itself", "1 level above sdk.root", "N levels above sdk.root".
-
-**Removing `sdk.root`.** Deleting the key does not remove the link. The next `execute` fails with `execute_manifest_path_escape`, because the leftover link now points outside the workspace. Confirm it is a symlink, never a directory, and delete it:
-
-```sh
-test -L node_modules/@pbuilder/sdk && rm node_modules/@pbuilder/sdk
-```
+**Messages never contain the path.** No error, warning, suggestion or JSON field includes the configured root's filesystem path. Locations are described relative to the root: "the configured root itself", "1 level above the root", "N levels above the root".
 
 **Regenerating types by hand.** No package manager installed anything, so there is no `node_modules/.bin/pbuilder-codegen` shim. See [Type generation with `sdk.root`](/guides/type-generation/#when-the-sdk-comes-from-sdkroot).
 
@@ -274,17 +259,16 @@ Every error code and reason is listed in [SDK diagnostics](/reference/cli-output
 
 ### `--sdk-root` and `BUILDER_SDK_ROOT`
 
-`--sdk-root=<dir>` names an external SDK root for one run without touching `project-builder.json`. The `BUILDER_SDK_ROOT` environment variable does the same for every run; the flag always wins over it. They name the same directory as `sdk.root` (the `@pbuilder/sdk` package directory) and go through the same validation, the same link and the same diagnostics. See [External collections](/guides/external-collections/#set-up-a-shared-collections-directory) for the setup that uses them.
+`--sdk-root=<dir>` names an external SDK root for one run without touching `project-builder.json`. The `BUILDER_SDK_ROOT` environment variable does the same for every run; the flag always wins over it. They name the same directory as `sdk.root` and go through the same validation, the same link and the same diagnostics. The [how-to](/guides/external-sdk-root/) walks through the three sources and their precedence.
 
-- **Value.** Absolute, or relative to the **working directory**, not to `project-builder.json`. `~` is not expanded: a shell expands it when you assign the variable (`export` in bash or zsh, `set -x` in fish), but a value quoted in the shell or written into an editor or agent settings file stays literal and fails with `sdk_root_unresolvable`. Write the full path there.
+- **Value.** Absolute, or relative to the **working directory**, not to `project-builder.json`. `~` is not expanded by the CLI: a shell expands it when you assign the variable, but a value quoted in the shell or written into an editor or agent settings file stays literal and fails with `sdk_root_unresolvable`.
 - **Local paths only.** A value that starts with a URL scheme or a drive letter fails with `sdk_root_unsupported_scheme` before the filesystem is touched.
 - **Empty values.** An empty `BUILDER_SDK_ROOT` counts as unset. An empty `--sdk-root=` fails with `sdk_root_value_invalid`.
 - **Placement.** `execute` and `new schematic`. On `execute`, put it before `<collection>:<schematic>`; after the positional it is rejected (`invalid_input`), never passed to the schematic. `info` reads neither the flag nor the variable.
 - **With `--manifest`.** Both work together. An external manifest's own `sdk` block stays ignored whichever source supplies the SDK, with `warn_manifest_sdk_root_ignored` when it declares `sdk.root`.
-- **Announcement.** A root that came from `BUILDER_SDK_ROOT` prints `warn_sdk_root_ambient`, which names the variable but never the path; a root from `--sdk-root` is not announced. To see which SDK ran, check the variable or run `readlink node_modules/@pbuilder/sdk`.
-- **Messages.** The `sdk_root_*` reasons of `sdk.root` apply unchanged, and their messages still say `sdk.root` when the value came from the flag or the variable.
-- **Existing local installs.** A real `node_modules/@pbuilder/sdk` that differs from the named root fails with `execute_sdk_link_path_conflict`. Before setting `BUILDER_SDK_ROOT` for every checkout, remove the SDK installed in each of them.
-- **Stopping.** Unsetting the variable, or dropping the flag, does not remove the link. The next run without an external root fails with `execute_manifest_path_escape`; delete the link as described in [Removing `sdk.root`](#external-sdk-root-sdkroot).
+- **Announcement.** A root that came from `BUILDER_SDK_ROOT` prints `warn_sdk_root_ambient`, which names the variable but never the path; a root from `--sdk-root` is not announced. To see which SDK ran, run `readlink node_modules/@pbuilder/sdk`.
+- **Messages.** The `sdk_root_*` reasons of `sdk.root` apply unchanged, and each message names the source that supplied the value: `--sdk-root`, `BUILDER_SDK_ROOT` or `sdk.root`.
+- **Stopping.** Unsetting the variable, or dropping the flag, does not remove the link; delete it as described in [Use an external SDK root](/guides/external-sdk-root/#go-back-to-the-workspaces-own-sdk).
 
 ### Passing inputs to the schematic
 

@@ -137,7 +137,12 @@ export default defineConfig({
 					label: 'Run & operate',
 					translations: { es: 'Ejecutar y operar' },
 					collapsed: false,
-					items: ['guides/external-collections'],
+					items: [
+						'guides/external-collections',
+						'guides/external-sdk-root',
+						'guides/sync-and-the-lock',
+						'guides/validate',
+					],
 				},
 				{
 					label: 'Concepts',

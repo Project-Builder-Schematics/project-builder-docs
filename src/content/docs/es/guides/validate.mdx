@@ -1,0 +1,278 @@
+---
+title: Comprobar el código con builder validate
+description: Ejecuta un schematic de evaluación con builder validate, lee sus hallazgos y códigos de salida, acota lo que se comprueba y usa el comando como control en CI.
+sidebar:
+  order: 20
+---
+
+`builder validate` responde una sola pregunta: ¿está el código del workspace alineado con sus
+schematics? Ejecuta un schematic en un Dry Run, así que nunca escribe en el workspace, e informa
+del resultado con un código de salida. Por eso sirve como comprobación en CI.
+
+Funciona con dos tipos de schematic:
+
+- Un **schematic de evaluación** lee el workspace y devuelve hallazgos. `builder validate` imprime
+  cada uno. Esta página trata sobre todo de este tipo.
+- Un **generador** recibe una comprobación de deriva: `builder validate` informa de lo que el
+  generador cambiaría. Un Plan vacío significa que el código está alineado.
+
+## Requisitos
+
+Necesitas la CLI `builder` v0.19.12 y `@pbuilder/sdk` 0.22.0. Cada salida de abajo viene de una
+ejecución con exactamente esas dos versiones, en un workspace creado con
+`builder init --package-manager npm`.
+
+## Escribe un schematic de evaluación
+
+Crea el schematic como siempre:
+
+```sh
+builder new schematic check-hello
+```
+
+Después márcalo como evaluación en `project-builder.json`, añadiendo `"role": "evaluation"` a su
+entrada:
+
+```json title="project-builder.json"
+"collections": {
+  "default": {
+    "check-hello": { "path": "./schematics/check-hello", "role": "evaluation" }
+  }
+}
+```
+
+La factory lee archivos y devuelve `{ items }`, una lista de hallazgos. Esta comprueba que
+`hello.txt` existe y dice hello, y avisa si `docs/notes.txt` contiene un `TODO`:
+
+```ts title="schematics/check-hello/factory.ts"
+import { find } from "@pbuilder/sdk";
+import type { Input } from "./schema.generated.ts";
+
+export default async (input: Input) => {
+  const items = [];
+
+  const hello = await find("hello.txt").read();
+  if (hello === undefined) {
+    items.push({ rule: "hello-exists", message: "hello.txt is missing", severity: "error" });
+  } else if (!hello.includes("hello")) {
+    items.push({
+      rule: "hello-content",
+      message: "hello.txt must say hello",
+      severity: "error",
+      path: "hello.txt",
+      fix: { schematic: "default:greet" },
+    });
+  }
+
+  const notes = await find("docs/notes.txt").read();
+  if (notes?.includes("TODO")) {
+    items.push({
+      rule: "no-todo",
+      message: "docs/notes.txt has a TODO",
+      severity: "warning",
+      path: "docs/notes.txt",
+    });
+  }
+
+  return { items };
+};
+```
+
+Un hallazgo tiene `rule`, `message` y `severity`, que es `error` o `warning`. También puede tener
+`path` y `fix`. El `fix` nombra el schematic que arreglaría el hallazgo, como
+`{ "schematic": "colección:nombre" }`. `builder validate` lo imprime tal cual y no comprueba que el schematic exista: `default:greet` no se crea en este ejemplo. El SDK pone `source` con el nombre cualificado del
+schematic, así que la factory no lo define.
+
+El rol también da a la factory dos inputs que no se declaran en `schema.json`: `include` y
+`exclude`. Consulta [Acota lo que se comprueba](#acota-lo-que-se-comprueba).
+
+Un schematic de evaluación nunca cambia el workspace, y `builder execute` lo rechaza:
+
+```sh
+builder execute default:check-hello
+```
+
+Sale con el código 2 y el error `execute_schematic_not_executable` (motivo
+`schematic_role_evaluation`). Ejecútalo con `builder validate`.
+
+## Ejecútalo
+
+```sh
+builder validate default:check-hello
+```
+
+Sin `--output`, el formato se detecta a partir de la terminal. Cuando la salida estándar es una
+tubería o un archivo, obtienes JSON. Pasa `--output=pretty` o `--output=json` para elegir uno.
+
+### Alineado
+
+Con `hello.txt` diciendo hello y sin `TODO` en las notas, la salida pretty es:
+
+```text
+dry run: nothing is written to the workspace
+✓ done — no changes
+passed: 0 finding(s), none with the severity error
+```
+
+El comando sale con el código 0. La salida JSON es:
+
+```json
+{"result":{"role":"evaluation","findings":[]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"}]}
+```
+
+### Solo avisos
+
+Con un `TODO` en `docs/notes.txt` y un `hello.txt` correcto, la comprobación sigue pasando y sale
+con el código 0. Los avisos son hallazgos, pero no hacen fallar la comprobación:
+
+```text
+dry run: nothing is written to the workspace
+✓ done — no changes
+warning no-todo docs/notes.txt — docs/notes.txt has a TODO [default:check-hello]
+passed: 1 finding(s), none with the severity error
+```
+
+### Un hallazgo de error
+
+Con `hello.txt` conteniendo `nope`, la comprobación falla. Los hallazgos van a la salida estándar
+y el resumen va al error estándar:
+
+```text
+dry run: nothing is written to the workspace
+✓ done — no changes
+warning no-todo docs/notes.txt — docs/notes.txt has a TODO [default:check-hello]
+error hello-content hello.txt — hello.txt must say hello (fix: default:greet) [default:check-hello]
+```
+
+```text
+✗ [CLI] the evaluation reported 1 finding(s) with the severity error
+  validate_findings
+  a finding with a fix names the schematic that would fix it
+```
+
+El comando sale con el código 6. Cada línea muestra: severidad, regla, ruta, mensaje, el fix si lo
+hay y el `source` entre corchetes. Los hallazgos se ordenan por ruta, y por eso el aviso de
+`docs/notes.txt` va antes que el error de `hello.txt`.
+
+Un hallazgo sin `path` se imprime sin ruta. Con `hello.txt` ausente, la línea es:
+
+```text
+error hello-exists — hello.txt is missing [default:check-hello]
+```
+
+## La salida JSON
+
+Con `--output=json`, la salida estándar contiene un único sobre `{result, error, warnings}`. Para
+una evaluación, `result` es `{ role, findings }`. Un hallazgo con severidad `warning` es uno de
+`findings`; los `warnings` del sobre contienen solo los avisos de la propia CLI, como
+`warn_dry_run`.
+
+```json
+{"result":{"role":"evaluation","findings":[{"rule":"no-todo","message":"docs/notes.txt has a TODO","severity":"warning","path":"docs/notes.txt","source":"default:check-hello"},{"rule":"hello-content","message":"hello.txt must say hello","severity":"error","path":"hello.txt","fix":{"schematic":"default:greet"},"source":"default:check-hello"}]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"}]}
+```
+
+En este modo, la línea `✓ done — no changes` va al error estándar, de modo que la salida estándar
+sigue siendo un solo documento JSON.
+
+## Ejecuta todas las evaluaciones
+
+Sin posicional, `builder validate` ejecuta cada schematic de evaluación del Manifest e informa de
+sus hallazgos juntos. Los generadores del Manifest no se ejecutan:
+
+```sh
+builder validate
+```
+
+En el workspace de arriba imprime los mismos hallazgos y sale con el código 6. En un workspace sin
+schematics de evaluación, sale con el código 0 y
+`{"result":{"role":"evaluation","findings":[]},"warnings":[]}`.
+
+## Acota lo que se comprueba
+
+Todo schematic de evaluación acepta `--include` y `--exclude`, cada uno un glob. El alcance es lo
+que nombra `include`, menos lo que nombra `exclude`. Un hallazgo cuyo `path` queda fuera del
+alcance se descarta del informe. Con `--include='docs/**'` solo queda el aviso de
+`docs/notes.txt` y el comando sale con el código 0:
+
+```sh
+builder validate --output=json default:check-hello '--include=docs/**'
+```
+
+Con `--exclude=hello.txt`, el error de `hello.txt` se descarta del mismo modo y el código de salida
+es 0. Pon el glob entre comillas para que el shell no lo expanda.
+
+Para pasar varios globs, repite la opción. La CLI imprime `duplicate schematic flag: --exclude` en
+el error estándar, aplica ambos valores y sale como de costumbre. Con `--exclude=hello.txt` y
+`--exclude='docs/**'` a la vez, se descartan los dos hallazgos y el resultado es
+`"findings":[]`.
+
+## Comprueba la deriva de un generador
+
+Para un generador, `builder validate` ejecuta un Dry Run e informa de su Plan. Un generador que
+crearía `made.txt`, con el archivo ausente:
+
+```sh
+builder validate --output=pretty default:make-hello
+```
+
+```text
+dry run: nothing is written to the workspace
+create (1)
+  create  made.txt
+✓ done — 1 create
+```
+
+```text
+✗ [CLI] drift: the generator's Dry Run plans 1 operation(s)
+  validate_drift
+  the Plan is the fix: run the generator with builder execute and the same inputs to apply it
+```
+
+El comando sale con el código 6 y el archivo no se crea. En JSON, `result` es
+`{"role":"generator","plan":[{"class":"create","path":"made.txt"}]}`. Cuando `made.txt` existe, el
+Plan está vacío, `result` es `{"role":"generator","plan":[]}` y el código de salida es 0. Los
+inputs del generador siguen al posicional como opciones, igual que en `builder execute`.
+
+## Códigos de salida
+
+| Código de salida | Cuándo |
+| --- | --- |
+| 0 | Una evaluación no tiene ningún hallazgo con severidad `error`, o el Plan de un generador está vacío. |
+| 6 | Una evaluación tiene al menos un hallazgo con severidad `error` (`validate_findings`), o el Plan de un generador no está vacío (`validate_drift`). |
+| 2 | Un error de uso: un schematic o una colección desconocidos, o `--commit=always`. |
+| 5 | El schematic falló al ejecutarse. |
+
+Cuando la comprobación no puede ejecutarse, `builder validate` sale con el código del error y nunca
+con 6.
+
+## Errores que puedes ver
+
+Con `--output=json`, una comprobación que no puede ejecutarse pone un error tipado en `error` y
+deja `result` vacío.
+
+| Código de error | Salida | Causa | Solución |
+| --- | --- | --- | --- |
+| `execute_schematic_not_found` | 2 | El schematic no está en la colección: `schematic "nope" not found in collection "default"` | Usa un nombre de `suggestions` |
+| `execute_collection_not_found` | 2 | La colección no está en `project-builder.json`: `collection "nocoll" not found in project-builder.json` | Usa una colección que el Manifest liste |
+| `invalid_input` | 2 | `--commit=always`: `builder validate never commits: --commit accepts only never` | Quita la opción. `builder validate` nunca hace commit |
+| `execute_schematic_not_executable` | 2 | `builder execute` sobre un schematic de evaluación: `an evaluation schematic cannot be executed` | Ejecútalo con `builder validate` |
+| `engine_native_developer_fault` | 5 | La factory devolvió un hallazgo que la forma Findings rechaza, por ejemplo `invalid Result: Result.items[0].path is undefined` | Omite `path` cuando un hallazgo no lo tiene, en vez de ponerlo a `undefined` |
+
+## Úsalo en CI
+
+El código de salida lleva el veredicto, así que un paso de CI no necesita más que el comando. Un
+job falla con el código de salida 6:
+
+```sh
+builder validate
+```
+
+Para informar de los hallazgos, lee el JSON de la salida estándar. La salida canalizada es JSON sin
+`--output=json`. Este comando lista las reglas de los hallazgos de error:
+
+```sh
+builder validate 2>/dev/null | jq -c '[.result.findings[] | select(.severity=="error") | .rule]'
+```
+
+En el workspace con errores de arriba imprime `["hello-content"]`, y el propio `builder validate`
+sale con el código 6 aunque su salida pase por una tubería.
