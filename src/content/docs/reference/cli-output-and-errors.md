@@ -136,6 +136,7 @@ Complete registry of error codes, grouped by area. Where one code covers several
 | `not_implemented` | 1 | command not yet implemented | Note: this command is not implemented yet |
 | `collection_definition_invalid` | 3 | collection definition not found | Fix: check that `collection.json` exists at the registered path |
 | `collection_definition_invalid` | 3 | collection definition unparseable | Note: edit `collection.json` to fix the JSON syntax error |
+| `collection_definition_invalid` (`schematic_role_unknown`) | 3 | collection definition declares an unknown role | Fix: set the role to `generator`, `setup`, `teardown` or `evaluation`, or remove it for a generator. The detail names the schematic and the role. See [Roles](/reference/project-builder-json/#roles) |
 
 ### `builder init`
 
@@ -198,6 +199,8 @@ A failed `init` leaves the outputs written before the failure on disk. Once fixe
 | `execute_project_not_initialized` (`manifest_unreadable`) | 3 | project-builder.json exists but could not be read | Fix: check that `project-builder.json` is a regular file you have permission to read |
 | `execute_prompt_failed` (`terminal_unreadable`) | 1 | the answer to an --interactive prompt could not be read | Fix: pass the inputs as flags: `builder execute <collection>:<schematic> --<name>=<value>` |
 | `execute_schema_invalid` | 3 | schema.json is present but could not be parsed | Note: edit `schema.json` to fix the JSON syntax error |
+| `execute_schematic_not_executable` (`schematic_role_evaluation`) | 2 | an evaluation schematic cannot be executed | Note: an evaluation schematic reads the workspace and reports findings; it never changes it. Run it with `builder validate` |
+| `execute_schematic_not_executable` (`schematic_role_lifecycle`) | 2 | a lifecycle schematic cannot be executed directly | Note: a setup or teardown schematic runs only at its lifecycle moment |
 | `execute_schematic_not_found` | 2 | schematic not found in collection | Note: check the collection definition for the registered schematic name |
 | `execute_sdk_link_failed` | 4 | varies by reason | See [SDK diagnostics](#sdk-diagnostics) |
 | `execute_sdk_link_path_conflict` | 4 | varies by reason | See [SDK diagnostics](#sdk-diagnostics) |
@@ -309,6 +312,7 @@ A run that fails with `engine_native_developer_fault` and a note about a *split 
 | `info_invalid_factory_pointer` (`path_escapes_manifest_root`) | 3 | schematic's registered path, factory module, or schema.json resolves outside the named manifest root | Note: keep every registered path inside the manifest root |
 | `info_collection_definition_invalid` | 3 | collection definition not found | Fix: check that `collection.json` exists at the registered path |
 | `info_collection_definition_invalid` | 3 | collection definition could not be parsed | Note: edit `collection.json` to fix the JSON syntax error |
+| `info_collection_definition_invalid` (`schematic_role_unknown`) | 3 | collection definition declares an unknown role | Fix: set the role to `generator`, `setup`, `teardown` or `evaluation`, or remove it for a generator. The detail names the schematic and the role. See [Roles](/reference/project-builder-json/#roles) |
 | `info_project_not_initialized` | 3 | project-builder.json not found | Fix: run `builder init` to create `project-builder.json`; or re-run with `--manifest` (or `BUILDER_MANIFEST`) naming a directory that already has one |
 | `info_project_not_initialized` | 3 | project-builder.json exists but could not be parsed | Note: edit `project-builder.json` to fix the JSON syntax error |
 | `info_project_not_initialized` (`manifest_unreadable`) | 3 | project-builder.json exists but could not be read | Fix: check that `project-builder.json` is a regular file you have permission to read |

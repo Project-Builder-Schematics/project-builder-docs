@@ -24,7 +24,7 @@ entry; it has [its own guide](/guides/scaffolding/).)
 |---|---|---|---|
 | [`create`](#create) | A new file, rendered from a template | `WritableHandle` | Rejects (`path-collision`) unless `{ force: true }` |
 | [`replaceContent`](#replacecontent) | Wholesale content replacement of an **existing** file | `WritableHandle` | Target **must** exist; `path-not-found` otherwise |
-| [`remove`](#remove) | A file deletion | `void` | Idempotent; never rejects |
+| [`remove`](#remove) | A file deletion | `void` | Target **must** exist; `path-not-found` otherwise |
 | [`rename`](#rename) | A basename-only rename | `WritableHandle` | Rejects (`path-collision`) unless `{ force: true }` |
 | [`move`](#move) | A move to a different directory | `WritableHandle` | Rejects (`path-collision`) unless `{ force: true }` |
 | [`copy`](#copy) | A tree-to-tree copy | `WritableHandle` | Rejects (`path-collision`) unless `{ force: true }` |
@@ -131,14 +131,35 @@ deliberate, not a stale rename; details are in the
 function remove(path: string): void;
 ```
 
-Schedules a file deletion. Idempotent: removing an absent file is not an error, so in practice
-`remove` never rejects.
+Schedules a file deletion. The file must be present when the deletion reaches the engine. A
+`remove` of an absent path is rejected with an `AuthoringError` (`reason: "path-not-found"`,
+`verb: "remove"`). A path is absent when it never existed, or when this run already deleted it or
+moved it away.
 
 ```ts
 import { remove } from "@pbuilder/sdk/commons";
 
 remove("src/legacy.ts");
 ```
+
+When the file may be absent, for example on a re-run after an earlier run already deleted it,
+check with [`find(path).read()`](#reading-files-findpathread) first. It resolves `undefined` for
+an absent path; compare with `=== undefined`, never with a truthiness check:
+
+```ts
+import { find, remove } from "@pbuilder/sdk/commons";
+
+if ((await find("src/legacy.ts").read()) !== undefined) {
+  remove("src/legacy.ts");
+}
+```
+
+<Aside type="caution">
+`remove` used to be documented as idempotent. `builder execute` already rejected a `remove` of
+an absent path, but `runFactoryForTest` accepted it until `@pbuilder/sdk` 0.22.0. From 0.22.0
+the test harness rejects it too, so a test that relied on the old behaviour now fails with
+`path-not-found`. To migrate, guard each `remove` of a file that may be absent as shown above.
+</Aside>
 
 ## `rename`
 
@@ -148,7 +169,8 @@ function rename(path: string, newName: string, opts?: { force?: boolean }): Writ
 
 Schedules a basename-only rename, returning a handle for the new path (the directory is
 unchanged; only the last path segment is replaced). Renaming onto an existing path is
-rejected unless `{ force: true }` is passed (`reason: "path-collision"`).
+rejected unless `{ force: true }` is passed (`reason: "path-collision"`). A rename to the
+file's own name is a no-op: nothing is sent to the engine, and it is never a collision.
 
 ```ts
 import { rename } from "@pbuilder/sdk/commons";
@@ -332,7 +354,9 @@ verbs are built for this:
 - `find().read()` tells you exactly what state the tree is in, so you can branch: create
   when absent, seed when empty, patch when present. The trichotomy example above is the
   canonical shape.
-- `remove` is already idempotent; a re-run that removes an already-removed file is a no-op.
+- `remove` rejects an absent path (`path-not-found`), so a re-run that removes a file an
+  earlier run already deleted fails. Guard it with `find(path).read() !== undefined`, as in the
+  [`remove`](#remove) example.
 
 A production factory appending to a list, for example, would also skip the append when the
 entry is already listed: read the content, check for the entry, and only then

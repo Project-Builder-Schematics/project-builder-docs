@@ -93,6 +93,41 @@ Inside a schematic container, the key `schematics` is reserved for inline regist
 
 All paths are relative to the workspace and must stay inside it.
 
+### Roles
+
+A schematic entry the Manifest defines itself may declare a `role`. This applies to a path entry in a schematic container (`{ "path": ... }`) and to an inline registration under the reserved `schematics` key (for example `{ "inputs": {} }`). The field means the same as `role` in a `collection.json` entry. It needs CLI v0.19.9 or later: earlier versions ignored a `role` in `project-builder.json` and treated every such schematic as a generator, so `builder execute` ran an evaluation schematic and `builder info` listed it as selectable.
+
+| Value | What the CLI does with the schematic |
+|---|---|
+| `generator` | The default. `builder execute` runs it, and `builder validate` reports its Plan as a drift check. |
+| `evaluation` | `builder validate` runs it and reports its findings. `builder execute` refuses it with `execute_schematic_not_executable` (reason `schematic_role_evaluation`), exit code 2. |
+| `setup`, `teardown` | A lifecycle schematic. It runs only at its lifecycle moment, so `builder execute` refuses it with `execute_schematic_not_executable` (reason `schematic_role_lifecycle`), exit code 2. |
+
+An entry without `role`, or with `"role": null`, is a generator. `builder info <collection>` lists every schematic with its role, and only generators are selectable.
+
+```json
+{
+  "collections": {
+    "default": {
+      "api-endpoint": { "path": "./schematics/api-endpoint" },
+      "hex-boundaries": { "path": "./schematics/hex-boundaries", "role": "evaluation" }
+    }
+  }
+}
+```
+
+Here `builder validate default:hex-boundaries`, or `builder validate` with no argument, runs `hex-boundaries` and reports its findings. `builder execute default:hex-boundaries` fails with `execute_schematic_not_executable`.
+
+The value must be one of the four exact strings. Any other value, such as `""`, `"Generator"`, `"linter"`, a number, an object or an array, makes the whole collection definition invalid, so every schematic in that collection is refused, not only the one that declares the role. The CLI exits with code 3 and reason `schematic_role_unknown`. `builder execute` and `builder validate <collection>:<schematic>` report `collection_definition_invalid`; `builder info` and `builder validate` with no argument report `info_collection_definition_invalid`. The detail names the schematic and the value as written:
+
+```text
+schematic "hex-boundaries" declares the role "linter"; a role is generator, setup, teardown or evaluation
+```
+
+To fix it, set the role to `generator`, `setup`, `teardown` or `evaluation`, or remove it for a generator.
+
+`builder execute` and `builder validate` do not run a schematic registered only inline. An inline registration declared as an evaluation therefore makes `builder validate` with no argument fail with `execute_unsupported_registration`, exit code 2, the same error `builder execute` gives for it. Register an evaluation schematic as a path entry or in a `collection.json` instead.
+
 ## `settings`
 
 | Key | Type | Default | Values |

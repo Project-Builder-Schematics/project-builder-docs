@@ -25,7 +25,7 @@ directivas `create`/`copyIn` por entrada; tiene [su propia guía](/es/guides/sca
 |---|---|---|---|
 | [`create`](#create) | Un archivo nuevo, renderizado desde una plantilla | `WritableHandle` | Rechaza (`path-collision`) salvo con `{ force: true }` |
 | [`replaceContent`](#replacecontent) | Reemplazo total del contenido de un archivo **existente** | `WritableHandle` | El destino **debe** existir; `path-not-found` en caso contrario |
-| [`remove`](#remove) | La eliminación de un archivo | `void` | Idempotente; nunca rechaza |
+| [`remove`](#remove) | La eliminación de un archivo | `void` | El destino **debe** existir; `path-not-found` en caso contrario |
 | [`rename`](#rename) | Un renombrado solo del basename | `WritableHandle` | Rechaza (`path-collision`) salvo con `{ force: true }` |
 | [`move`](#move) | Un movimiento a otro directorio | `WritableHandle` | Rechaza (`path-collision`) salvo con `{ force: true }` |
 | [`copy`](#copy) | Una copia de árbol a árbol | `WritableHandle` | Rechaza (`path-collision`) salvo con `{ force: true }` |
@@ -134,14 +134,37 @@ Es deliberado, no un renombrado obsoleto; los detalles están en la
 function remove(path: string): void;
 ```
 
-Agenda la eliminación de un archivo. Idempotente: eliminar un archivo ausente no es un error, así que
-en la práctica `remove` nunca rechaza.
+Agenda la eliminación de un archivo. El archivo debe existir cuando la eliminación llega al
+engine. Un `remove` de una ruta ausente se rechaza con un `AuthoringError` (`reason:
+"path-not-found"`, `verb: "remove"`). Una ruta está ausente cuando nunca existió, o cuando este
+run ya la eliminó o la movió a otro lugar.
 
 ```ts
 import { remove } from "@pbuilder/sdk/commons";
 
 remove("src/legacy.ts");
 ```
+
+Cuando el archivo puede estar ausente, por ejemplo en una re-ejecución después de que un run
+anterior ya lo eliminó, compruébalo primero con
+[`find(path).read()`](#leer-archivos-findpathread). Resuelve `undefined` para una ruta ausente;
+compara con `=== undefined`, nunca con una comprobación de truthiness:
+
+```ts
+import { find, remove } from "@pbuilder/sdk/commons";
+
+if ((await find("src/legacy.ts").read()) !== undefined) {
+  remove("src/legacy.ts");
+}
+```
+
+<Aside type="caution">
+`remove` estaba documentado como idempotente. `builder execute` ya rechazaba un `remove` de una
+ruta ausente, pero `runFactoryForTest` lo aceptaba hasta `@pbuilder/sdk` 0.22.0. Desde 0.22.0 el
+arnés de tests también lo rechaza, así que un test que dependía del comportamiento anterior ahora
+falla con `path-not-found`. Para migrar, protege cada `remove` de un archivo que puede estar
+ausente como se muestra arriba.
+</Aside>
 
 ## `rename`
 
@@ -151,7 +174,9 @@ function rename(path: string, newName: string, opts?: { force?: boolean }): Writ
 
 Agenda un renombrado solo del basename, retornando un handle para la nueva ruta (el directorio
 no cambia; solo se reemplaza el último segmento de la ruta). Renombrar sobre una ruta
-existente se rechaza salvo que se pase `{ force: true }` (`reason: "path-collision"`).
+existente se rechaza salvo que se pase `{ force: true }` (`reason: "path-collision"`). Un
+renombrado al nombre propio del archivo es un no-op: no se envía nada al engine, y nunca es una
+colisión.
 
 ```ts
 import { rename } from "@pbuilder/sdk/commons";
@@ -339,7 +364,9 @@ insertarlo. Los verbos están construidos para esto:
 - `find().read()` te dice exactamente en qué estado está el árbol, para que puedas ramificar:
   crear cuando está ausente, sembrar cuando está vacío, parchear cuando está presente. El
   ejemplo de la tricotomía de arriba es la forma canónica.
-- `remove` ya es idempotente; una re-ejecución que elimina un archivo ya eliminado es un no-op.
+- `remove` rechaza una ruta ausente (`path-not-found`), así que una re-ejecución que elimina un
+  archivo que un run anterior ya eliminó falla. Protégelo con `find(path).read() !== undefined`,
+  como en el ejemplo de [`remove`](#remove).
 
 Un factory de producción que agrega a una lista, por ejemplo, también omitiría el agregado
 cuando la entrada ya está listada: lee el contenido, comprueba la entrada, y solo entonces

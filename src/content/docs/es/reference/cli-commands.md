@@ -556,7 +556,7 @@ Para un generador, validate es una comprobación de deriva. Informa el Plan del 
   the Plan is the fix: run the generator with builder execute and the same inputs to apply it
 ```
 
-Para un schematic de evaluación, es decir, uno cuya entrada en `collection.json` declara `"role": "evaluation"`, validate informa cada hallazgo que devolvió el schematic, con su regla, severidad, mensaje, ruta y corrección. La comprobación falla cuando al menos un hallazgo tiene la severidad `error`, y pasa cuando todos los hallazgos son advertencias. Los schematics de evaluación necesitan `@pbuilder/sdk` 0.20.0 o posterior.
+Para un schematic de evaluación, es decir, uno cuya entrada declara `"role": "evaluation"`, validate informa cada hallazgo que devolvió el schematic, con su regla, severidad, mensaje, ruta y corrección. La comprobación falla cuando al menos un hallazgo tiene la severidad `error`, y pasa cuando todos los hallazgos son advertencias. Los schematics de evaluación necesitan `@pbuilder/sdk` 0.20.0 o posterior. La entrada puede estar en un `collection.json` o en `project-builder.json`, como entrada de ruta o como registro inline (CLI v0.19.9 o posterior); ver [Roles](/es/reference/project-builder-json/#roles). Una evaluación registrada solo inline no puede ejecutarse: `builder validate` falla con `execute_unsupported_registration`.
 
 ```text
 error hello-content hello.txt — hello.txt must say hello (fix: default:greet) [evals:check]
