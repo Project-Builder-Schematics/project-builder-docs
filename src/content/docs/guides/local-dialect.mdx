@@ -354,8 +354,3 @@ Each of these stops the sync or the run before it writes anything.
 | `sync_dialect_fails_fixture` | 3 | The dialect fails a fixture case, for example `case "round_trip": A-11: print(parse(source)) must give back the source byte for byte`. No Lock is written, and an existing Lock stays unchanged | Fix the dialect so the case passes |
 | `sync_dialect_fails_fixture` | 3 | The declaration has no `conformance` key: `…its declaration names no conformance file` | Add `conformance` to the declaration |
 | `sync_dialect_fails_fixture` | 3 | The `conformance` file does not exist: `…its conformance file "./dialects/ini/missing.ts" does not exist` | Point `conformance` at the file that exports the fixture |
-
-## Known issues
-
-- The SDK's README links a dialect authoring guide that the npm package does not ship
-  ([sdk#287](https://github.com/Project-Builder-Schematics/project-builder-sdk/issues/287)).
