@@ -22,7 +22,8 @@ Cada archivo y cada mensaje de abajo salen de una ejecución de estos pasos.
 ## Requisitos
 
 Necesitas la CLI `builder` v0.19.3 o posterior y `@pbuilder/sdk` 0.20.0 o posterior. Los pasos de
-esta página se ejecutaron exactamente con esas dos versiones.
+esta página se ejecutaron exactamente con esas dos versiones. Para comprobar el fixture a mano
+también necesitas `bun` en tu `PATH`.
 
 El SDK puede estar dentro del workspace o fuera de él.
 
@@ -72,6 +73,13 @@ ws/
         ├── factory.ts
         └── schema.json
 ```
+
+La carpeta puede estar a cualquier profundidad dentro del workspace, por ejemplo
+`tools/dialects/ini/`, siempre que el archivo de conformidad esté junto al archivo base. Dale al dialecto una carpeta propia: el Lock calcula el hash de
+todos los archivos de la carpeta del archivo base. Si el archivo base está en una carpeta
+compartida como `src/`, editar ahí un archivo que no tiene nada que ver hace fallar
+`builder sync --frozen` y `builder execute` hasta el siguiente `builder sync`. Un archivo de
+conformidad en una carpeta superior a la del archivo base se rechaza con el código de salida 2.
 
 ### `ast.ts`
 
@@ -263,7 +271,16 @@ su carpeta y un hash de cada archivo que contiene:
 
 ## Ejecutar
 
-Primero previsualiza la ejecución. `--dry-run` es una opción global, así que va antes del nombre
+El schematic edita un archivo que ya debe existir, así que créalo primero:
+
+```sh
+printf '[server]\nport=80\n' > app.ini
+```
+
+Si no existe, la ejecución falla con el código de salida 5 y la nota `dialect operation failed:
+"app.ini" does not exist — create it first in this run`.
+
+Después previsualiza la ejecución. `--dry-run` es una opción global, así que va antes del nombre
 del schematic:
 
 ```sh
