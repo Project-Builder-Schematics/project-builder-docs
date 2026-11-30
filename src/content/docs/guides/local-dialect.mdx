@@ -21,7 +21,7 @@ Every file and message below comes from a run of these steps.
 
 ## Requirements
 
-You need the `builder` CLI v0.19.3 or later and `@pbuilder/sdk` 0.20.0 or later. The steps on this
+You need the `builder` CLI v0.19.6 or later and `@pbuilder/sdk` 0.20.0 or later. The steps on this
 page were run with exactly those two versions. Checking the fixture by hand also needs `bun` on
 your `PATH`.
 
@@ -323,12 +323,14 @@ the local dialect "ini" changed since the Lock: the hash of its folder "dialects
 A deleted file shows up as `the file "dialects/ini/ast.ts" as removed`. The fix line tells you to
 run `builder sync`. The fixture does not run, and the Lock is left as it was.
 
-`builder execute` stops before the factory runs. It exits with code 5 and leaves `app.ini`
-unchanged:
+`builder execute` stops before the factory runs, with or without `--dry-run`. It exits with code
+3 and the error code `execute_dialect_changed`, and leaves `app.ini` unchanged:
 
 ```text
 the Frame stopped before its factory ran: dialect "ini": its folder changed since the Lock was written; run `builder sync`
 ```
+
+Its fix line reads `run 'builder sync' to bring the dialect in line with project-builder-lock.json`.
 
 Run a plain `builder sync`. It runs the fixture again and updates `hash` and `files` in the Lock.
 After that, `builder execute` works again and `builder sync --frozen` prints
@@ -346,19 +348,14 @@ Each of these stops the sync or the run before it writes anything.
 | Error code | Exit | Cause | Fix |
 | --- | --- | --- | --- |
 | `sync_local_dialect_sdk_name` | 3 | The key is the name of an SDK dialect, such as `json`: `the local dialect "json" has the name of one of the SDK's dialects, which are never declared` | Pick a name that no SDK dialect uses |
-| `invalid_input` | 2 | The conformance file sits outside the base file's folder: `the local dialect "ini" has the conformance file "./tests/ini-conformance.ts" outside the folder of its base file` | Move the fixture into the base file's folder |
+| `invalid_input` | 2 | The conformance file sits outside the base file's folder: `the local dialect "ini" has the conformance file "./tests/ini-conformance.ts" outside the folder of its base file`. After an earlier good sync, `builder execute` stops with the same error and the fix `fix this declaration in project-builder.json, then re-run 'builder sync'` | Move the fixture into the base file's folder |
 | — | 2 | The base file sits at the workspace root (`… has its base file "./ini.ts" at the workspace root`) or outside the workspace (`… has the path "../shared/ini/index.ts" outside the workspace`) | Put the base file in a folder inside the workspace |
 | `sync_local_dialect_unhashable` | 3 | The folder holds a symlink: `the folder "dialects/ini" of the local dialect "ini" holds the symlink "dialects/ini/shared.ts"` | Replace the symlink with a regular file |
 | `sync_dialect_fails_fixture` | 3 | The dialect fails a fixture case, for example `case "round_trip": A-11: print(parse(source)) must give back the source byte for byte`. No Lock is written, and an existing Lock stays unchanged | Fix the dialect so the case passes |
 | `sync_dialect_fails_fixture` | 3 | The declaration has no `conformance` key: `…its declaration names no conformance file` | Add `conformance` to the declaration |
+| `sync_dialect_fails_fixture` | 3 | The `conformance` file does not exist: `…its conformance file "./dialects/ini/missing.ts" does not exist` | Point `conformance` at the file that exports the fixture |
 
 ## Known issues
 
-- `builder execute` reports a dialect that changed since the Lock with the generic error code
-  `engine_native_developer_fault`, although its message names the cause
-  ([cli#247](https://github.com/Project-Builder-Schematics/project-builder-cli/issues/247)).
-- A `conformance` path to a file that does not exist makes the sync report
-  `sync_fixture_could_not_run`, exit code 5, instead of a fixture failure
-  ([cli#248](https://github.com/Project-Builder-Schematics/project-builder-cli/issues/248)).
 - The SDK's README links a dialect authoring guide that the npm package does not ship
   ([sdk#287](https://github.com/Project-Builder-Schematics/project-builder-sdk/issues/287)).
