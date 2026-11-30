@@ -119,6 +119,12 @@ export default defineConfig({
 					],
 				},
 				{
+					label: 'Tutorials',
+					translations: { es: 'Tutoriales' },
+					collapsed: false,
+					items: ['tutorials/first-schematic-to-ci'],
+				},
+				{
 					label: 'Author schematics',
 					translations: { es: 'Escribir schematics' },
 					collapsed: false,
@@ -148,7 +154,7 @@ export default defineConfig({
 					label: 'Concepts',
 					translations: { es: 'Conceptos' },
 					collapsed: false,
-					items: ['concepts/how-it-works', 'concepts/dialects'],
+					items: ['concepts/how-it-works', 'concepts/life-of-a-run', 'concepts/dialects'],
 				},
 				{
 					label: 'Reference',
@@ -169,7 +175,12 @@ export default defineConfig({
 							label: 'SDK',
 							translations: { es: 'SDK' },
 							collapsed: false,
-							items: ['reference/mutation-verbs', 'reference/ast-libraries'],
+							items: [
+								'reference/mutation-verbs',
+								'reference/authoring-error',
+								'reference/template-language',
+								'reference/ast-libraries',
+							],
 						},
 						{
 							label: 'Dialects',

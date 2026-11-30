@@ -43,7 +43,7 @@ await runFactoryForTest(run, undefined, { seed: { "src/legacy.ts": "" } });
 `verb` reuses the wire mutation label `"modify"` for both `.replaceContent()` and a
 dialect's `.modify(fn)` calls. The two calls lower to the same directive, so
 `pendingDirectives()` cannot (and does not need to) distinguish them. The shared label is
-deliberate, and the same label appears on [`AuthoringError`](/guides/error-handling/).
+deliberate, and the same label appears on [`AuthoringError`](/reference/authoring-error/).
 </Aside>
 
 ## Call it before any read

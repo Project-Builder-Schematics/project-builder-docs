@@ -1,0 +1,148 @@
+---
+title: La vida de un Run
+description: Qué ocurre entre builder execute y los archivos en disco, desde resolver el schematic hasta el plan neteado, el dry run, el commit y lo que deja un fallo.
+sidebar:
+  order: 5
+---
+
+Un **Run** es una ejecución de un schematic. Esta página sigue un Run desde que escribes
+`builder execute` hasta que los archivos aparecen en disco, y muestra cómo se ve cada etapa
+desde fuera. [Cómo funciona](/es/concepts/how-it-works/) explica las partes involucradas
+(SDK, engine, CLI); esta página explica el orden en que actúan.
+
+Todas las salidas de abajo provienen de la CLI publicada (v0.19.17) y de `@pbuilder/sdk` 0.23.0.
+
+## Del comando al Run
+
+`builder execute default:make` empieza resolviendo el nombre `default:make` mediante el
+[manifest](/es/reference/project-builder-json/), `project-builder.json`, hasta el directorio
+de un schematic. Si el nombre no se resuelve, el comando se detiene ahí: no arranca ningún
+runner y no se escribe nada. El error lista los schematics que sí tiene la colección.
+
+```json
+{"error":{"code":"execute_schematic_not_found","message":"schematic \"nope\" not found in collection \"default\"","suggestions":["boom","hello","make","nets","twice"]}}
+```
+
+Lo mismo ocurre cuando los flags se contradicen. `--dry-run` es una abreviatura de
+`--commit=never`, así que `--dry-run --commit=always` se rechaza antes de ejecutar nada
+(`invalid_input`, exit 2), igual que cualquier valor de `--commit` distinto de `never` o
+`always`.
+
+## El runner y el wire
+
+Una vez resuelto el schematic, el engine lanza un runner que carga tu factory y la llama
+con las entradas del schematic. La factory nunca toca tu proyecto. Cada verbo (`create`,
+`remove`, `rename` y los demás) emite una instrucción, y el SDK las envía al engine por un
+wire. La [conversación SDK–engine](/es/concepts/how-it-works/#la-conversación-sdkengine)
+explica cuándo se envían. Leer un archivo también pasa por el engine, así que una lectura
+siempre ve lo que el Run ya preparó en staging.
+
+## El Staging Tree y el netting
+
+El engine aplica cada instrucción al **Staging Tree**, una copia en memoria del workspace.
+Tu disco todavía no interviene. El engine reduce lo que hizo la factory al cambio neto: una
+secuencia que se cancela a sí misma no deja rastro.
+
+Esta factory crea un archivo, lo borra y luego crea otro:
+
+```ts
+create("tmp/scratch.txt", { template: "x\n", options: {} });
+remove("tmp/scratch.txt");
+create("kept.txt", { template: "kept\n", options: {} });
+```
+
+El Run reporta una sola operación, y `tmp/scratch.txt` nunca existe en disco:
+
+```json
+{"result":{"plan":[{"class":"create","path":"kept.txt"}]}}
+```
+
+Un rename funciona igual. Una factory que crea `f/two.txt` y lo renombra a `three.txt`
+produce un único `create` de `f/three.txt`, no un create seguido de un rename.
+
+## El Plan, el Dry Run y el Commit
+
+Cuando la factory retorna, el Run se sella en un **Plan**: la lista de operaciones netas,
+cada una con una clase (`create`, `copy`, `copyIn`, `modify`, `rename` o `delete`) y una
+ruta. El Plan nombra lo que cambiaría y no incluye contenido de archivos.
+
+Lo que pasa con el Plan depende del modo de commit:
+
+- **Dry Run** (`--dry-run`, o `--commit=never`) reporta el Plan y se detiene. No se escribe
+  nada. El resultado trae las operaciones en `plan`, y una advertencia `warn_dry_run` lo
+  indica.
+- **Commit** (`--commit=always`, el valor por defecto) escribe el Plan en disco y reporta
+  las operaciones aplicadas en `changes`.
+
+```sh
+builder execute --dry-run default:make   # plan: out/a.txt, out/b.txt; no existe el directorio out/
+builder execute default:make             # changes: out/a.txt, out/b.txt; ambos en disco
+```
+
+No existe un modo de confirmar y luego aplicar. Para aplicar lo que mostró un Dry Run,
+ejecuta el mismo comando sin `--dry-run`; el segundo Run lee el disco de nuevo. Con
+`--output=pretty` las operaciones se agrupan por clase:
+
+```text
+dry run: nothing is written to the workspace
+create (2)
+  create  f/one.txt
+  create  f/three.txt
+✓ done — 2 create
+```
+
+## Los conflictos aparecen antes de escribir
+
+Los verbos que escriben en una ruta nueva son estrictos: `create` rechaza una ruta que ya
+existe, salvo que pases `{ force: true }`. Un Dry Run se topa con el mismo rechazo que un
+Commit, porque ambos ejecutan tu factory sobre el mismo árbol. Después de que `default:make`
+creó `out/a.txt`, ejecutarlo de nuevo con `--dry-run` falla:
+
+```text
+dry run: nothing is written to the workspace
+✗ [ENGINE] sidecar runner exited with code 2
+  engine_native_developer_fault · factory at schematics/make failed: create failed at out/a.txt: path-collision
+```
+
+Un Dry Run, por tanto, detecta una colisión antes de escribir nada.
+La corrección va en la factory: leer primero y bifurcar, como describe [Manejo de
+errores](/es/guides/error-handling/). Para los valores de `reason` que puede traer un
+rechazo, consulta la [referencia de `AuthoringError`](/es/reference/authoring-error/).
+
+## Cuando una factory falla
+
+Una factory que lanza una excepción hace fallar el Run, y un Run fallido no escribe nada.
+Esta factory prepara un archivo y luego lanza:
+
+```ts
+create("boom/one.txt", { template: "1\n", options: {} });
+throw new Error("factory failed on purpose");
+```
+
+El comando termina con exit 5, el error trae el mensaje de la factory en `runner_note`, y
+el workspace no tiene ningún directorio `boom/` después:
+
+```json
+{"error":{"code":"engine_native_developer_fault","reason":"schematic_developer_fault","runner_note":"factory at schematics/boom failed: factory failed on purpose","log_path":"~/.pbuilder/logs/runner-7596423e1dd1aac3.ndjson"}}
+```
+
+Como todo lo preparado vive en el Staging Tree hasta el Commit, no hay nada que limpiar.
+`log_path` apunta al log de diagnóstico del runner. Los códigos, los exit codes y el sobre
+de salida están en [Salida y errores de la CLI](/es/reference/cli-output-and-errors/).
+
+## Qué cubre el Run
+
+El Plan cubre lo que pasa por los verbos. Una factory que escribe en el workspace
+directamente, por ejemplo con `fs` de Node, esquiva el Staging Tree. En una ejecución de
+prueba, una factory que añadió una línea a `kept.txt` de esa forma modificó el archivo en
+disco, y los `changes` del Run listaron solo los archivos creados con verbos. Una escritura
+así no forma parte del Plan, por lo que no puedes previsualizarla con un Dry Run. Expresa
+cada cambio como un verbo. Para listar lo que una factory tiene en cola, consulta
+[Directivas pendientes](/es/guides/pending-directives/).
+
+## Siguientes pasos
+
+- [Cómo funciona](/es/concepts/how-it-works/): el SDK, el engine y la CLI.
+- [Dialectos](/es/concepts/dialects/): cómo `modify` edita archivos estructurados.
+- [Probar schematics](/es/guides/testing/): ejecuta una factory en memoria y verifica el árbol.
+- [Comprobar el código con `builder validate`](/es/guides/validate/): schematics de evaluación, que leen el workspace y nunca lo cambian.
