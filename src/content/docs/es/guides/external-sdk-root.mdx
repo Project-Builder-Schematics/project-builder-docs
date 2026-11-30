@@ -1,0 +1,205 @@
+---
+title: Usar una raíz externa del SDK
+description: Ejecuta schematics con un @pbuilder/sdk que vive fuera del proyecto, con sdk.root, --sdk-root o BUILDER_SDK_ROOT, y conoce qué fuente gana, qué advertencias esperar y cómo deshacerlo.
+sidebar:
+  order: 18
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+Por defecto, `builder execute` ejecuta los schematics con el `@pbuilder/sdk` instalado en el
+`node_modules` del workspace. Una raíz externa del SDK dirige la ejecución a un directorio del
+paquete `@pbuilder/sdk` que está en otro lugar, normalmente una instalación global, para que
+puedas ejecutar schematics sin añadir el SDK al `package.json` del proyecto.
+
+Tres fuentes pueden indicar ese directorio. Comparten la misma validación, el mismo enlace y
+los mismos diagnósticos.
+
+| Fuente | Alcance | Se define con |
+|---|---|---|
+| `--sdk-root=<dir>` | Una ejecución | Un flag antes de `<collection>:<schematic>` |
+| `BUILDER_SDK_ROOT` | Cada ejecución en ese entorno | Una variable de entorno |
+| `sdk.root` | Cada ejecución en ese proyecto | `project-builder.json` |
+
+## Elige el directorio
+
+El valor es el directorio del paquete en sí, aquel cuyo `package.json` tiene el nombre
+`@pbuilder/sdk`. Sus dependencias deben resolverse desde un `node_modules` en ese directorio o
+por encima, algo que una instalación normal ya da.
+
+| Instalación | Directorio |
+|---|---|
+| `npm install -g @pbuilder/sdk` | `<npm root -g>/@pbuilder/sdk` |
+| `bun add -g @pbuilder/sdk` | `~/.bun/install/global/node_modules/@pbuilder/sdk` |
+| `npm install @pbuilder/sdk` en una carpeta aparte | `<carpeta>/node_modules/@pbuilder/sdk` |
+
+Copiar solo el directorio del paquete a otro lugar falla, porque sus dependencias se quedan
+atrás (ver [Cuando falla](#cuando-falla)).
+
+## Indica la raíz para una ejecución
+
+<Steps>
+
+1. Instala el SDK fuera del proyecto, por ejemplo en una carpeta propia:
+
+   ```sh
+   mkdir ~/sdk-0.22.0 && cd ~/sdk-0.22.0
+   npm init -y
+   npm install @pbuilder/sdk@0.22.0
+   ```
+
+2. Pasa el directorio del paquete antes del schematic:
+
+   ```sh
+   builder execute --sdk-root="$HOME/sdk-0.22.0/node_modules/@pbuilder/sdk" default:hello
+   ```
+
+   El flag debe ir antes de `<collection>:<schematic>`. Después, la ejecución falla con
+   `invalid_input` y exit 2 (`flag --sdk-root must come before the <collection>:<schematic>
+   positional`).
+
+3. Comprueba qué SDK usó la ejecución. `execute` creó una entrada en el workspace, un enlace
+   simbólico:
+
+   ```sh
+   readlink node_modules/@pbuilder/sdk
+   ```
+
+</Steps>
+
+Una ejecución con `--dry-run` no escribe nada, así que no crea el enlace ni `node_modules`.
+
+## Indica la raíz para cada ejecución
+
+Define la variable una vez, en el perfil de tu shell o en el entorno de tu editor o agente:
+
+```sh
+export BUILDER_SDK_ROOT="$HOME/sdk-0.22.0/node_modules/@pbuilder/sdk"
+builder execute default:hello
+```
+
+Una shell expande `~` cuando asignas la variable, pero un valor entre comillas en la shell, o
+escrito en un archivo de configuración que no lo expande, conserva el `~` literal y falla con
+`sdk_root_unresolvable`. Escribe ahí la ruta completa. Un `BUILDER_SDK_ROOT` vacío cuenta
+como no definido.
+
+Cada ejecución que toma la raíz de la variable imprime una advertencia que nombra la variable
+y nunca la ruta:
+
+```text
+sdk root came from BUILDER_SDK_ROOT
+```
+
+En el sobre JSON, la misma advertencia es `warn_sdk_root_ambient`. Una raíz indicada con
+`--sdk-root` o `sdk.root` no imprime esa advertencia.
+
+## Indica la raíz en el proyecto
+
+Añade `sdk.root` a `project-builder.json`:
+
+```json title="project-builder.json"
+{
+  "sdk": {
+    "root": "/Users/me/sdk-0.22.0/node_modules/@pbuilder/sdk"
+  }
+}
+```
+
+Una ruta absoluta se usa tal cual. Una ruta relativa se resuelve contra el directorio que
+contiene `project-builder.json`, así que `"../sdk-0.22.0/node_modules/@pbuilder/sdk"` también
+funciona. El valor se valida cuando se ejecuta `execute`, no al leer el archivo.
+
+## Qué fuente gana
+
+`execute` toma el SDK de la primera de estas fuentes que esté definida:
+
+1. `--sdk-root`
+2. `BUILDER_SDK_ROOT`
+3. `sdk.root`
+4. El `node_modules/@pbuilder/sdk` instalado en el workspace
+
+Una fuente definida pero inutilizable hace fallar la ejecución. `execute` nunca recurre a una
+de menor prioridad: con `BUILDER_SDK_ROOT` apuntando a un directorio que no existe y un
+`sdk.root` válido, la ejecución falla con `sdk_root_unresolvable` en lugar de usar `sdk.root`.
+
+El mismo orden aplica a `builder new schematic`, que no necesita un `execute` previo y no crea
+enlace. `builder info` no lee ninguna de las tres.
+
+## Qué cambia `execute` en el workspace
+
+Cuando una ejecución hace commit, `execute` crea una entrada, `node_modules/@pbuilder/sdk`,
+como enlace simbólico a la raíz canónica. Crea `node_modules/` y `node_modules/@pbuilder/` si
+faltan, y no escribe nada más. Volver a ejecutar con la misma raíz reutiliza el enlace, e
+indicar otra raíz lo redirige.
+
+De ahí se siguen dos consecuencias:
+
+- El enlace no es una instalación de un gestor de paquetes, así que no hay un shim
+  `node_modules/.bin/pbuilder-codegen`. Ver
+  [Generación de tipos](/es/guides/type-generation/#cuando-el-sdk-viene-de-sdkroot).
+- Un `--dry-run` que encuentra un enlace a un SDK distinto del que indicaste falla con
+  `execute_dry_run_sdk_link_stale`. Ejecuta sin `--dry-run` para redirigir el enlace, o
+  bórralo.
+
+## Volver al SDK propio del workspace
+
+Quitar el flag, la variable o `sdk.root` no elimina el enlace. El siguiente `execute` sin raíz
+externa falla con `execute_manifest_path_escape` (exit 3), porque el enlace sobrante apunta
+fuera del workspace. Confirma que la entrada es un enlace simbólico, nunca un directorio, y
+bórrala:
+
+```sh
+test -L node_modules/@pbuilder/sdk && rm node_modules/@pbuilder/sdk
+```
+
+Si `node_modules/@pbuilder/sdk` es un paquete real instalado que difiere de la raíz que
+indicaste, `execute` falla con `execute_sdk_link_path_conflict` y no modifica ninguno de los
+dos. Borra la copia instalada para usar la raíz, o deja de indicar una raíz para usar la
+instalada. Antes de definir `BUILDER_SDK_ROOT` para todos los checkouts, quita el SDK
+instalado en cada uno.
+
+## Cuando falla
+
+Cada fila se reprodujo con `builder` v0.19.12 y `@pbuilder/sdk` 0.22.0. El mensaje nombra la
+fuente que aportó el valor (`--sdk-root`, `BUILDER_SDK_ROOT` o `sdk.root`) y nunca imprime la
+ruta.
+
+| Situación | Código | Reason | Exit |
+|---|---|---|---|
+| Ninguna fuente definida y ningún SDK instalado | `execute_sdk_not_installed` | `sdk_absent` | 4 |
+| El directorio no existe, o quedó un `~` literal | `execute_sdk_root_invalid` | `sdk_root_unresolvable` | 4 |
+| El directorio no es `@pbuilder/sdk` (nombre de paquete distinto, o la carpeta por encima del paquete) | `execute_sdk_root_invalid` | `sdk_root_package_mismatch` | 4 |
+| `--sdk-root=` sin valor | `execute_sdk_root_invalid` | `sdk_root_value_invalid` | 4 |
+| El valor empieza con un esquema de URL como `https://` | `execute_sdk_root_invalid` | `sdk_root_unsupported_scheme` | 4 |
+| Paquete copiado sin sus dependencias | `execute_sdk_root_invalid` | `sdk_root_dependencies_unresolvable` | 4 |
+| Un SDK real y distinto en `node_modules/@pbuilder/sdk` | `execute_sdk_link_path_conflict` | `sdk_root_local_install_present` | 4 |
+| `--dry-run` con un enlace a otro SDK | `execute_dry_run_sdk_link_stale` | `sdk_link_on_factory_path` | 4 |
+| Enlace sobrante y ninguna fuente definida | `execute_manifest_path_escape` | `path_escapes_workspace` | 3 |
+| `--sdk-root` después del posicional | `invalid_input` | `input_invalid` | 2 |
+
+Por ejemplo, apuntar `--sdk-root` a un directorio cuyo `package.json` tiene otro nombre
+imprime esto en la salida pretty:
+
+```text
+✗ [SDK] the directory named by --sdk-root is not @pbuilder/sdk
+  execute_sdk_root_invalid
+  Fix: point --sdk-root at the package directory whose package.json name is "@pbuilder/sdk"
+```
+
+Una advertencia no detiene la ejecución. Si un directorio por encima de la raíz es escribible
+por su grupo, `execute` continúa e imprime `warn_sdk_root_group_writable`, por ejemplo
+`a directory 3 levels above --sdk-root is group-writable; anyone in that group can replace
+the SDK`. Quita el permiso de escritura de grupo con `chmod g-w`, o mueve el SDK a un
+directorio que solo tú puedas escribir.
+
+## Relacionado
+
+- [`--sdk-root` y `BUILDER_SDK_ROOT`](/es/reference/cli-commands/#--sdk-root-y-builder_sdk_root)
+  y [SDK externo](/es/reference/cli-commands/#sdk-externo-sdkroot): el resumen de referencia,
+  con lo que debe cumplir la raíz.
+- [Errores del SDK](/es/reference/cli-output-and-errors/#errores-del-sdk): cada código de
+  error y reason del SDK.
+- [Colecciones externas](/es/guides/external-collections/): comparte un mismo conjunto de
+  schematics entre checkouts, algo que suele ir junto con una raíz del SDK compartida.
+- [Evaluar sin adoptar el SDK](/es/guides/evaluate-without-sdk/): usa un SDK en un checkout
+  sin editar `package.json`.

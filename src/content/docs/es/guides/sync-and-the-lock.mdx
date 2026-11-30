@@ -1,0 +1,184 @@
+---
+title: Sync y el Lock
+description: Qué resuelve builder sync y qué escribe en project-builder-lock.json, cómo builder sync --frozen instala desde él en CI, qué significa el drift del Lock y cuándo versionarlo.
+sidebar:
+  order: 19
+---
+
+`project-builder.json` (el Manifest) dice qué necesita el workspace, como rangos. `builder sync`
+resuelve esos rangos a versiones exactas, las descarga y escribe el resultado en
+`project-builder-lock.json` (el Lock), junto al Manifest. `builder sync --frozen` instala
+exactamente lo que fija el Lock y no cambia nada más.
+
+Cada salida de esta página viene de una ejecución con `builder` v0.19.12 y `@pbuilder/sdk` 0.22.0.
+Los paquetes son los de la [guía de dialecto publicado](/es/guides/published-dialect/), servidos
+por un registro local compatible con npm.
+
+## Qué resuelve el sync
+
+El sync lee el Manifest y resuelve todo lo que declara:
+
+- **Librerías externas**, desde `externals`. Consulta [Colecciones externas](/es/guides/external-collections/).
+- **Dialectos publicados**, desde `dialects`, cuando la entrada tiene `registry` y `range`.
+- **Dialectos locales**, desde `dialects`, cuando la entrada tiene `path` y un archivo `conformance`.
+- **El SDK**. Cada librería y cada dialecto indica qué rango de SDK necesita, y el sync elige una
+  versión que cumpla el del workspace y todos esos rangos.
+
+Las claves del Manifest se describen en la [referencia de `project-builder.json`](/es/reference/project-builder-json/).
+
+Para cada rango, el sync toma la versión más baja que lo cumple (regla CA-4). El workspace de
+abajo declara una librería en `^1.0.0` y un dialecto. El registro tiene `@e2e-test/config` 1.0.0
+y 1.1.0:
+
+```json title="project-builder.json"
+"externals": { "@e2e-test/config": { "registry": "npm", "range": "^1.0.0" } },
+"dialects": { "@e2e-test/dialect-ini": { "registry": "npm", "range": "^1.0.0" } }
+```
+
+```sh
+builder sync
+```
+
+El sync termina con código 0 e imprime `wrote project-builder-lock.json`. Fija 1.0.0, no 1.1.0.
+
+Con un dialecto publicado, el sync además ejecuta una vez el fixture de conformidad del dialecto.
+Con un dialecto local, ejecuta el fixture cuando el Lock no tiene hash del dialecto o tiene uno
+distinto. Las guías de [dialecto local](/es/guides/local-dialect/) y de
+[dialecto publicado](/es/guides/published-dialect/) explican cómo escribir el dialecto, su
+fixture y los errores de un fixture que falla. Un sync fallido no escribe Lock y deja intacto el
+que ya existía.
+
+El sync guarda lo que descarga en la caché de builder (`BUILDER_CACHE_DIR`, o una carpeta
+`project-builder` dentro del directorio de caché del usuario). No instala nada en el workspace:
+después de la ejecución no existe `node_modules/@e2e-test`.
+
+## Qué registra el Lock
+
+```json title="project-builder-lock.json"
+{
+  "lockfileVersion": 1,
+  "manifestInputHash": "sha256-1d2f9a76…",
+  "sdk": {
+    "version": "0.22.0",
+    "integrity": "sha512-Ek9B1ER4…",
+    "source": { "ecosystem": "npm", "registry": "http://localhost:4874" }
+  },
+  "libraries": {
+    "@e2e-test/config": {
+      "version": "1.0.0",
+      "integrity": "sha512-I1xCjTPP…",
+      "source": { "ecosystem": "npm", "registry": "http://localhost:4874" },
+      "requiredBy": ["."]
+    }
+  },
+  "dialects": {
+    "@e2e-test/dialect-ini": {
+      "version": "1.0.0",
+      "integrity": "sha512-uhek9MlW…",
+      "source": { "ecosystem": "npm", "registry": "http://localhost:4874" },
+      "declaredBy": ["."]
+    }
+  },
+  "setups": []
+}
+```
+
+| Clave | Qué contiene |
+| --- | --- |
+| `manifestInputHash` | Un hash de las entradas del Manifest desde las que resolvió el sync |
+| `sdk` | La versión del SDK que eligió el sync, con su hash de integridad y su origen |
+| `libraries` | Cada librería externa: versión exacta, integridad, origen y `requiredBy` |
+| `dialects` | Cada dialecto publicado: versión exacta, integridad, origen y `declaredBy` |
+| `localDialects` | Cada dialecto local: su `path` y `conformance`, un `hash` de su carpeta, un hash por archivo en `files` y `declaredBy`. La clave aparece solo cuando el workspace tiene un dialecto local |
+| `setups` | Vacío aquí. Los schematics de setup del ciclo de vida todavía no se ejecutan |
+
+`requiredBy` y `declaredBy` listan quién pidió la entrada. En este workspace, `["."]` es el propio
+Manifest.
+
+## Un segundo sync sin cambios
+
+Ejecuta `builder sync` otra vez sin tocar el Manifest. Termina con código 0 e imprime de nuevo
+`wrote project-builder-lock.json`, pero resuelve las mismas versiones, no ejecuta el fixture y
+deja el Lock idéntico byte a byte.
+
+## Instalar desde el Lock
+
+```sh
+builder sync --frozen
+```
+
+`--frozen` instala lo que fija el Lock. Nunca resuelve un rango, nunca ejecuta un fixture y nunca
+escribe el Lock. Sin cambios, termina con código 0 e imprime
+`installed what project-builder-lock.json pins`.
+
+Es el comando para CI y para un checkout nuevo. Con la caché de builder vacía, vuelve a descargar
+las versiones fijadas del SDK, la librería y el dialecto, termina con código 0 y deja el Lock como
+estaba.
+
+Un cambio del Manifest que no altera lo que resuelve el sync no afecta aquí. Cambiar
+`settings.depValidation` a otro valor dejó `builder sync --frozen` con código 0.
+
+## Drift del Lock
+
+`--frozen` se niega a correr cuando el Lock ya no coincide con el Manifest. Sube el rango de la
+librería de `^1.0.0` a `^1.1.0` y ejecuta:
+
+```sh
+builder sync --frozen
+```
+
+Termina con código 3 y el Lock queda como estaba:
+
+```text
+✗ [CLI] the Manifest and the Lock disagree: project-builder-lock.json was resolved from other Manifest inputs
+  sync_lock_drift
+  Fix: run 'builder sync' to resolve the Manifest and rewrite project-builder-lock.json
+```
+
+Con `--output=json`, el mismo fallo sale como una línea JSON en stdout con `"code":"sync_lock_drift"`
+y `"op":"sync.frozen"`, que un script de CI puede leer.
+
+Un `builder sync` normal resuelve el rango nuevo. Cambia `manifestInputHash` y mueve la librería a
+1.1.0 con su nuevo hash de integridad. La 1.0.0 anterior queda en la caché de builder. Después,
+`builder sync --frozen` vuelve a terminar con código 0.
+
+`--frozen` también falla con `sync_lock_drift` cuando no hay Lock. El mensaje dice entonces
+`the Manifest and the Lock disagree: there is no project-builder-lock.json to install from` y el
+comando no escribe ningún Lock.
+
+### Un dialecto local que cambió
+
+Un dialecto local agrega otro tipo de drift. El Lock guarda un hash de la carpeta del dialecto.
+Tras editar un archivo de ella, `builder sync --frozen` termina con código 3, nombra el archivo y
+deja el Lock como estaba:
+
+```text
+✗ [CLI] the local dialect "cfg" changed since the Lock: the hash of its folder "dialects/cfg" differs from the one the Lock records, naming the file "dialects/cfg/index.js" as changed
+  sync_local_dialect_changed
+  Fix: run 'builder sync' to run the conformance fixture on the local dialect and rewrite project-builder-lock.json
+```
+
+Un `builder sync` normal ejecuta el fixture de nuevo y actualiza el Lock.
+La [guía de dialecto local](/es/guides/local-dialect/#cuando-cambias-el-dialecto) cubre este caso,
+incluido lo que hace `builder execute`.
+
+## Versiona el Lock
+
+Versiona `project-builder-lock.json` junto con el Manifest, en el mismo commit que el cambio del
+Manifest que lo originó. El Lock es un archivo común en la raíz del workspace y `builder init` no
+lo agrega a `.gitignore`. Las versiones fijadas solo ayudan a quienes reciben el archivo:
+
+- `builder sync --frozen` necesita un Lock desde el cual instalar, así que un job de CI no puede
+  ejecutarlo en un checkout que no lo tiene.
+- Un cambio del Manifest versionado sin su Lock hace que `builder sync --frozen` falle con
+  `sync_lock_drift`, de modo que la siguiente persona que lo ejecute descubre el desajuste en CI.
+
+No versiones la caché de builder. Vive fuera del workspace.
+
+## Errores que puedes ver
+
+| Código de error | Salida | Causa | Solución |
+| --- | --- | --- | --- |
+| `sync_lock_drift` | 3 | `builder sync --frozen` tras un cambio en lo que resuelve el Manifest, o sin Lock | Ejecuta `builder sync` para resolver el Manifest y reescribir el Lock |
+| `sync_local_dialect_changed` | 3 | `builder sync --frozen` tras cambiar la carpeta de un dialecto local | Ejecuta `builder sync` para volver a correr el fixture y reescribir el Lock |
+| `sync_dialect_fails_fixture` | 3 | Un dialecto no pasa su fixture de conformidad | Corrige el dialecto o acota el rango de uno publicado. Consulta los [errores del dialecto publicado](/es/guides/published-dialect/#errores-que-puedes-ver) |
