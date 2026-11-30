@@ -1,0 +1,270 @@
+---
+title: Del primer schematic a CI
+description: Crea un generador de servicios en un workspace nuevo, pruébalo, previsualízalo, ejecútalo y añade una comprobación con builder validate que hace fallar un job de CI cuando el código se desalinea.
+sidebar:
+  order: 1
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Este tutorial lleva un schematic desde una carpeta vacía hasta una comprobación en CI. Crearás
+un generador que escribe una clase de servicio, lo probarás, lo previsualizarás y lo
+ejecutarás, y después añadirás un schematic de evaluación que `builder validate` ejecuta como
+control. Continúa desde [Tu primer schematic](/es/getting-started/your-first-schematic/) con un
+ejemplo nuevo, un generador que usa una plantilla y una entrada numérica, así que los pasos 1 y
+2 son breves. Cada paso enlaza la página que cubre el tema con más detalle.
+
+Todos los comandos y salidas de abajo provienen de una ejecución con la CLI `builder` v0.19.17
+y `@pbuilder/sdk` 0.23.0, sobre Node 26 y Bun 1.4. [Instala la CLI](/es/getting-started/installation/)
+primero si aún no lo has hecho.
+
+## 1. Crea el workspace
+
+Empieza en una carpeta vacía:
+
+```sh
+git init
+builder init
+```
+
+`builder init` escribe `project-builder.json` y una carpeta `schematics/`, e instala
+`@pbuilder/sdk` como dependencia de desarrollo, creando antes un `package.json`.
+
+## 2. Genera el esqueleto de un schematic
+
+```sh
+builder new schematic service
+```
+
+Esto crea `schematics/service/` con un `schema.json`, un `factory.ts` de partida y un
+`schema.generated.ts`, y lo registra en `project-builder.json` como `default:service`.
+
+## 3. Declara las entradas y genera sus tipos
+
+Reemplaza el contenido de `schematics/service/schema.json`:
+
+```json title="schematics/service/schema.json"
+{
+  "properties": {
+    "name": { "type": "string", "label": "Service name", "required": true },
+    "port": { "type": "number", "label": "Port", "default": 3000 }
+  }
+}
+```
+
+Luego regenera `schema.generated.ts` a partir de él:
+
+```sh
+npx pbuilder-codegen schematics/service
+```
+
+```txt
+pbuilder-codegen: wrote schema.generated.ts
+```
+
+El tipo `Input` generado ahora tiene `name: string` y `port: number`. Cuando cambies varios
+esquemas, ejecuta `npx pbuilder-codegen` sin argumentos para regenerar todos los schematics
+registrados. Consulta [Generación de tipos](/es/guides/type-generation/).
+
+## 4. Escribe el factory
+
+El factory crea un archivo. Tanto su ruta como su contenido son
+[plantillas](/es/guides/templates/), que se renderizan al ejecutar con las opciones que pasas:
+
+```ts title="schematics/service/factory.ts"
+import { create } from "@pbuilder/sdk/commons";
+import type { Input } from "./schema.generated.ts";
+
+export default (input: Input) => {
+  create("src/services/{= .name | dasherize =}.ts", {
+    template: [
+      "export class {= .name | classify =}Service {",
+      "  readonly port = {= .port =};",
+      "}",
+      "",
+    ].join("\n"),
+    options: { name: input.name, port: input.port },
+  });
+};
+```
+
+## 5. Prueba el factory
+
+`runFactoryForTest` ejecuta el factory en memoria, sin CLI y sin escribir archivos. Guarda esto
+como `schematics/service/factory.test.ts`:
+
+```ts title="schematics/service/factory.test.ts"
+import { expect, test } from "bun:test";
+import { runFactoryForTest } from "@pbuilder/sdk/testing";
+import factory from "./factory.ts";
+
+test("writes one service file with the port option", async () => {
+  const result = await runFactoryForTest(factory, { name: "orderHistory", port: 4000 });
+  expect(result.error).toBeUndefined();
+  expect(result.tree.size).toBe(1);
+  const [content] = [...result.tree.values()];
+  expect(content).toContain("readonly port = {= .port =};");
+});
+```
+
+```sh
+bun test
+```
+
+```txt
+ 1 pass
+ 0 fail
+ 3 expect() calls
+```
+
+La aserción comprueba el texto sin renderizar `{= .port =}` porque el harness de pruebas no
+renderiza plantillas. El engine las renderiza al ejecutar el schematic, como muestran los dos
+pasos siguientes. La [guía de pruebas](/es/guides/testing/) cubre los archivos semilla y cómo
+usar el harness en Node con Vitest, Jest o Rstest en lugar de Bun.
+
+## 6. Previsualiza con un dry run
+
+`--dry-run` imprime el plan y no escribe nada:
+
+```sh
+builder execute --output=pretty --dry-run default:service --name=orderHistory
+```
+
+```txt
+dry run: nothing is written to the workspace
+create (1)
+  create  src/services/order-history.ts
+✓ done — 1 create
+```
+
+La ruta ya aparece renderizada y `src/` todavía no existe. No se pasó `port`, así que el plan
+usa su valor por defecto, 3000.
+
+## 7. Ejecútalo
+
+```sh
+builder execute --output=pretty default:service --name=orderHistory --port=4000
+```
+
+```txt
+create (1)
+  create  src/services/order-history.ts
+✓ done — 1 create
+```
+
+```ts title="src/services/order-history.ts"
+export class OrderHistoryService {
+  readonly port = 4000;
+}
+```
+
+`create` no sobrescribe. Si repites el mismo comando, falla con un error `path-collision` y
+código de salida 5, y no escribe nada. Si omites `--name`, falla antes de que corra el factory,
+con `execute_missing_required_inputs` y código de salida 2.
+
+## 8. Comprueba el resultado con `builder validate`
+
+Un generador crea código una vez. Un schematic de evaluación sigue comprobándolo después.
+Genera el esqueleto de uno:
+
+```sh
+builder new schematic check-service
+```
+
+Márcalo como evaluación añadiendo `"role": "evaluation"` a su entrada en
+`project-builder.json`:
+
+```json title="project-builder.json"
+"check-service": {
+  "path": "./schematics/check-service",
+  "role": "evaluation"
+}
+```
+
+El factory lee el workspace y devuelve hallazgos. Este informa un error cuando falta el archivo
+del servicio y una advertencia cuando todavía usa el puerto por defecto:
+
+```ts title="schematics/check-service/factory.ts"
+import { find } from "@pbuilder/sdk";
+import type { Input } from "./schema.generated.ts";
+
+export default async (input: Input) => {
+  const path = "src/services/order-history.ts";
+  const source = await find(path).read();
+
+  if (source === undefined) {
+    return {
+      items: [{ rule: "service-exists", message: `${path} is missing`, severity: "error" }],
+    };
+  }
+  if (source.includes("port = 3000")) {
+    return {
+      items: [{ rule: "service-port", message: "the service uses the default port", severity: "warning", path }],
+    };
+  }
+  return { items: [] };
+};
+```
+
+Ejecútalo:
+
+```sh
+builder validate --output=pretty
+```
+
+```txt
+dry run: nothing is written to the workspace
+✓ done — no changes
+passed: 0 finding(s), none with the severity error
+```
+
+El código de salida es 0. Una advertencia se informa pero no hace fallar la comprobación. Borra
+`src/services/order-history.ts` y vuelve a ejecutarlo:
+
+```txt
+error service-exists — src/services/order-history.ts is missing [default:check-service]
+✗ [CLI] the evaluation reported 1 finding(s) with the severity error
+  validate_findings
+```
+
+El código de salida es 6. Ejecutar la evaluación con `builder execute` se rechaza con
+`execute_schematic_not_executable` (código de salida 2); las evaluaciones solo se ejecutan con
+`builder validate`. [Comprobar el código con builder validate](/es/guides/validate/) cubre los
+campos de un hallazgo, `--include` y `--exclude`, y la comprobación de deriva de un generador.
+
+## 9. Ejecuta las comprobaciones en CI
+
+El código de salida de `builder validate` lleva el veredicto, así que un job de CI necesita
+pocos comandos. Esta secuencia se ejecutó en el workspace anterior tras borrar `node_modules`:
+
+```sh
+npm ci
+bun test
+builder validate
+```
+
+Terminó con `1 pass`, luego `{"result":{"role":"evaluation","findings":[]},…}` y código de
+salida 0. La salida redirigida es JSON, así que un job que ejecuta `builder validate` sin
+`--output` imprime el sobre. La CLI `builder` debe estar instalada en la máquina de CI; consulta
+[Instalación](/es/getting-started/installation/). Este tutorial no ejecutó la secuencia en un
+proveedor de CI.
+
+<Aside type="note">
+`builder validate` sale con 6 ante un hallazgo `error` y con 2 o 5 cuando la comprobación misma
+no puede ejecutarse, así que un job fallido indica cuál de los dos casos ocurrió.
+</Aside>
+
+## 10. Ejecútalo desde un agente de IA
+
+Un agente usa los mismos comandos: `builder info` para encontrar el schematic y sus entradas,
+`builder execute --dry-run` para previsualizar y `builder validate` para comprobar. Consulta
+[Usar Project Builder con agentes de IA](/es/guides/ai-agents/).
+
+## Siguientes pasos
+
+- [Lenguaje de plantillas](/es/reference/template-language/): los pipes y condicionales
+  disponibles en `create()`.
+- [Verbos de mutación](/es/reference/mutation-verbs/): todo lo que un factory puede hacer sobre
+  el árbol.
+- [Manejo de errores](/es/guides/error-handling/): qué informa una ejecución rechazada y cómo
+  escribir rutas de fallo.

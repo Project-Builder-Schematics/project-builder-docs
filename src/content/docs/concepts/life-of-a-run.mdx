@@ -1,0 +1,146 @@
+---
+title: The life of a Run
+description: What happens between builder execute and the files on disk, from resolving the schematic to the netted plan, the dry run, the commit, and what a failure leaves behind.
+sidebar:
+  order: 5
+---
+
+A **Run** is one execution of one schematic. This page follows a Run from the moment you
+type `builder execute` to the moment files appear on disk, and shows what each stage looks
+like from the outside. [How it works](/concepts/how-it-works/) explains the parts involved
+(SDK, engine, CLI); this page explains the order they act in.
+
+Every output below comes from the published CLI (v0.19.17) and `@pbuilder/sdk` 0.23.0.
+
+## From the command to a Run
+
+`builder execute default:make` first resolves the name `default:make` through the
+[manifest](/reference/project-builder-json/), `project-builder.json`, to a schematic
+directory. If the name does not resolve, the command stops there: no runner starts and
+nothing is written. The error lists the schematics the collection does have.
+
+```json
+{"error":{"code":"execute_schematic_not_found","message":"schematic \"nope\" not found in collection \"default\"","suggestions":["boom","hello","make","nets","twice"]}}
+```
+
+The same happens when the flags contradict each other. `--dry-run` is shorthand for
+`--commit=never`, so `--dry-run --commit=always` is refused before anything runs
+(`invalid_input`, exit 2), and so is any `--commit` value other than `never` or `always`.
+
+## The runner and the wire
+
+Once the schematic resolves, the engine starts a runner that loads your factory and calls
+it with the schematic's inputs. The factory never touches your project. Each verb
+(`create`, `remove`, `rename`, and the others) emits an instruction, and the SDK sends
+those instructions to the engine over a wire. The [SDK–engine
+conversation](/concepts/how-it-works/#the-sdkengine-conversation) covers when they are
+sent. Reading a file also goes through the engine, so a read always sees what the Run has
+already staged.
+
+## The Staging Tree and netting
+
+The engine applies each instruction to the **Staging Tree**, an in-memory copy of the
+workspace. Your disk is not involved yet. The engine reduces what the factory did to the net
+change: a sequence that cancels itself leaves no trace.
+
+This factory creates a file, deletes it, and then creates a second one:
+
+```ts
+create("tmp/scratch.txt", { template: "x\n", options: {} });
+remove("tmp/scratch.txt");
+create("kept.txt", { template: "kept\n", options: {} });
+```
+
+The Run reports one operation, and `tmp/scratch.txt` never exists on disk:
+
+```json
+{"result":{"plan":[{"class":"create","path":"kept.txt"}]}}
+```
+
+A rename works the same way. A factory that creates `f/two.txt` and renames it to
+`three.txt` produces a single `create` of `f/three.txt`, not a create followed by a rename.
+
+## The Plan, Dry Run and Commit
+
+When the factory returns, the Run is sealed into a **Plan**: the list of net operations,
+each with a class (`create`, `copy`, `copyIn`, `modify`, `rename` or `delete`) and a path.
+The Plan names what would change and carries no file content.
+
+What happens to the Plan depends on the commit mode:
+
+- **Dry Run** (`--dry-run`, or `--commit=never`) reports the Plan and stops. Nothing is
+  written. The result holds the operations under `plan`, and a `warn_dry_run` warning says so.
+- **Commit** (`--commit=always`, the default) writes the Plan to disk and reports the
+  operations it applied under `changes`.
+
+```sh
+builder execute --dry-run default:make   # plan: out/a.txt, out/b.txt; no out/ directory
+builder execute default:make             # changes: out/a.txt, out/b.txt; both on disk
+```
+
+There is no confirm-then-apply mode. To apply what a Dry Run showed, run the same command
+again without `--dry-run`; the second Run reads the disk afresh. With `--output=pretty`
+the operations are grouped by class:
+
+```text
+dry run: nothing is written to the workspace
+create (2)
+  create  f/one.txt
+  create  f/three.txt
+✓ done — 2 create
+```
+
+## Conflicts surface before anything is written
+
+The verbs that write to a new path are strict: `create` rejects a path that already exists
+unless you pass `{ force: true }`. A Dry Run hits the same rejection as a Commit, because
+both run your factory against the same tree. After `default:make` has created `out/a.txt`,
+running it again with `--dry-run` fails:
+
+```text
+dry run: nothing is written to the workspace
+✗ [ENGINE] sidecar runner exited with code 2
+  engine_native_developer_fault · factory at schematics/make failed: create failed at out/a.txt: path-collision
+```
+
+A Dry Run therefore catches a collision before anything is written. The fix belongs
+in the factory: read first and branch, as [Error handling](/guides/error-handling/)
+describes. For the `reason` values a rejection can carry, see the
+[`AuthoringError` reference](/reference/authoring-error/).
+
+## When a factory fails
+
+A factory that throws fails the Run, and a failed Run writes nothing. This factory stages a
+file and then throws:
+
+```ts
+create("boom/one.txt", { template: "1\n", options: {} });
+throw new Error("factory failed on purpose");
+```
+
+The command exits with code 5, the error carries the factory's message in `runner_note`,
+and the workspace has no `boom/` directory afterwards:
+
+```json
+{"error":{"code":"engine_native_developer_fault","reason":"schematic_developer_fault","runner_note":"factory at schematics/boom failed: factory failed on purpose","log_path":"~/.pbuilder/logs/runner-7596423e1dd1aac3.ndjson"}}
+```
+
+Because everything staged lives in the Staging Tree until the Commit, there is nothing to
+clean up. The `log_path` points to the runner's diagnostic log. The codes, exit codes and
+envelope are listed in [CLI output and errors](/reference/cli-output-and-errors/).
+
+## What the Run covers
+
+The Plan covers what goes through the verbs. A factory that writes to the workspace
+directly, for example with Node's `fs`, bypasses the Staging Tree. In a test run, a factory
+that appended a line to `kept.txt` this way changed the file on disk, and the Run's
+`changes` listed only the files created through verbs. Such a write is not part of the
+Plan, so you cannot preview it with a Dry Run. Express every change as a verb. To list what
+a factory has queued, see [Pending directives](/guides/pending-directives/).
+
+## Next steps
+
+- [How it works](/concepts/how-it-works/): the SDK, the engine, and the CLI.
+- [Dialects](/concepts/dialects/): how `modify` edits structured files.
+- [Testing schematics](/guides/testing/): run a factory in memory and assert on the tree.
+- [Check code with `builder validate`](/guides/validate/): evaluation schematics, which read the workspace and never change it.

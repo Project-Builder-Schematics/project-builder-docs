@@ -1,0 +1,118 @@
+---
+title: AuthoringError
+description: Referencia de AuthoringError, el error que lanza todo verbo de autoría rechazado. Sus campos verb, path, reason, origin y appliedCount, la unión cerrada de reason y cómo aparecen los errores.
+sidebar:
+  order: 20
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Un verbo de autoría que resulta rechazado, ya sea por el engine o por el propio SDK antes de
+cualquier ida y vuelta, lanza `AuthoringError`. Para saber cómo manejarlo y escribir factories que
+fallan bien, consulta la [guía de manejo de errores](/es/guides/error-handling/).
+
+## Campos
+
+- **`verb`**: el verbo de cara al autor cuya llamada fue rechazada: `"create"`, `"modify"`,
+  `"remove"`, `"rename"`, `"move"`, `"copy"` o `"copyIn"`. `undefined` para rechazos a nivel de
+  batch que no tienen una única llamada infractora.
+- **`path`**: la ruta del lado origen, declarada por el autor, de la llamada fallida.
+  `undefined` cuando `verb` es `undefined`.
+- **`reason`**: la causa cerrada del rechazo (ver abajo).
+- **`origin`**: derivado de `reason`: `"write-rejected"` (el engine rechazó una escritura) o
+  `"authoring-rejected"` (el SDK atrapó un mal uso antes de cualquier ida y vuelta al engine).
+- **`appliedCount`**: cuántas directivas se aplicaron dentro del run fallido antes del
+  infractor. Es solo un diagnóstico. Un run rechazado descarta todo, así que este número nunca
+  promete persistencia parcial.
+
+<Aside type="note">
+**La peculiaridad de la etiqueta `"modify"`.** `"modify"` etiqueta la mutación de wire
+subyacente, y la comparten tanto las llamadas a `.replaceContent()` (el reemplazo total de
+commons/dialectos) como el escape de AST `.modify(fn)` de un handle de dialecto. Las dos
+llamadas se traducen a la misma directiva de wire, así que un rechazo en cualquiera de las dos
+aparece como `verb: "modify"`. Es deliberado, no un nombre obsoleto que sobrevivió a un
+renombrado. Escribe tus aserciones contra `"modify"`, nunca contra `"replaceContent"`.
+</Aside>
+## Valores de `reason`
+
+`reason` es una unión cerrada. Se espera que los bloques `switch` sean exhaustivos, y obtienen
+un error de compilación si falta un valor:
+
+| `reason` | Significado |
+|---|---|
+| `path-collision` | La ruta de destino ya existe y no se pasó `{ force: true }`. |
+| `path-not-found` | La ruta de destino no existe. |
+| `unrepresentable-content` | El contenido no pudo representarse en el formato del engine. |
+| `changes-too-large` | El tamaño total de cambios del run excede el tope del engine. |
+| `outside-session` | Se llamó a un verbo de autoría fuera de una sesión activa. |
+| `unknown` | El rechazo no pudo clasificarse. |
+| `invalid-input` | El SDK rechazó los argumentos de una llamada antes de cualquier ida y vuelta al engine. |
+| `reserved-name` | La llamada usó un nombre reservado por el SDK o el engine. |
+| `source-not-found` | Una fuente local del paquete (`scaffold`/`copyIn`/`create({ templateFile })`) no existe. |
+| `source-not-regular-file` | Una fuente local del paquete no es un archivo regular. |
+| `source-unreadable` | Una fuente local del paquete existe pero no pudo leerse. |
+
+<Aside type="caution">
+`source-outside-package` se eliminó de `@pbuilder/sdk`. El SDK ya no re-deriva un techo
+de contención para las fuentes locales del paquete. Migración: elimina el brazo
+`case "source-outside-package":` de cualquier `switch (err.reason)` exhaustivo. TypeScript te
+lo va a señalar.
+</Aside>
+## Cómo aparecen los errores
+
+Llamar al runner directamente lanza; `runFactoryForTest` captura el mismo `AuthoringError` en
+`result.error`:
+
+```ts
+import { runFactoryForTest } from "@pbuilder/sdk/testing";
+import { AuthoringError } from "@pbuilder/sdk/commons";
+
+const result = await runFactoryForTest(run, input);
+if (result.error instanceof AuthoringError) {
+  switch (result.error.reason) {
+    case "path-collision":
+      console.error(`${result.error.verb} collided at ${result.error.path}`);
+      break;
+    default:
+      console.error(result.error.message);
+  }
+}
+```
+
+La [guía de testing](/es/guides/testing/) cubre el harness en sí.
+## Cuando una factory lanza un `Error` común
+
+No todo fallo es un `AuthoringError`. Cuando tu factory lanza un `Error` común
+(`throw new Error(...)`, o un error de una librería que llama), el runner imprime su mensaje en
+stderr como `pbuilder-runner: <mensaje>`, cortado a los 2.000 caracteres. Antes de imprimirlo,
+reescribe las rutas absolutas del mensaje para que no revelen dónde está cada cosa en tu
+máquina:
+
+| Ruta en tu mensaje | Se muestra como |
+|---|---|
+| Dentro de la raíz del proyecto | `<project-root>/...`, por ejemplo `open '<project-root>/src/a.ts'` |
+| Dentro del paquete `@pbuilder/sdk` | `<sdk>/...` |
+| Una ruta de Windows, UNC o WSL | `<outside-project>` |
+| Cualquier otra ruta absoluta POSIX | una ruta relativa con `../` desde la raíz del proyecto |
+| Una URL | queda tal cual, salvo que una URL `file://` conserva `file://` y su ruta se reescribe |
+
+Así, una factory que falla con
+
+```text
+ENOENT: no such file or directory, open '/home/ana/acme/src/a.ts'
+```
+
+se ve como
+
+```text
+pbuilder-runner: ENOENT: no such file or directory, open '<project-root>/src/a.ts'
+```
+
+El runner inserta `<project-root>` y `<sdk>` a propósito. Ver uno en un error no significa que
+tu factory o una plantilla estén rotas.
+
+<Aside type="caution">
+La reescritura es best-effort y solo cubre formas de ruta. Cualquier otra cosa que interpoles en
+un mensaje, como el valor de una variable de entorno o un token, se imprime tal cual. Mantén los
+secretos fuera de los mensajes de error.
+</Aside>
