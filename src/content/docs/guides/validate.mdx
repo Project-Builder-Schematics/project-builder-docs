@@ -84,8 +84,23 @@ export default async (input: Input) => {
 
 A finding has a `rule`, a `message` and a `severity`, which is `error` or `warning`. It can also
 have a `path` and a `fix`. The `fix` names the schematic that would fix the finding as
-`{ "schematic": "collection:name" }`. `builder validate` prints it as given: `default:greet` in this example is never created. From CLI v0.20.1, a `fix` that names a schematic the Manifest does not have also adds the warning `warn_fix_schematic_unresolved` (`a finding's fix names the schematic "default:greet", which does not resolve in the Manifest`), and the finding is still reported unchanged. The outputs on this page come from v0.19.12, so they do not show it. The SDK sets `source` to the schematic's qualified name, so
+`{ "schematic": "collection:name" }`. `builder validate` prints it as given: `default:greet` in this example is never created. From CLI v0.20.1, a `fix` that names a schematic the Manifest does not have also adds the warning `warn_fix_schematic_unresolved` (`a finding's fix names the schematic "default:greet", which does not resolve in the Manifest`), and the finding is still reported unchanged. The SDK sets `source` to the schematic's qualified name, so
 the factory does not set it.
+
+The other outputs on this page come from v0.19.12, so they do not show the warning. On v0.20.1, with no
+`default:greet` in the Manifest, the warning prints on standard output before the findings:
+
+```text
+dry run: nothing is written to the workspace
+✓ done — no changes
+a finding's fix names the schematic "default:greet", which does not resolve in the Manifest
+warning no-todo docs/notes.txt — docs/notes.txt has a TODO [default:check-hello]
+error hello-content hello.txt — hello.txt must say hello (fix: default:greet) [default:check-hello]
+```
+
+With `--output=json`, it is one more entry in `warnings`:
+`{"code":"warn_fix_schematic_unresolved","message":"a finding's fix names the schematic \"default:greet\", which does not resolve in the Manifest"}`.
+The exit code is still 6. Once the Manifest has a `greet` schematic in `default`, the warning is gone.
 
 The role also gives the factory two inputs it does not declare in `schema.json`: `include` and
 `exclude`. See [Narrow what is checked](#narrow-what-is-checked).
@@ -263,7 +278,8 @@ When the check cannot run, `builder validate` exits with the code of the error a
 ## Errors you may see
 
 With `--output=json`, a check that cannot run puts a typed error in `error` and leaves `result`
-empty.
+empty. The exception is `builder validate` with no positional on CLI v0.20.1 or later: `result` still
+holds the findings of the evaluations that ran (see [Run every evaluation](#run-every-evaluation)).
 
 | Error code | Exit | Cause | Fix |
 | --- | --- | --- | --- |
