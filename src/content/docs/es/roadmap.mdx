@@ -1,38 +1,64 @@
 ---
 title: Roadmap
-description: Los cuatro niveles de Project Builder, de schematics locales a un orquestador completo, dónde estamos hoy y cómo los experimentos prueban cada paso.
+description: Las seis etapas de Project Builder, de schematics locales a un orquestador completo, cuáles ya están publicadas y cómo los experimentos prueban cada paso.
 sidebar:
   order: 1
 ---
 
-Project Builder se construye por **niveles**, y el orden es deliberado: cada nivel se
-apoya en las garantías del anterior. Primero el determinismo; la composición, la
-distribución y la orquestación solo tienen sentido cuando la base está probada.
+Project Builder se construye por **etapas**, y el orden es deliberado: cada etapa
+se apoya en las garantías de la anterior. Primero el determinismo; la composición, la
+evaluación, la selección, la distribución y la orquestación solo tienen sentido cuando la base está probada.
 
-![Diagrama del roadmap con cuatro niveles ascendentes: nivel 1, schematics locales, marcado con un pin de "estamos aquí" y una tarjeta de experimentos que indica que se está probando en el campo; nivel 2, schematics interconectados; nivel 3, schematics externos de fuentes privadas o públicas; y nivel 4, Project Builder como orquestador de schematics.](../../../assets/roadmap.svg)
+![Diagrama del roadmap con seis etapas ascendentes: etapa 1, schematics locales, publicada y probándose en el campo con experimentos; etapa 2, schematics interconectados, publicada; etapa 3, schematics de evaluación, publicada; etapa 4, selección, en curso y marcada con un pin de "estamos aquí"; etapa 5, schematics externos de fuentes privadas o públicas, planificada; y etapa 6, Project Builder como orquestador de schematics, la visión.](../../../assets/roadmap.svg)
 
-## Nivel 1 — Schematics locales *(estamos aquí)*
+## Etapa 1: Schematics locales (publicada)
 
-Todo lo que esta documentación cubre hoy: crear schematics tipados, testeables y
+La base de esta documentación: crear schematics tipados, testeables y
 deterministas, y ejecutarlos dentro de tu propio repositorio. Eso incluye los siete verbos de
 mutación, las plantillas, los dialectos basados en AST y el harness de testing en
 memoria.
 
-El nivel 1 está construido y ahora se está probando en el campo.
-Los [experimentos](https://hyperxq.github.io/Project-Builder-workbenches-/)
-son proyectos reales que ejecutan schematics reales, y el siguiente nivel arranca solo
-cuando muestran que el nivel 1 es *demostrablemente efectivo*.
+La etapa 1 está construida y se está probando en el campo. Los
+[experimentos](https://hyperxq.github.io/Project-Builder-workbenches-/)
+son proyectos reales que ejecutan schematics reales.
 
-## Nivel 2 — Schematics interconectados
+## Etapa 2: Schematics interconectados (publicada)
 
 Schematics que componen: un schematic invocando a otros, encadenando la generación en
 flujos más grandes. La garantía de determinismo se extiende a toda la cadena: una
 ejecución compuesta sigue siendo todo-o-nada y sigue siendo reproducible.
 
-La primera pieza ya está publicada. Con la CLI v0.20.0 y `@pbuilder/sdk` 0.22.0 o posterior, un
-schematic puede [invocar](/es/guides/invoke/) cualquier schematic de las colecciones que define su
-Manifest, tanto en ejecuciones reales como en tests. Los schematics de bibliotecas externas todavía
-no se pueden invocar.
+Esta etapa se publicó con la CLI v0.20.0 y `@pbuilder/sdk` 0.22.0. Un schematic puede
+[invocar](/es/guides/invoke/) cualquier schematic de las colecciones que define su Manifest, tanto
+en ejecuciones reales como en tests, y `@pbuilder/sdk` 0.24.0 tipa la llamada. Los schematics de
+bibliotecas externas todavía no se pueden invocar.
+
+## Etapa 3: Schematics de evaluación (publicada)
+
+Un schematic con el rol `evaluation` lee el workspace y devuelve hallazgos en lugar de escribir.
+`builder validate` lo ejecuta en un Dry Run e informa los hallazgos mediante su código de salida,
+así que sirve como control en CI. Para un generador, `builder validate` informa la deriva.
+
+Esta etapa se publicó con la CLI v0.18.0 y `@pbuilder/sdk` 0.20.0, y otro schematic puede invocar
+una evaluación desde la CLI v0.20.0. Consulta
+[Escribir un schematic de evaluación](/es/guides/evaluations/) y
+[Comprobar el código con builder validate](/es/guides/validate/).
+
+## Etapa 4: Selección (en curso)
+
+Encontrar el schematic que ya hace lo que necesitas, para un agente de IA o para una persona. Un
+generador declara un título, los jobs que cubre y keywords opcionales, y la búsqueda parte de esas
+declaraciones antes de gastar ningún Dry Run.
+
+Los metadatos declarados y `builder describe` se publicaron con la CLI v0.21.0, y
+`builder selection shortlist` con la CLI v0.23.0. Lista los generadores locales que cubren los jobs
+de un objetivo. Consulta
+[`builder selection shortlist`](/es/reference/cli-commands/#builder-selection-shortlist) y
+[Metadatos de selección](/es/reference/project-builder-json/#metadatos-de-selección).
+
+El resto de la etapa está diseñado y no se ha publicado: el contenido que informa el Dry Run de un
+Candidato, el registro de Mismatches que descarta a un Candidato que ya falló, y la Resolución que
+convierte una Cobertura en un Veredicto y Recomendaciones.
 
 ## Publicado recientemente
 
@@ -88,6 +114,8 @@ no se pueden invocar.
 
 Trabajo planificado o en curso que todavía no está en una versión publicada:
 
+- La selección lee las colecciones de las bibliotecas instaladas, y los schematics ocultos y
+  privados (cli#273, cli#274).
 - `builder new schematic --role`, para que una evaluación no necesite editar
   `project-builder.json` a mano (cli#269).
 - El skill que instala `builder init` enseña a los agentes a ejecutar `builder validate` y actuar
@@ -98,15 +126,15 @@ Trabajo planificado o en curso que todavía no está en una versión publicada:
 - Se publica el contrato de entradas de `schema.json`, para que los editores muestren que `label`
   es obligatorio (sdk#307).
 
-## Nivel 3 — Schematics externos
+## Etapa 5: Schematics externos
 
 Consumir schematics de fuera de tu propio repositorio: registros privados para tu
 organización y paquetes públicos para el ecosistema. Los patrones probados de tu equipo se
 vuelven bloques instalables.
 
-## Nivel 4 — Project Builder
+## Etapa 6: Project Builder
 
 La visión completa, y la razón del nombre del proyecto: un **orquestador de
 schematics que es, a su vez, fácil de orquestar**. Los pipelines de generación atraviesan
-proyectos y equipos, con la misma garantía que se sostiene desde el nivel 1: el mismo input
+proyectos y equipos, con la misma garantía que se sostiene desde la etapa 1: el mismo input
 produce los mismos bytes.

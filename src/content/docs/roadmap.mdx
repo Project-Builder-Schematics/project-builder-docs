@@ -1,36 +1,61 @@
 ---
 title: Roadmap
-description: The four levels of Project Builder, from local schematics to a full orchestrator, where we are today, and how experiments prove each step.
+description: The six stages of Project Builder, from local schematics to a full orchestrator, which ones have shipped, and how experiments prove each step.
 sidebar:
   order: 1
 ---
 
-Project Builder is being built in **levels**, and the order is deliberate: each level
+Project Builder is being built in **stages**, and the order is deliberate: each stage
 builds on the guarantees of the one before it. Determinism comes first; composition,
-distribution, and orchestration only make sense once the foundation is proven.
+evaluation, selection, distribution, and orchestration only make sense once the foundation is proven.
 
-![Roadmap diagram with four ascending levels: level 1, local schematics, marked with a "we are here" pin and an experiments card noting it is being proven in the field; level 2, interconnected schematics; level 3, external schematics from private or public sources; and level 4, Project Builder as an orchestrator of schematics.](../../assets/roadmap.svg)
+![Roadmap diagram with six ascending stages: stage 1, local schematics, shipped and being proven in the field by experiments; stage 2, interconnected schematics, shipped; stage 3, evaluation schematics, shipped; stage 4, selection, in progress and marked with a "we are here" pin; stage 5, external schematics from private or public sources, planned; and stage 6, Project Builder as an orchestrator of schematics, the vision.](../../assets/roadmap.svg)
 
-## Level 1 — Local schematics *(we are here)*
+## Stage 1: Local schematics (shipped)
 
-Everything these docs cover today: authoring typed, testable, deterministic schematics
+The base of these docs: authoring typed, testable, deterministic schematics
 and running them inside your own repository. That includes the seven mutation verbs, templates,
 AST-aware dialects, and the in-memory testing harness.
 
-Level 1 is built, and it is now being proven in the field.
-The [experiments](https://hyperxq.github.io/Project-Builder-workbenches-/) are real
-projects running real schematics, and the next level starts only once they show that
-level 1 is *demonstrably effective*.
+Stage 1 is built, and it is being proven in the field. The
+[experiments](https://hyperxq.github.io/Project-Builder-workbenches-/) are real
+projects running real schematics.
 
-## Level 2 — Interconnected schematics
+## Stage 2: Interconnected schematics (shipped)
 
 Schematics that compose: one schematic invoking others, chaining generation into larger
 flows. The determinism guarantee extends across the chain: a composed run is still
 all-or-nothing and still reproducible.
 
-The first piece has shipped. With CLI v0.20.0 and `@pbuilder/sdk` 0.22.0 or later, a schematic
-can [invoke](/guides/invoke/) any schematic of the collections its Manifest defines, in real runs
-as well as in tests. Schematics of external libraries cannot be invoked yet.
+This stage shipped with CLI v0.20.0 and `@pbuilder/sdk` 0.22.0. A schematic can
+[invoke](/guides/invoke/) any schematic of the collections its Manifest defines, in real runs
+as well as in tests, and `@pbuilder/sdk` 0.24.0 types the call. Schematics of external libraries
+cannot be invoked yet.
+
+## Stage 3: Evaluation schematics (shipped)
+
+A schematic with the `evaluation` role reads the workspace and returns findings instead of writing.
+`builder validate` runs it in a Dry Run and reports the findings through its exit code, so it works
+as a CI gate. For a generator, `builder validate` reports drift.
+
+This stage shipped with CLI v0.18.0 and `@pbuilder/sdk` 0.20.0, and an evaluation can be invoked by
+another schematic since CLI v0.20.0. See [Write an evaluation schematic](/guides/evaluations/) and
+[Check code with builder validate](/guides/validate/).
+
+## Stage 4: Selection (in progress)
+
+Finding the schematic that already does what you need, for an AI agent or a person. A generator
+declares a title, the jobs it does and optional keywords, and a search starts from those
+declarations before any Dry Run is spent.
+
+The declared metadata and `builder describe` shipped with CLI v0.21.0, and
+`builder selection shortlist` shipped with CLI v0.23.0. It lists the local generators that cover a
+goal's jobs. See [`builder selection shortlist`](/reference/cli-commands/#builder-selection-shortlist)
+and [Selection metadata](/reference/project-builder-json/#selection-metadata).
+
+The rest of the stage is designed and has not shipped: the content a Candidate's Dry Run reports,
+the registry of Mismatches that removes a Candidate that already failed, and the Resolution that
+turns a Coverage into a Verdict and Recommendations.
 
 ## Recently shipped
 
@@ -79,6 +104,8 @@ as well as in tests. Schematics of external libraries cannot be invoked yet.
 
 Work that is planned or under way and not in a released version yet:
 
+- Selection reads the collections of installed libraries, and hidden and private schematics
+  (cli#273, cli#274).
 - `builder new schematic --role`, so an evaluation needs no hand edit of `project-builder.json`
   (cli#269).
 - The skill `builder init` installs teaches agents to run `builder validate` and act on findings
@@ -88,15 +115,15 @@ Work that is planned or under way and not in a released version yet:
 - The `schema.json` input contract is published, so editors show that `label` is required
   (sdk#307).
 
-## Level 3 — External schematics
+## Stage 5: External schematics
 
 Consuming schematics from outside your own repository: private registries for your
 organization and public packages for the ecosystem. Your team's proven patterns become
 installable building blocks.
 
-## Level 4 — Project Builder
+## Stage 6: Project Builder
 
 The full vision, and the reason for the project's name: an **orchestrator of
 schematics that is, itself, easy to orchestrate**. Generation pipelines span
-projects and teams, with the same guarantee that has held since level 1: the same input
+projects and teams, with the same guarantee that has held since stage 1: the same input
 produces the same bytes.
