@@ -154,6 +154,22 @@ export const find = ini.find;
 export const astLibrary = library;
 ```
 
+### Nombres de las ops
+
+Una op no puede llevar el nombre de un verbo del handle: `then`, `path`, `read`, `raw`, `modify`,
+`inspect`, `replaceContent`, `rename`, `move`, `copy` o `remove`. `defineDialect` lanza un error
+cuando una de sus `ops` tiene uno de esos nombres, y también `withOps` de `@pbuilder/sdk/dialect`
+cuando uno de los op packs que compone lo tiene. El dialecto no llega a construirse. Para una op
+llamada `path`, el error dice:
+
+```text
+op-pack composition failed: op "path" collides with a reserved handle verb
+```
+
+Renombra la op. `path` pasó a ser un nombre reservado en `@pbuilder/sdk` 0.25.0, cuando todo
+handle ganó un [campo `path`](/es/reference/mutation-verbs/#la-ruta-de-un-handle), así que un
+dialecto con una op llamada `path` que funcionaba en 0.24.0 lanza el error a partir de 0.25.0.
+
 ### `conformance.ts`
 
 `conformance.ts` es el fixture de conformidad. `builder sync` lo ejecuta antes de registrar el

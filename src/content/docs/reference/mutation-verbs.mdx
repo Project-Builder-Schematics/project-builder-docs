@@ -344,6 +344,36 @@ Reads come back from the engine's **staging tree**, not from disk, so reading a 
 created earlier in the same run sees the staged content. That read-back lets a
 schematic make idempotent, content-aware edits instead of blind overwrites.
 
+## A handle's path
+
+From `@pbuilder/sdk` 0.25.0, every handle has a read-only `path` field: the workspace-relative
+path its ops act on. Commons handles and dialect handles alike carry it. Reading `path` reads no
+file and schedules nothing. Use it to name the file a handle addresses, for example in an
+evaluation's finding (see [List the files with glob](/guides/evaluations/#list-the-files-with-glob)).
+
+| Where the handle comes from | What `path` holds |
+|---|---|
+| `find(path)` | The path as you passed it, not normalized |
+| `glob(pattern)` | The workspace-relative path that `glob` listed |
+| `create`, `replaceContent`, `rename`, `move`, `copy` | The path the verb writes to |
+| A handle that renames, moves or copies its file | The new path, which its next op acts on |
+
+```ts
+import { create, find, glob, move, rename } from "@pbuilder/sdk/commons";
+
+find("src/a.ts").path;                                  // "src/a.ts"
+find("./src/a.ts").path;                                // "./src/a.ts"
+create("src/new.ts", { template: "x", options: {} }).path; // "src/new.ts"
+rename("lib/b.ts", "c.ts").path;                        // "lib/c.ts"
+move("README.md", "docs").path;                         // "docs/README.md"
+find("src/new.ts").rename("renamed.ts").path;           // "src/renamed.ts"
+(await glob("**/*.ts")).map((file) => file.path);       // the listed paths, ordered by path
+```
+
+Inside a dialect's `.inspect()`, the AST keeps the file name the dialect parses under, so read
+the path from the handle. `path` is a reserved handle name: a dialect op named `path` is refused
+when the dialect is built; see [Op names](/guides/local-dialect/#op-names).
+
 ## Check before mutating
 
 Factories re-run against already-generated projects, so mutations must be **idempotent**:

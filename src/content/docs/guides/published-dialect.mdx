@@ -68,6 +68,9 @@ export const ini = defineDialect({
 export const find = ini.find;
 ```
 
+An op cannot take the name of a handle verb, `path` included; see
+[Op names](/guides/local-dialect/#op-names).
+
 `ast.js` holds the parser, the printer and the op. `print(parse(source))` must give back the source
 byte for byte:
 

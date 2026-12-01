@@ -50,6 +50,13 @@ contenido en el límite del run en lugar de como un unhandled rejection. Haz `aw
 mismo cuando necesites secuenciar una lectura después de tu propia escritura, o para observar un
 fallo localmente en tu propio `try`/`catch`.
 
+Desde `@pbuilder/sdk` 0.25.0, un handle de dialecto tiene un `path` de solo lectura, igual que un
+handle de commons: la ruta relativa al workspace sobre la que actúan sus ops.
+`ts.find("src/index.ts").path` es `"src/index.ts"`, y cada handle del `glob` de un dialecto lleva
+la ruta que listó `glob`. Dentro de `.inspect()`, el AST conserva el nombre de archivo con el que
+el dialecto lo analiza, así que lee la ruta del handle. Consulta
+[La ruta de un handle](/es/reference/mutation-verbs/#la-ruta-de-un-handle).
+
 ### Queries
 
 La mayoría de las ops escriben y devuelven el handle, así que se encadenan. Un dialecto también
