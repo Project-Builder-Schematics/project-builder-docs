@@ -341,8 +341,13 @@ await csharp.find("a.cs").addMember("A", "public int X { get; init; }");
 `.modify(fn)` le pasa a `fn` el `CsharpDocument` vivo, cuyo `text` es el archivo sin su byte
 order mark. Reemplaza `text` para cualquier edición que las ops no cubren. Los árboles de
 tree-sitter son vistas de solo lectura de un texto, así que una edición a medida parsea `text`,
-encuentra el rango que busca y empalma el string. El módulo exporta `web-tree-sitter` como
-`astLibrary` y la gramática de C# como `language`; libera cada árbol con `delete()`.
+encuentra el rango que busca y empalma el string.
+
+Desde `@pbuilder/sdk` 0.24.0, `withTree(text, fn)` analiza `text` con el parser del dialecto,
+ejecuta `fn` sobre el nodo raíz y libera el árbol cuando `fn` termina o lanza un error. Haz que
+`fn` devuelva datos simples, como offsets o strings, ya que un nodo deja de servir cuando el árbol
+se libera. `isValidCsharp(text)` es verdadero cuando `text` se analiza sin errores de sintaxis.
+Ambos los exportan `@pbuilder/sdk/csharp` y `@pbuilder/sdk/aspnet`.
 
 ```csharp title="Orders.cs (antes)"
 internal class Orders
@@ -355,12 +360,11 @@ import * as csharp from "@pbuilder/sdk/csharp";
 
 export const run = async () => {
   await csharp.find("Orders.cs").modify((doc) => {
-    const parser = new csharp.astLibrary.Parser();
-    parser.setLanguage(csharp.language);
-    const tree = parser.parse(doc.text)!;
-    const modifier = tree.rootNode.descendantsOfType("modifier")[0]!;
-    doc.text = doc.text.slice(0, modifier.startIndex) + "public" + doc.text.slice(modifier.endIndex);
-    tree.delete();
+    const [start, end] = csharp.withTree(doc.text, (root) => {
+      const modifier = root.descendantsOfType("modifier")[0]!;
+      return [modifier.startIndex, modifier.endIndex];
+    });
+    doc.text = doc.text.slice(0, start) + "public" + doc.text.slice(end);
   });
 };
 ```
@@ -370,6 +374,18 @@ public class Orders
 {
 }
 ```
+
+`.inspect(fn)` lee el documento sin editarlo, y `withTree` lo consulta de la misma forma:
+
+```ts
+const usings = await csharp.find("Orders.cs").inspect((doc) =>
+  csharp.withTree(doc.text, (root) => root.descendantsOfType("using_directive").map((node) => node!.text)),
+);
+```
+
+Para lo que `withTree` no cubre, como volver a analizar un árbol editado, el módulo exporta
+`web-tree-sitter` como `astLibrary` y la gramática de C# como `language`. Crea un parser con ellos
+y libera cada árbol con `delete()`. Antes de 0.24.0 era la única forma de analizar.
 
 Las reglas generales de las ediciones a medida están en
 [Dialectos](/es/concepts/dialects/#reglas-para-las-ediciones-personalizadas).

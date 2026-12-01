@@ -18,6 +18,8 @@ Run `builder --help` for the top-level listing, or `builder <command> --help` fo
 | [`builder new schematic`](#builder-new-schematic) | `s` | Available | Create a new schematic in the workspace |
 | [`builder new collection`](#builder-new-collection) | `c` | Available | Create a new collection in the workspace |
 | [`builder info`](#builder-info) | — | Available | Inspect the project's registered collections and schematics |
+| [`builder describe`](#builder-describe) | — | Available | Set the title, jobs, keywords and description a generator is chosen by |
+| [`builder selection shortlist`](#builder-selection-shortlist) | — | Available | List the local generators that cover at least one of a goal's jobs |
 | [`builder add`](#not-yet-implemented-commands) | — | Not implemented | Add a new artefact to an existing project workspace |
 | [`builder remove`](#not-yet-implemented-commands) | — | Not implemented | Remove a generated artefact from the project workspace |
 | [`builder sync`](#builder-sync) | — | Available | Resolve what the Manifest declares and write the Lock |
@@ -214,6 +216,10 @@ To declare a requirement without adding a dependency, set it in `project-builder
 
 `init` never writes this block, and the top-level `dependencies` key in `project-builder.json` plays no part in SDK selection.
 
+The SDK and the CLI must also fit each other. `@pbuilder/sdk` 0.24.0 sends frames of up to 64 MiB to the engine, and engines older than v0.16.0, shipped before CLI v0.24.0, cap a frame at 4 MiB and reject a larger one. Run SDK 0.24.0 with CLI v0.24.0 or later. The same engine serves reads of up to 8 MiB per file; see [Files over the read cap](/guides/evaluations/#files-over-the-read-cap).
+
+From v0.22.0, when the installed SDK is 0.20.0 or later, `execute` and `validate` hand a generator root its qualified name, `collection:schematic`, as the request addressed it. With SDK 0.23.0 or later, the runner then names a failing factory whose package lies outside the workspace as `factory <collection:schematic>` instead of by a path of the machine. Older SDKs get no name and run as before.
+
 ### SDK source
 
 `execute` takes the SDK from the **first** of these sources that is set:
@@ -357,11 +363,13 @@ Scaffolds a new schematic with factory and schema files. Alias: `s`. Operates on
 ### Synopsis
 
 ```sh
-builder new schematic <name> [flags]
-builder new s <name> [flags]
+builder new schematic <name> --title <title> --job <job> [flags]
+builder new s <name> --title <title> --job <job> [flags]
 ```
 
 `<name>` is mandatory and validated against shell metacharacters, path separators, null bytes, and reserved characters.
+
+From v0.21.0, `new schematic` creates a generator, so it also requires `--title` and at least one `--job`: they are what a schematic is chosen by. Without both it refuses with `new_selection_metadata_invalid` and writes nothing. The values go in the schematic's entry in the Collection definition, trimmed and with whitespace collapsed. An empty value, or two jobs or two keywords equal after lowercasing, trimming and collapsing whitespace, is refused the same way. See [Selection metadata](/reference/project-builder-json/#selection-metadata).
 
 ### What it does
 
@@ -370,9 +378,9 @@ Two modes, controlled by `--inline`.
 **Path mode (default)** produces 4 outputs:
 
 1. `schematics/<name>/factory.{ts,js}`: factory stub (TypeScript or JavaScript depending on language detection). The stub is a default export: path-mode execute resolves `factory.{ts,js}#default` by convention.
-2. `schematics/<name>/schema.json`: canonical v1 shape `{"properties": {}, "description": ""}`.
+2. `schematics/<name>/schema.json`: canonical v1 shape `{"properties": {}}`. From v0.21.0 it carries no `description`, which lives in the registration entry.
 3. `schematics/<name>/schema.generated.ts`: auto-generated TypeScript interface from `schema.json`'s `properties` (regardless of `--language`). Skipped with a warning only when no SDK root is present at all.
-4. `project-builder.json`: adds `collections.default.<name>: { "path": "./schematics/<name>" }`.
+4. `project-builder.json`: adds `collections.default.<name>: { "path": "./schematics/<name>", "title": "…", "jobs": ["…"] }`, plus `keywords` and `description` when given.
 
 **Inline mode (`--inline`)** embeds the schematic directly inside `project-builder.json` under `collections.default.schematics.<name>`; no `schematics/<name>/` files are created. Soft warnings fire when a collection accumulates 10 or more inline schematics, or when `project-builder.json` exceeds 20KB after the write.
 
@@ -386,6 +394,10 @@ Failures are strict. A root that is given but refused, or that does not declare 
 
 | Flag | Effect |
 |---|---|
+| `--title=<title>` | One-line title the schematic is chosen by. Required from v0.21.0. |
+| `--job=<job>` | A job the schematic does, as a verb plus an object. Repeat the flag for each job; at least one is required from v0.21.0. |
+| `--keyword=<keyword>` | A term that helps find the schematic. Repeat the flag for each keyword. Optional. |
+| `--description=<text>` | What the schematic does, for whoever chooses it. Optional. |
 | `--force` | Overwrite an existing schematic of the same name. |
 | `--dry-run` | Preview planned operations without writing any files. |
 | `--inline` | Embed the schematic definition in `project-builder.json` instead of creating standalone files. |
@@ -399,22 +411,22 @@ Failures are strict. A root that is given but refused, or that does not declare 
 
 ```sh
 # Standard schematic — 3 files + project-builder.json entry, TS auto-detected
-builder new schematic my-component
+builder new schematic my-component --title "Add a component" --job "create a React component" --keyword ui
 
 # Schematic with explicit JavaScript factory
-builder new s my-helper --language=js
+builder new s my-helper --title "Add a helper" --job "write a helper function" --language=js
 
 # Inline schematic — no files, embedded in project-builder.json
-builder new schematic config-only --inline
+builder new schematic config-only --title "Add a config" --job "declare a setting" --inline
 
 # Schematic that extends an external base (no network call at create-time)
-builder new schematic feature-flags --extends=@my-org/core:base
+builder new schematic feature-flags --title "Add a flag" --job "declare a feature flag" --extends=@my-org/core:base
 
 # Preview as JSON without writing anything
-builder new schematic preview-test --dry-run --output=json
+builder new schematic preview-test --title "Preview" --job "preview a run" --dry-run --output=json
 
 # Force overwrite an existing schematic
-builder new schematic my-component --force
+builder new schematic my-component --title "Add a component" --job "create a React component" --force
 ```
 
 For a guided walkthrough, see [your first schematic](/getting-started/your-first-schematic/).
@@ -485,6 +497,8 @@ The single optional argument selects one of three forms:
 | `builder info <collection>` | List a collection's schematics |
 | `builder info <collection>:<schematic>` | Show a schematic's full input detail |
 
+From v0.21.0, `info` also shows each generator's selection metadata and whether it is selectable, and takes the description from the Collection definition, falling back to `schema.json`. A generator that declares no selection metadata is still registered and executable, but never selectable: `info` names every such generator in one `warn_schematic_unselectable` per request, each with the `builder describe` command that adds it.
+
 ### Flags
 
 | Flag | Effect |
@@ -513,6 +527,39 @@ builder info --manifest=../app-schematics default
 ```
 
 ---
+
+## `builder describe`
+
+Available from v0.21.0. Sets the selection metadata of a generator in the working directory's Collection definition: its entry in `project-builder.json` (path or inline mode) or in the collection's `collection.json`.
+
+```sh
+builder describe <collection>:<schematic> [--title <title>] [--job <job>]... [--keyword <keyword>]... [--description <text>] [--dry-run]
+```
+
+- Each flag given replaces that whole field, and a field not given stays. `--job "list users" --job "delete users"` leaves exactly those two jobs and keeps the title and keywords. `--job` and `--keyword` repeat, one flag per item.
+- An empty value, two jobs or two keywords equal after lowercasing, trimming and collapsing whitespace, or a result without both a title and a job is refused with `describe_selection_metadata_invalid`. `describe` never clears a field, so a generator without selection metadata needs `--title` and `--job` together.
+- Only a generator carries selection metadata. An evaluation, setup or teardown schematic, and a schematic of an installed library, are refused with `describe_schematic_refused`.
+- A refused `describe` changes nothing on disk. With no flag at all it refuses with `invalid_input`, and, like `new schematic`, it refuses a named external manifest root.
+- `--dry-run` reports the file it would update without writing it. With `--output=json` the result carries `name`, `title`, `jobs`, `keywords`, `description`, `file` and `dryRun`.
+
+```sh
+builder describe app:add-route --title "Add a route" --job "expose an endpoint" --keyword rest
+builder describe app:add-route --job "list users" --job "delete users"
+```
+
+## `builder selection shortlist`
+
+Available from v0.23.0. Lists the generators of the working directory's local collections that cover at least one Goal Job, reading only what each declares: title, jobs and keywords. It executes nothing and needs no SDK. Pass one `--job` per Goal Job.
+
+```sh
+builder selection shortlist --job "expose an endpoint" --job "validate input"
+```
+
+- A declared job covers a Goal Job when both are the same phrase, ignoring case and whitespace. A keyword covers it when it appears in the Goal Job as a whole word, or as a whole phrase for a keyword of several words. There is no partial-word or word-overlap matching: the keyword `user` does not match `users`, and the job `list users` does not cover `delete users`. The title and the description are never matched.
+- The list is ordered by how many Goal Jobs each schematic covers, most first, then by qualified name. It is never cut, and an empty list is a success.
+- A generator without selection metadata is never listed. One `warn_schematic_unselectable` names all of them, each with its `builder describe` command. Evaluation, setup and teardown schematics are neither listed nor named.
+- With `--output=json` the result is `{"candidates": [{"name", "title", "description", "jobs", "keywords", "covers"}]}`, where `covers` holds the Goal Jobs the candidate covers. Text mode prints one line per candidate and the warning on stderr.
+- No `--job`, or an empty one, is refused with `selection_goal_job_invalid`. A workspace without `project-builder.json` is refused with `selection_project_not_initialized`.
 
 ## `builder sync`
 

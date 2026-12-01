@@ -132,6 +132,35 @@ Para corregirlo, fija el rol en `generator`, `setup`, `teardown` o `evaluation`,
 
 `builder execute` y `builder validate` no ejecutan un schematic registrado solo inline. Por eso, un registro inline declarado como evaluación hace que `builder validate` sin argumento falle con `execute_unsupported_registration`, código de salida 2, el mismo error que da `builder execute` para él. Registra un schematic de evaluación como entrada de ruta o en un `collection.json`.
 
+### Metadatos de selección
+
+Desde la CLI v0.21.0, una entrada de generador lleva aquello por lo que se elige: un `title`, una lista de `jobs` y, de forma opcional, `keywords` y una `description`. Los campos significan lo mismo en una entrada path, un registro inline y una entrada de `collection.json`. `builder new schematic` los escribe a partir de sus flags obligatorias `--title` y `--job`, y [`builder describe`](/es/reference/cli-commands/#builder-describe) los cambia después.
+
+```json
+{
+  "collections": {
+    "default": {
+      "add-route": {
+        "path": "./schematics/add-route",
+        "title": "Add a route",
+        "jobs": ["expose an endpoint"],
+        "keywords": ["rest"],
+        "description": "Adds an Express route with its guard."
+      }
+    }
+  }
+}
+```
+
+| Campo | Valor |
+|---|---|
+| `title` | Un título de una línea. Obligatorio en cuanto aparece `title`, `jobs` o `keywords`. |
+| `jobs` | Jobs no vacíos y distintos, cada uno un verbo más un objeto. Obligatorio en cuanto aparece `title`, `jobs` o `keywords`. |
+| `keywords` | Opcional. Términos no vacíos y distintos que ayudan a encontrar el schematic. |
+| `description` | Opcional. Qué hace el schematic. `builder info` la lee primero aquí y, si falta, de `schema.json`. |
+
+Los jobs y las keywords se comparan tras pasar a minúsculas, recortar y colapsar espacios. Un generador que no declara ninguno de `title`, `jobs` y `keywords` sigue siendo ejecutable pero nunca es seleccionable, y `builder info` lo nombra en `warn_schematic_unselectable`. Un generador que declara alguno de ellos sin `title` y `jobs` a la vez invalida la definición de colección (razón `selection_metadata_incomplete`, código de salida 3), y un valor vacío o repetido también (razón `selection_metadata_invalid`). `builder execute`, `builder validate` y `builder info` la rechazan. Solo un generador lleva metadatos de selección: la CLI ignora estos campos en una entrada de evaluación, setup o teardown.
+
 ## `settings`
 
 | Clave | Tipo | Por defecto | Valores |

@@ -132,8 +132,10 @@ that place fails only when `addService` runs.
 
 ## Custom edits with `.modify()`
 
-As in the C# dialect, `.modify(fn)` hands `fn` the live `CsharpDocument`. Parse its `text` with
-`astLibrary` (`web-tree-sitter`) and the exported `language`, then replace `text`. See
+As in the C# dialect, `.modify(fn)` hands `fn` the live `CsharpDocument`. Query its `text` with
+`withTree` and replace `text`. From `@pbuilder/sdk` 0.24.0, `@pbuilder/sdk/aspnet` re-exports
+`withTree(text, fn)` and `isValidCsharp(text)` from the C# dialect; for anything else, parse with
+`astLibrary` (`web-tree-sitter`) and the exported `language`. See
 [Custom edits with `.modify()`](/reference/dialects/csharp/#custom-edits-with-modify) for a worked
 example. Use it for registrations `addService` does not write, such as
 `AddDbContext<ShopDb>(...)` or a registration with a factory lambda.
