@@ -320,6 +320,18 @@ A run that fails with `engine_native_developer_fault` and a note about a *split 
 | `info_schema_invalid` | 3 | schema.json is missing or could not be parsed | Note: ensure `schema.json` exists at the schematic root and is valid JSON |
 | `info_schematic_not_found` | 2 | schematic not found in collection | Note: check the collection definition for the registered schematic name |
 
+### `builder validate`
+
+| Code | Exit | Message | Remedy |
+|---|---|---|---|
+| `validate_findings` | 6 | the evaluation reported N finding(s) with the severity error | Note: a finding with a fix names the schematic that would fix it |
+| `validate_drift` | 6 | drift: the generator's Dry Run plans N operation(s) | Note: the Plan is the fix: run the generator with `builder execute` and the same inputs to apply it |
+| the first failed evaluation's code (CLI v0.20.1) | that code's family | `the evaluation "<name>" could not run: <message>`, or `N evaluations could not run: "<name>", ...` | Note: with no positional, `result` still holds the findings of the evaluations that ran, and `error.evaluations` lists each failed evaluation with its own error |
+
+| Warning | When |
+|---|---|
+| `warn_fix_schematic_unresolved` | CLI v0.20.1 or later. A finding's `fix` names a schematic that does not resolve in the Manifest: `a finding's fix names the schematic "<name>", which does not resolve in the Manifest`. The finding is reported unchanged. |
+
 ### Engine
 
 | Code | Exit | Message | Remedy |

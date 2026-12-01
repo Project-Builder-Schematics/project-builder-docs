@@ -23,7 +23,7 @@ del Manifest los distingue.
 - `@pbuilder/sdk` 0.22.0 o posterior y la CLI `builder` v0.20.0 para invocarla desde otro
   schematic.
 
-Cada salida de abajo viene de `builder` v0.20.0 y `@pbuilder/sdk` 0.23.0.
+Cada salida de abajo viene de `builder` v0.20.1 y `@pbuilder/sdk` 0.23.0.
 
 ## Crear el schematic
 
@@ -113,7 +113,7 @@ Para poner un `path` en un hallazgo, necesitas conocer la ruta y abrir el archiv
 | `severity` | sí | `error` o `warning`. Solo un `error` hace fallar `builder validate`. |
 | `path` | no | El archivo, relativo al workspace. Omite la clave cuando no hay archivo; `path: undefined` hace fallar el run. |
 | `range` | no | Una posición en el archivo, empezando en 1: `{ start: { line, column }, end?: { line, column } }`. |
-| `fix` | no | El schematic que corregiría el hallazgo, `{ schematic: "collection:name", inputs? }`. `builder validate` lo imprime tal cual y no comprueba que el schematic exista. |
+| `fix` | no | El schematic que corregiría el hallazgo, `{ schematic: "collection:name", inputs? }`. `builder validate` lo imprime tal cual. Desde la CLI v0.20.1, un schematic que el Manifest no tiene añade además el aviso `warn_fix_schematic_unresolved`. |
 | `source` | lo pone el SDK | El nombre calificado de la evaluación, `collection:schematic`. Un hallazgo que lo fija hace fallar el run. |
 
 ## Ejecutarla con builder validate
@@ -127,16 +127,19 @@ Con un `TODO` en `src/legacy.ts`, la comprobación falla y sale con el código 6
 ```text
 dry run: nothing is written to the workspace
 ✓ done — no changes
+a finding's fix names the schematic "default:clean-todo", which does not resolve in the Manifest
 error no-todo src/legacy.ts — a TODO is left (fix: default:clean-todo) [default:no-todo]
 ✗ [CLI] the evaluation reported 1 finding(s) with the severity error
   validate_findings
   a finding with a fix names the schematic that would fix it
 ```
 
-Con `--output=json`, la salida estándar contiene los hallazgos:
+`default:clean-todo` no existe en este workspace, así que la comprobación avisa con
+`warn_fix_schematic_unresolved` y sigue informando del hallazgo sin cambios. Con `--output=json`,
+la salida estándar contiene los hallazgos y ese aviso:
 
 ```json
-{"result":{"role":"evaluation","findings":[{"rule":"no-todo","message":"a TODO is left","severity":"error","path":"src/legacy.ts","fix":{"schematic":"default:clean-todo"},"source":"default:no-todo"}]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"}]}
+{"result":{"role":"evaluation","findings":[{"rule":"no-todo","message":"a TODO is left","severity":"error","path":"src/legacy.ts","fix":{"schematic":"default:clean-todo"},"source":"default:no-todo"}]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"},{"code":"warn_fix_schematic_unresolved","message":"a finding's fix names the schematic \"default:clean-todo\", which does not resolve in the Manifest"}]}
 ```
 
 `--include` y `--exclude` acotan la comprobación: un hallazgo cuyo `path` queda fuera del alcance
@@ -235,9 +238,10 @@ Valen para las versiones del SDK y de la CLI de arriba.
   ejecuta el generador sobre el workspace actual, así que un generador cuyo `create` choca con un
   archivo que creó en una ejecución anterior falla con `path-collision` (código de salida 5) en
   lugar de informar un Plan vacío. Protege cada inserción: lee primero y escribe solo lo que falta.
-- Sin argumento posicional, una evaluación que falla oculta a las demás. El `result` del sobre
-  queda vacío, el código de salida es el de ese fallo, y no se informan los hallazgos de las
-  evaluaciones que sí corrieron.
+- Sin argumento posicional y con la CLI v0.20.0 o anterior, una evaluación que falla oculta a las
+  demás y `result` queda vacío. Desde v0.20.1 se conservan los hallazgos de las evaluaciones que
+  corrieron, y `error` nombra cada una que no pudo correr; consulta
+  [Ejecuta todas las evaluaciones](/es/guides/validate/#ejecuta-todas-las-evaluaciones).
 
 <Aside type="note">
 El [roadmap](/es/roadmap/#trabajo-abierto) lista el trabajo abierto sobre estos límites.
@@ -253,6 +257,7 @@ El [roadmap](/es/roadmap/#trabajo-abierto) lista el trabajo abierto sobre estos 
 | `invalid Result: Result.items[0].path is undefined` | log del runner, `runner_note` | Un hallazgo tiene `path: undefined` | Omite la clave `path` cuando el hallazgo no tiene archivo |
 | `an evaluation schematic declares the input "include", which the role imposes` | `pbuilder-codegen` | `schema.json` declara `include` o `exclude` | Quita la entrada; la aporta el rol |
 | `property "x" is missing a label` | `pbuilder-codegen` | Una entrada no tiene `label` | Añade un `label` a la entrada |
+| `warn_fix_schematic_unresolved` (aviso, CLI v0.20.1) | `builder validate` | El `fix` de un hallazgo nombra un schematic que el Manifest no tiene | Crea el schematic, o corrige el nombre en `fix` |
 | `cli_unknown_flag · --role` | `builder new schematic` | La opción todavía no existe | Añade el rol en `project-builder.json` |
 
 ## Siguientes pasos

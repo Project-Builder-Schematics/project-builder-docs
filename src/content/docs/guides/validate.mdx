@@ -84,7 +84,7 @@ export default async (input: Input) => {
 
 A finding has a `rule`, a `message` and a `severity`, which is `error` or `warning`. It can also
 have a `path` and a `fix`. The `fix` names the schematic that would fix the finding as
-`{ "schematic": "collection:name" }`. `builder validate` prints it as given and does not check that the schematic exists: `default:greet` in this example is never created. The SDK sets `source` to the schematic's qualified name, so
+`{ "schematic": "collection:name" }`. `builder validate` prints it as given: `default:greet` in this example is never created. From CLI v0.20.1, a `fix` that names a schematic the Manifest does not have also adds the warning `warn_fix_schematic_unresolved` (`a finding's fix names the schematic "default:greet", which does not resolve in the Manifest`), and the finding is still reported unchanged. The outputs on this page come from v0.19.12, so they do not show it. The SDK sets `source` to the schematic's qualified name, so
 the factory does not set it.
 
 The role also gives the factory two inputs it does not declare in `schema.json`: `include` and
@@ -189,9 +189,20 @@ builder validate
 On the workspace above, it prints the same findings and exits with code 6. In a workspace with no
 evaluation schematic, it exits with code 0 and `{"result":{"role":"evaluation","findings":[]},"warnings":[]}`.
 
-When one of the evaluations fails while running, for example because it returns nothing, the
-whole command fails with that error and its exit code, and `result` is empty. The findings of the
-other evaluations are not reported.
+From CLI v0.20.1, an evaluation that fails while running, for example because it returns
+nothing, does not hide the others. `result` holds the findings of every evaluation that ran, and
+`error` is the typed error of the first one that could not run, by qualified name, with every
+failed evaluation and its own error under `error.evaluations`. The message names them:
+
+```text
+✗ [ENGINE] 2 evaluations could not run: "default:silent", "default:sourced"
+  engine_native_developer_fault · factory at schematics/silent failed: invalid Result: Result is undefined
+```
+
+With one failure it reads `the evaluation "default:silent" could not run: sidecar runner exited with code 1`.
+The outcome is an error even when a finding has the severity `error`, because an incomplete check
+gives no verdict: the exit code is the family of that first error (5 here), never 6. With CLI
+v0.20.0 and earlier, the failure hid the other findings and `result` was empty.
 
 ## Narrow what is checked
 

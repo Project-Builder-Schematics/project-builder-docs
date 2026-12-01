@@ -48,6 +48,11 @@ no se pueden invocar.
 - Cada runner arranca en su propio directorio temporal, así que una escritura relativa con `fs` de
   Node ya no llega al workspace. `@pbuilder/sdk` 0.22.0 y posteriores siguen nombrando las rutas
   relativas al workspace en sus mensajes.
+- `builder validate` sin argumento posicional conserva los hallazgos de cada evaluación que corrió
+  y nombra cada una que no pudo correr, y el resultado sigue siendo un error con el código de
+  salida de ese error, nunca 6 (CLI v0.20.1). Un hallazgo cuyo `fix` nombra un schematic que el
+  Manifest no tiene se informa sin cambios con el aviso `warn_fix_schematic_unresolved`. Consulta
+  [Ejecuta todas las evaluaciones](/es/guides/validate/#ejecuta-todas-las-evaluaciones).
 - `@pbuilder/sdk` 0.23.0 nombra el schematic que falta cuando un invoke apunta a uno que su
   colección no tiene, y nombra un factory que falla por su carpeta.
 
@@ -55,11 +60,6 @@ no se pueden invocar.
 
 Trabajo planificado o en curso que todavía no está en una versión publicada:
 
-- `builder validate` sin argumento posicional conserva los hallazgos de cada evaluación que corrió
-  y nombra cada una que no pudo correr, en lugar de dejar que un fallo oculte a las demás. El
-  resultado sigue siendo un error con el código de salida de ese error, nunca 6.
-- `builder validate` avisa con `warn_fix_schematic_unresolved` cuando el `fix` de un hallazgo
-  nombra un schematic que el Manifest no tiene, y sigue informando del hallazgo sin cambios.
 - `builder new schematic --role`, para que una evaluación no necesite editar
   `project-builder.json` a mano (cli#269).
 - El skill que instala `builder init` enseña a los agentes a ejecutar `builder validate` y actuar

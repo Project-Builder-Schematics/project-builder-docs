@@ -44,6 +44,11 @@ as well as in tests. Schematics of external libraries cannot be invoked yet.
 - Every runner starts in its own temporary directory, so a relative write with Node's `fs` no
   longer reaches the workspace. `@pbuilder/sdk` 0.22.0 and later still name paths relative to
   the workspace in their messages.
+- `builder validate` with no positional keeps the findings of every evaluation that ran and names
+  each one that could not run, and the outcome stays an error with that error's exit code, never
+  6 (CLI v0.20.1). A finding whose `fix` names a schematic the Manifest does not have is reported
+  unchanged with the warning `warn_fix_schematic_unresolved`. See
+  [Run every evaluation](/guides/validate/#run-every-evaluation).
 - `@pbuilder/sdk` 0.23.0 names the missing schematic when an invoke targets one its collection
   does not have, and names a failing factory by its folder.
 
@@ -51,11 +56,6 @@ as well as in tests. Schematics of external libraries cannot be invoked yet.
 
 Work that is planned or under way and not in a released version yet:
 
-- `builder validate` with no positional keeps the findings of every evaluation that ran and names
-  each one that could not run, instead of letting one failure hide the rest. The outcome stays
-  an error with that error's exit code, never 6.
-- `builder validate` warns with `warn_fix_schematic_unresolved` when a finding's `fix` names a
-  schematic the Manifest does not have, and still reports the finding unchanged.
 - `builder new schematic --role`, so an evaluation needs no hand edit of `project-builder.json`
   (cli#269).
 - The skill `builder init` installs teaches agents to run `builder validate` and act on findings

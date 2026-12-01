@@ -84,7 +84,7 @@ export default async (input: Input) => {
 
 Un hallazgo tiene `rule`, `message` y `severity`, que es `error` o `warning`. También puede tener
 `path` y `fix`. El `fix` nombra el schematic que arreglaría el hallazgo, como
-`{ "schematic": "colección:nombre" }`. `builder validate` lo imprime tal cual y no comprueba que el schematic exista: `default:greet` no se crea en este ejemplo. El SDK pone `source` con el nombre cualificado del
+`{ "schematic": "colección:nombre" }`. `builder validate` lo imprime tal cual: `default:greet` no se crea en este ejemplo. Desde la CLI v0.20.1, un `fix` que nombra un schematic que el Manifest no tiene añade además el aviso `warn_fix_schematic_unresolved` (`a finding's fix names the schematic "default:greet", which does not resolve in the Manifest`), y el hallazgo se sigue informando sin cambios. Las salidas de esta página vienen de v0.19.12, así que no lo muestran. El SDK pone `source` con el nombre cualificado del
 schematic, así que la factory no lo define.
 
 El rol también da a la factory dos inputs que no se declaran en `schema.json`: `include` y
@@ -191,9 +191,21 @@ En el workspace de arriba imprime los mismos hallazgos y sale con el código 6. 
 schematics de evaluación, sale con el código 0 y
 `{"result":{"role":"evaluation","findings":[]},"warnings":[]}`.
 
-Cuando una de las evaluaciones falla al ejecutarse, por ejemplo porque no devuelve nada, todo el
-comando falla con ese error y su código de salida, y `result` queda vacío. No se informan los
-hallazgos de las demás evaluaciones.
+Desde la CLI v0.20.1, una evaluación que falla al ejecutarse, por ejemplo porque no devuelve
+nada, no oculta a las demás. `result` contiene los hallazgos de cada evaluación que corrió, y
+`error` es el error tipado de la primera que no pudo correr, por nombre calificado, con cada
+evaluación fallida y su propio error en `error.evaluations`. El mensaje las nombra:
+
+```text
+✗ [ENGINE] 2 evaluations could not run: "default:silent", "default:sourced"
+  engine_native_developer_fault · factory at schematics/silent failed: invalid Result: Result is undefined
+```
+
+Con un solo fallo dice `the evaluation "default:silent" could not run: sidecar runner exited with code 1`.
+El resultado es un error aunque algún hallazgo tenga la severidad `error`, porque una comprobación
+incompleta no da veredicto: el código de salida es el de la familia de ese primer error (5 aquí),
+nunca 6. Con la CLI v0.20.0 y anteriores, el fallo ocultaba los demás hallazgos y `result` quedaba
+vacío.
 
 ## Acota lo que se comprueba
 

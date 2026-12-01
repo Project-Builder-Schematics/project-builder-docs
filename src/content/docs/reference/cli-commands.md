@@ -558,7 +558,9 @@ Without a positional, `builder validate` runs every evaluation schematic of the 
 builder validate
 ```
 
-When one of those evaluations fails while running, the command fails with that error and its exit code, `result` is empty, and the findings of the other evaluations are not reported.
+From v0.20.1, an evaluation that fails while running does not hide the others: `result` holds the findings of every evaluation that ran, and `error` is the typed error of the first that could not run, by qualified name, with each failed evaluation and its own error under `error.evaluations`. The message is `the evaluation "<name>" could not run: <message>` for one failure, or `2 evaluations could not run: "default:silent", "default:sourced"` for several. The exit code is that first error's family, never 6. With v0.20.0 and earlier, `result` was empty and the other findings were not reported.
+
+From v0.20.1, a finding whose `fix` names a schematic that does not resolve in the Manifest is reported unchanged and adds the warning `warn_fix_schematic_unresolved`: `a finding's fix names the schematic "default:clean-todo", which does not resolve in the Manifest`.
 
 With `--output=json`, `result` holds the role and the Plan or the findings:
 

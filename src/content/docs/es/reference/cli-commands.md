@@ -558,7 +558,9 @@ Sin posicional, `builder validate` ejecuta todos los schematics de evaluación d
 builder validate
 ```
 
-Cuando una de esas evaluaciones falla al ejecutarse, el comando falla con ese error y su código de salida, `result` queda vacío y no se informan los hallazgos de las demás evaluaciones.
+Desde v0.20.1, una evaluación que falla al ejecutarse no oculta a las demás: `result` contiene los hallazgos de cada evaluación que corrió, y `error` es el error tipado de la primera que no pudo correr, por nombre calificado, con cada evaluación fallida y su propio error en `error.evaluations`. El mensaje es `the evaluation "<name>" could not run: <message>` con un solo fallo, o `2 evaluations could not run: "default:silent", "default:sourced"` con varios. El código de salida es la familia de ese primer error, nunca 6. Con v0.20.0 y anteriores, `result` quedaba vacío y no se informaban los demás hallazgos.
+
+Desde v0.20.1, un hallazgo cuyo `fix` nombra un schematic que no se resuelve en el Manifest se informa sin cambios y añade el aviso `warn_fix_schematic_unresolved`: `a finding's fix names the schematic "default:clean-todo", which does not resolve in the Manifest`.
 
 Con `--output=json`, `result` contiene el rol y el Plan o los hallazgos:
 

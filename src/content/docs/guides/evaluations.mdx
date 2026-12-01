@@ -23,7 +23,7 @@ Manifest tells them apart.
 - `@pbuilder/sdk` 0.22.0 or later and the `builder` CLI v0.20.0 to invoke one from another
   schematic.
 
-Every output below comes from `builder` v0.20.0 and `@pbuilder/sdk` 0.23.0.
+Every output below comes from `builder` v0.20.1 and `@pbuilder/sdk` 0.23.0.
 
 ## Create the schematic
 
@@ -113,7 +113,7 @@ put a `path` on a finding, know the path and open the file with `find(path)`. Se
 | `severity` | yes | `error` or `warning`. Only an `error` fails `builder validate`. |
 | `path` | no | The workspace-relative file. Omit the key when there is none; `path: undefined` fails the run. |
 | `range` | no | A 1-based position in the file: `{ start: { line, column }, end?: { line, column } }`. |
-| `fix` | no | The schematic that would fix the finding, `{ schematic: "collection:name", inputs? }`. `builder validate` prints it as given and does not check that the schematic exists. |
+| `fix` | no | The schematic that would fix the finding, `{ schematic: "collection:name", inputs? }`. `builder validate` prints it as given. From CLI v0.20.1, a schematic the Manifest does not have also adds the warning `warn_fix_schematic_unresolved`. |
 | `source` | set by the SDK | The evaluation's qualified name, `collection:schematic`. A finding that sets it fails the run. |
 
 ## Run it with builder validate
@@ -127,16 +127,19 @@ With a `TODO` in `src/legacy.ts`, the check fails and exits with code 6:
 ```text
 dry run: nothing is written to the workspace
 ✓ done — no changes
+a finding's fix names the schematic "default:clean-todo", which does not resolve in the Manifest
 error no-todo src/legacy.ts — a TODO is left (fix: default:clean-todo) [default:no-todo]
 ✗ [CLI] the evaluation reported 1 finding(s) with the severity error
   validate_findings
   a finding with a fix names the schematic that would fix it
 ```
 
-With `--output=json`, standard output holds the findings:
+`default:clean-todo` does not exist in this workspace, so the check warns with
+`warn_fix_schematic_unresolved` and still reports the finding unchanged. With `--output=json`,
+standard output holds the findings and that warning:
 
 ```json
-{"result":{"role":"evaluation","findings":[{"rule":"no-todo","message":"a TODO is left","severity":"error","path":"src/legacy.ts","fix":{"schematic":"default:clean-todo"},"source":"default:no-todo"}]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"}]}
+{"result":{"role":"evaluation","findings":[{"rule":"no-todo","message":"a TODO is left","severity":"error","path":"src/legacy.ts","fix":{"schematic":"default:clean-todo"},"source":"default:no-todo"}]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"},{"code":"warn_fix_schematic_unresolved","message":"a finding's fix names the schematic \"default:clean-todo\", which does not resolve in the Manifest"}]}
 ```
 
 `--include` and `--exclude` narrow the check: a finding whose `path` falls outside the scope is
@@ -234,9 +237,10 @@ These hold for the SDK and CLI versions above.
   it against the current workspace, so a generator whose `create` hits a file it made on an
   earlier run fails with `path-collision` (exit code 5) instead of reporting an empty Plan. Guard
   each insertion: read first, and write only what is missing.
-- With no positional, one evaluation that fails hides the others. The envelope's `result` is
-  empty, the exit code is that failure's, and the findings of the evaluations that ran are not
-  reported.
+- With no positional and CLI v0.20.0 or earlier, one evaluation that fails hides the others and
+  `result` is empty. From v0.20.1 the findings of the evaluations that ran are kept, and `error`
+  names each one that could not run; see
+  [Run every evaluation](/guides/validate/#run-every-evaluation).
 
 <Aside type="note">
 The [roadmap](/roadmap/#open-follow-ups) lists the open work on these limits.
@@ -252,6 +256,7 @@ The [roadmap](/roadmap/#open-follow-ups) lists the open work on these limits.
 | `invalid Result: Result.items[0].path is undefined` | runner log, `runner_note` | A finding has `path: undefined` | Omit the `path` key when the finding has no file |
 | `an evaluation schematic declares the input "include", which the role imposes` | `pbuilder-codegen` | `schema.json` declares `include` or `exclude` | Remove the input; the role provides it |
 | `property "x" is missing a label` | `pbuilder-codegen` | An input has no `label` | Add a `label` to the input |
+| `warn_fix_schematic_unresolved` (warning, CLI v0.20.1) | `builder validate` | A finding's `fix` names a schematic the Manifest does not have | Create the schematic, or fix the name in `fix` |
 | `cli_unknown_flag · --role` | `builder new schematic` | The flag does not exist yet | Add the role in `project-builder.json` |
 
 ## Next steps

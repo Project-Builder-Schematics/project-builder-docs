@@ -320,6 +320,18 @@ Una ejecución que falla con `engine_native_developer_fault` y una nota sobre un
 | `info_schema_invalid` | 3 | schema.json is missing or could not be parsed | Note: asegúrate de que `schema.json` exista en la raíz del schematic y sea JSON válido |
 | `info_schematic_not_found` | 2 | schematic not found in collection | Note: verifica en la definición de la colección el nombre del schematic registrado |
 
+### `builder validate`
+
+| Código | Salida | Mensaje | Remedio |
+|---|---|---|---|
+| `validate_findings` | 6 | the evaluation reported N finding(s) with the severity error | Note: un hallazgo con fix nombra el schematic que lo corregiría |
+| `validate_drift` | 6 | drift: the generator's Dry Run plans N operation(s) | Note: el Plan es la corrección: ejecuta el generador con `builder execute` y las mismas entradas para aplicarlo |
+| el código de la primera evaluación fallida (CLI v0.20.1) | la familia de ese código | `the evaluation "<name>" could not run: <message>`, o `N evaluations could not run: "<name>", ...` | Note: sin argumento posicional, `result` conserva los hallazgos de las evaluaciones que corrieron, y `error.evaluations` lista cada evaluación fallida con su propio error |
+
+| Aviso | Cuándo |
+|---|---|
+| `warn_fix_schematic_unresolved` | CLI v0.20.1 o posterior. El `fix` de un hallazgo nombra un schematic que no se resuelve en el Manifest: `a finding's fix names the schematic "<name>", which does not resolve in the Manifest`. El hallazgo se informa sin cambios. |
+
 ### Motor
 
 | Código | Salida | Mensaje | Remedio |
