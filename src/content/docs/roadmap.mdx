@@ -70,6 +70,10 @@ as well as in tests. Schematics of external libraries cannot be invoked yet.
   checked against the child's Input and Result (`@pbuilder/sdk` 0.24.0). See
   [Type the call](/guides/invoke/#type-the-call).
 - `@pbuilder/sdk` 0.24.0 sends frames of up to 64 MiB, so it needs CLI v0.24.0 or later.
+- Every handle carries its workspace-relative path as `path`, so an evaluation lists its files
+  with `glob` and puts each handle's path on a finding (`@pbuilder/sdk` 0.25.0, sdk#305). It
+  works with CLI v0.24.0 or later. A dialect op named `path` is now refused. See
+  [List the files with glob](/guides/evaluations/#list-the-files-with-glob).
 
 ## Open follow-ups
 
@@ -79,8 +83,6 @@ Work that is planned or under way and not in a released version yet:
   (cli#269).
 - The skill `builder init` installs teaches agents to run `builder validate` and act on findings
   and their fixes (cli#268).
-- A handle from `glob` exposes its workspace-relative path, so a finding can carry it without
-  listing files by hand (sdk#305).
 - `create` rejects an unknown or missing option at the call, with a message that names it.
   Today a typo such as `content` for `template` fails with an unclassified error (sdk#306).
 - The `schema.json` input contract is published, so editors show that `label` is required

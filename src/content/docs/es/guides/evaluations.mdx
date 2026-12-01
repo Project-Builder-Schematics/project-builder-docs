@@ -25,10 +25,12 @@ del Manifest los distingue.
 - `@pbuilder/sdk` 0.24.0 y la CLI `builder` v0.24.0 o posterior para leer archivos de hasta
   8 MiB y capturar una lectura que supere ese límite; consulta
   [Archivos que superan el límite de lectura](#archivos-que-superan-el-límite-de-lectura).
+- `@pbuilder/sdk` 0.25.0 y la CLI `builder` v0.24.0 o posterior para leer la ruta de un handle;
+  consulta [Listar los archivos con glob](#listar-los-archivos-con-glob).
 
 Cada salida de abajo viene de `builder` v0.20.1 y `@pbuilder/sdk` 0.23.0, salvo la sección sobre
 archivos que superan el límite de lectura, que viene de `builder` v0.24.0 y `@pbuilder/sdk`
-0.24.0.
+0.24.0. La sección sobre `glob` no muestra salida de comandos.
 
 ## Crear el schematic
 
@@ -112,9 +114,8 @@ export default async (input: Input): Promise<Result> => {
 };
 ```
 
-El factory lista sus archivos por su cuenta porque un handle de `glob` todavía no expone su ruta.
-Para poner un `path` en un hallazgo, necesitas conocer la ruta y abrir el archivo con
-`find(path)`. Consulta [Límites](#límites).
+Este factory nombra sus archivos. Para comprobar en cambio todos los archivos que coinciden con un
+patrón, lístalos con `glob`; consulta [Listar los archivos con glob](#listar-los-archivos-con-glob).
 
 ### Los campos de un hallazgo
 
@@ -127,6 +128,54 @@ Para poner un `path` en un hallazgo, necesitas conocer la ruta y abrir el archiv
 | `range` | no | Una posición en el archivo, empezando en 1: `{ start: { line, column }, end?: { line, column } }`. |
 | `fix` | no | El schematic que corregiría el hallazgo, `{ schematic: "collection:name", inputs? }`. `builder validate` lo imprime tal cual. Desde la CLI v0.20.1, un schematic que el Manifest no tiene añade además el aviso `warn_fix_schematic_unresolved`. |
 | `source` | lo pone el SDK | El nombre calificado de la evaluación, `collection:schematic`. Un hallazgo que lo fija hace fallar el run. |
+
+## Listar los archivos con glob
+
+Desde `@pbuilder/sdk` 0.25.0, todo handle tiene un `path` de solo lectura: la ruta relativa al
+workspace sobre la que actúan sus ops. Un handle de `glob` lleva la ruta que listó `glob`, así que
+una evaluación puede listar sus archivos con `glob` y poner el `path` de cada handle en el hallazgo
+que reporta. Úsalo cuando la regla cubre todos los archivos que coinciden con un patrón y no una
+lista fija:
+
+```ts title="schematics/no-todo/factory.ts"
+import { glob } from "@pbuilder/sdk/commons";
+import type { Input, Result } from "./schema.generated.ts";
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const file of await glob("src/**/*.ts")) {
+    const text = await file.read();
+    if (text?.includes("TODO")) {
+      items.push({ rule: "no-todo", message: "a TODO is left", severity: "error", path: file.path });
+    }
+  }
+  return { items };
+};
+```
+
+`glob` devuelve sus handles ordenados por ruta, y un array vacío cuando ningún archivo coincide. El
+`glob` de cada dialecto, como `glob` de `@pbuilder/sdk/typescript`, devuelve handles que llevan
+`path` de la misma forma.
+
+En una evaluación, el SDK acota cada resultado de `glob` al alcance del run: lo que nombra
+`--include`, menos lo que nombra `--exclude`. Sin ninguno de los dos flags no se acota nada. Un
+archivo fuera del alcance nunca se lista, así que el factory nunca lo lee. Con `src/a.ts`,
+`src/a.test.ts` y `lib/b.ts` en el workspace y `--exclude='**/*.test.ts'`, `glob("src/**")`
+devuelve solo el handle de `src/a.ts`, y un hallazgo sobre él lleva `"path":"src/a.ts"`.
+
+`find` no se acota. Una ruta que se pasa a `find` se lee aunque quede fuera del alcance, y el
+hallazgo sobre ella se descarta luego del informe.
+
+Qué contiene `path`:
+
+- En un handle de `find`, la ruta tal como la pasaste. No se normaliza, así que
+  `find("./src/a.ts").path` es `"./src/a.ts"`.
+- En un handle de `glob`, la ruta relativa al workspace que listó `glob`, como `src/a.ts`.
+- Dentro del `.inspect()` de un dialecto, el AST conserva el nombre de archivo con el que el
+  dialecto lo analiza. Lee la ruta del handle, no del AST.
+
+[La ruta de un handle](/es/reference/mutation-verbs/#la-ruta-de-un-handle) lista qué contiene
+`path` en los handles que devuelven los verbos de escritura.
 
 ## Consultar un archivo C#
 
@@ -346,8 +395,6 @@ Valen para las versiones del SDK y de la CLI de arriba.
   una llamada importada de otro archivo devuelve `any`.
 - Una evaluación puede usar cualquier verbo, pero sus ediciones nunca se aplican:
   `builder validate` nunca escribe, y las ediciones de una evaluación invocada se descartan.
-- Un handle de `glob` todavía no expone su ruta (sdk#305). Para poner `path` en un hallazgo, lista
-  tú las rutas y abre cada una con `find(path)`.
 - `builder new schematic` todavía no tiene la opción `--role` (cli#269). Añade el rol en
   `project-builder.json` y vuelve a ejecutar `npx pbuilder-codegen`.
 - Codegen exige un `label` en cada entrada y, si falta, falla con
