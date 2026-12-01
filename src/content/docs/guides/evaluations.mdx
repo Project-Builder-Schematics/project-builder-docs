@@ -1,0 +1,263 @@
+---
+title: Write an evaluation schematic
+description: Write a schematic that reads the workspace and returns Findings, run it with builder validate, invoke it from another schematic, and know the limits it has today.
+sidebar:
+  order: 4
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+An evaluation schematic reads the workspace and returns **Findings**: a list of places where the
+code does not follow a rule. It never changes the workspace. Use one to check that the codebase
+keeps a pattern, for example that every route has a guard or that no `TODO` is left. You run it
+with [`builder validate`](/guides/validate/), which turns its findings into an exit code for CI,
+and other schematics can [invoke it](#invoke-an-evaluation-from-another-schematic) and act on
+what it found.
+
+A generator writes code; an evaluation reports on it. Both are schematics, and the `role` in the
+Manifest tells them apart.
+
+## Requirements
+
+- `@pbuilder/sdk` 0.20.0 or later to write and run an evaluation.
+- `@pbuilder/sdk` 0.22.0 or later and the `builder` CLI v0.20.0 to invoke one from another
+  schematic.
+
+Every output below comes from `builder` v0.20.0 and `@pbuilder/sdk` 0.23.0.
+
+## Create the schematic
+
+Scaffold it as any schematic:
+
+```sh
+builder new schematic no-todo
+```
+
+`builder new schematic` has no `--role` flag yet, so add the role to its entry in
+`project-builder.json` yourself:
+
+```json title="project-builder.json"
+"collections": {
+  "default": {
+    "no-todo": { "path": "./schematics/no-todo", "role": "evaluation" }
+  }
+}
+```
+
+Then run codegen again so the generated types follow the role:
+
+```sh
+npx pbuilder-codegen
+```
+
+For an evaluation, `schema.generated.ts` gains the `include` and `exclude` inputs, which the role
+adds to every evaluation, and types the Result as `Findings`:
+
+```ts title="schematics/no-todo/schema.generated.ts (excerpt)"
+export type Input = {
+  /** Globs or literal paths to check */
+  include?: string[];
+  /** Globs or literal paths to skip */
+  exclude?: string[];
+};
+
+export type Findings = { items: Array<{ rule: string; message: string; severity: "error" | "warning"; path?: string; range?: { start: { line: number; column: number }; end?: { line: number; column: number } }; fix?: { schematic: string; inputs?: { [key: string]: unknown } } }> };
+
+export type Result = Findings;
+```
+
+Codegen refuses a `schema.json` that declares an input named `include` or `exclude`
+(`an evaluation schematic declares the input "include", which the role imposes`) or that declares
+a Result of its own. Every input you do declare needs a `label`, or codegen fails with
+`property "x" is missing a label`.
+
+## Return Findings
+
+The factory reads files and returns `{ items }`. This one fails the check when a `TODO` is left
+in either of two files:
+
+```ts title="schematics/no-todo/factory.ts"
+import { find } from "@pbuilder/sdk/commons";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["src/app.ts", "src/legacy.ts"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    const text = await find(path).read();
+    if (text?.includes("TODO")) {
+      items.push({
+        rule: "no-todo",
+        message: "a TODO is left",
+        severity: "error",
+        path,
+        fix: { schematic: "default:clean-todo" },
+      });
+    }
+  }
+  return { items };
+};
+```
+
+The factory lists its files itself because a handle from `glob` does not expose its path yet. To
+put a `path` on a finding, know the path and open the file with `find(path)`. See
+[Limits](#limits).
+
+### The fields of a finding
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `rule` | yes | The name of the rule the finding breaks. |
+| `message` | yes | What is wrong, for a person to read. |
+| `severity` | yes | `error` or `warning`. Only an `error` fails `builder validate`. |
+| `path` | no | The workspace-relative file. Omit the key when there is none; `path: undefined` fails the run. |
+| `range` | no | A 1-based position in the file: `{ start: { line, column }, end?: { line, column } }`. |
+| `fix` | no | The schematic that would fix the finding, `{ schematic: "collection:name", inputs? }`. `builder validate` prints it as given and does not check that the schematic exists. |
+| `source` | set by the SDK | The evaluation's qualified name, `collection:schematic`. A finding that sets it fails the run. |
+
+## Run it with builder validate
+
+```sh
+builder validate default:no-todo
+```
+
+With a `TODO` in `src/legacy.ts`, the check fails and exits with code 6:
+
+```text
+dry run: nothing is written to the workspace
+✓ done — no changes
+error no-todo src/legacy.ts — a TODO is left (fix: default:clean-todo) [default:no-todo]
+✗ [CLI] the evaluation reported 1 finding(s) with the severity error
+  validate_findings
+  a finding with a fix names the schematic that would fix it
+```
+
+With `--output=json`, standard output holds the findings:
+
+```json
+{"result":{"role":"evaluation","findings":[{"rule":"no-todo","message":"a TODO is left","severity":"error","path":"src/legacy.ts","fix":{"schematic":"default:clean-todo"},"source":"default:no-todo"}]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"}]}
+```
+
+`--include` and `--exclude` narrow the check: a finding whose `path` falls outside the scope is
+dropped. `builder validate default:no-todo --exclude=src/legacy.ts` reports `"findings":[]`
+and exits with code 0.
+
+| Exit code | When |
+| --- | --- |
+| 0 | No finding has the severity `error`. |
+| 6 | At least one finding has the severity `error` (`validate_findings`). |
+| 2 | A usage error, such as an unknown schematic or `--commit=always`. |
+| 5 | The evaluation failed while running, for example because it returned nothing. |
+
+[Check code with `builder validate`](/guides/validate/) covers the output formats, running every
+evaluation at once and the CI setup.
+
+## Invoke an evaluation from another schematic
+
+A schematic can run an evaluation with [`invoke`](/guides/invoke/) and receive its Findings as
+the Result. This generator writes the findings of `default:no-todo` to a report:
+
+```ts title="schematics/report/factory.ts"
+import { create, invoke } from "@pbuilder/sdk/commons";
+
+export default async () => {
+  const findings = await invoke("default:no-todo");
+  create("reports/no-todo.json", {
+    template: "{= .json =}\n",
+    options: { json: JSON.stringify(findings) },
+  });
+};
+```
+
+```sh
+builder execute default:report
+```
+
+The command exits with code 0, and `reports/no-todo.json` holds:
+
+```json
+{"items":[{"rule":"no-todo","message":"a TODO is left","severity":"error","path":"src/legacy.ts","fix":{"schematic":"default:clean-todo"},"source":"default:no-todo"}]}
+```
+
+What holds for an invoked evaluation:
+
+- It runs read-only. When it ends, its edits are discarded, even when it succeeds, and the rest of
+  the Run commits as usual. An evaluation that created `review-scratch.txt` left no such file.
+- Each finding carries the evaluation's qualified name as `source`.
+- A finding with the severity `error` is data for the caller. It does not fail the invoke or the
+  Run.
+- It must return its Findings, `{ items: [] }` when there are none. An invoked evaluation that
+  returns nothing fails, and so does the Run:
+
+  ```text
+  engine_native_developer_fault · factory at schematics/probe failed: the child schematic "default:silent" failed (exception): the child schematic failed
+  ```
+
+  The runner log holds the cause: `invalid Result: Result is undefined`.
+
+An evaluation can invoke another evaluation and hand its findings on in its own Findings, as
+received. They keep the child's `source`. This evaluation adds one finding of its own to those of
+`default:review`:
+
+```ts title="schematics/gate/factory.ts"
+import { invoke } from "@pbuilder/sdk/commons";
+import type { Input, Result, Findings } from "./schema.generated.ts";
+
+export default async (input: Input): Promise<Result> => {
+  const review = (await invoke("default:review")) as Findings;
+  return { items: [...review.items, { rule: "gate", message: "gate ran", severity: "warning" }] };
+};
+```
+
+`builder validate default:gate` reports the `no-todo` finding with `"source":"default:review"`
+and the `gate` finding with `"source":"default:gate"`.
+
+## Limits
+
+These hold for the SDK and CLI versions above.
+
+- The TypeScript dialect checks syntax only and parses each file on its own. Type information
+  does not cross files, so in `.inspect()` or `.modify()`, `getType()` on a call imported from
+  another file returns `any`.
+- An evaluation may call any verb, but its edits never land: `builder validate` never writes,
+  and an invoked evaluation's edits are discarded.
+- A handle from `glob` does not expose its path yet (sdk#305). To put `path` on a finding, list
+  the paths yourself and open each with `find(path)`.
+- `builder new schematic` has no `--role` flag yet (cli#269). Add the role to
+  `project-builder.json` and rerun `npx pbuilder-codegen`.
+- Codegen requires a `label` on every input and fails with `property "x" is missing a label`
+  otherwise (sdk#307).
+- Each file a dialect parses has a fixed cost, which adds up on large codebases (sdk#308).
+  Narrow a run with `--include` where you can.
+- A generator's drift check needs an idempotent generator. `builder validate` on a generator runs
+  it against the current workspace, so a generator whose `create` hits a file it made on an
+  earlier run fails with `path-collision` (exit code 5) instead of reporting an empty Plan. Guard
+  each insertion: read first, and write only what is missing.
+- With no positional, one evaluation that fails hides the others. The envelope's `result` is
+  empty, the exit code is that failure's, and the findings of the evaluations that ran are not
+  reported.
+
+<Aside type="note">
+The [roadmap](/roadmap/#open-follow-ups) lists the open work on these limits.
+</Aside>
+
+## Errors you may see
+
+| Error | Where | Cause | Fix |
+| --- | --- | --- | --- |
+| `execute_schematic_not_executable` (`schematic_role_evaluation`), exit 2 | `builder execute` | An evaluation cannot be executed | Run it with `builder validate`, or invoke it from a generator |
+| `invalid Result: Result is undefined` | runner log, `runner_note` | The evaluation returned nothing | Return `{ items }`, `{ items: [] }` when there are no findings |
+| `invalid Result: Result.items[0].source is set by the SDK, and a finding may not set it` | runner log, `runner_note` | A finding set `source` | Remove `source`; the SDK sets it |
+| `invalid Result: Result.items[0].path is undefined` | runner log, `runner_note` | A finding has `path: undefined` | Omit the `path` key when the finding has no file |
+| `an evaluation schematic declares the input "include", which the role imposes` | `pbuilder-codegen` | `schema.json` declares `include` or `exclude` | Remove the input; the role provides it |
+| `property "x" is missing a label` | `pbuilder-codegen` | An input has no `label` | Add a `label` to the input |
+| `cli_unknown_flag · --role` | `builder new schematic` | The flag does not exist yet | Add the role in `project-builder.json` |
+
+## Next steps
+
+- [Check code with `builder validate`](/guides/validate/): output formats, every evaluation at
+  once, and CI.
+- [Invoke another schematic](/guides/invoke/): every invoke error and how to recover.
+- [Testing schematics](/guides/testing/#invoked-children): test an evaluation and its callers in
+  memory.

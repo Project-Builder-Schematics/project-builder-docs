@@ -24,6 +24,10 @@ ejecución con exactamente esas dos versiones, en un workspace creado con
 
 ## Escribe un schematic de evaluación
 
+Esta sección es la versión corta. [Escribir un schematic de evaluación](/es/guides/evaluations/)
+explica los tipos generados, cada campo de un hallazgo, cómo invocar una evaluación desde otro
+schematic y los límites actuales.
+
 Crea el schematic como siempre:
 
 ```sh
@@ -186,6 +190,10 @@ builder validate
 En el workspace de arriba imprime los mismos hallazgos y sale con el código 6. En un workspace sin
 schematics de evaluación, sale con el código 0 y
 `{"result":{"role":"evaluation","findings":[]},"warnings":[]}`.
+
+Cuando una de las evaluaciones falla al ejecutarse, por ejemplo porque no devuelve nada, todo el
+comando falla con ese error y su código de salida, y `result` queda vacío. No se informan los
+hallazgos de las demás evaluaciones.
 
 ## Acota lo que se comprueba
 

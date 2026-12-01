@@ -24,6 +24,10 @@ run with exactly those two versions in a workspace created with
 
 ## Write an evaluation schematic
 
+This section is the short version. [Write an evaluation schematic](/guides/evaluations/) covers
+the generated types, every field of a finding, invoking an evaluation from another schematic and
+the current limits.
+
 Scaffold the schematic as usual:
 
 ```sh
@@ -184,6 +188,10 @@ builder validate
 
 On the workspace above, it prints the same findings and exits with code 6. In a workspace with no
 evaluation schematic, it exits with code 0 and `{"result":{"role":"evaluation","findings":[]},"warnings":[]}`.
+
+When one of the evaluations fails while running, for example because it returns nothing, the
+whole command fails with that error and its exit code, and `result` is empty. The findings of the
+other evaluations are not reported.
 
 ## Narrow what is checked
 
