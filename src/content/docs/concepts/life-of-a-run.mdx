@@ -11,7 +11,8 @@ like from the outside. [How it works](/concepts/how-it-works/) explains the part
 (SDK, engine, CLI); this page explains the order they act in.
 
 Every output below comes from the published CLI (v0.19.17) and `@pbuilder/sdk` 0.23.0, except the
-sections on invoked schematics and on direct writes, which come from CLI v0.20.0.
+section on invoked schematics, which comes from CLI v0.20.0, and the one on direct writes, which
+comes from CLI v0.21.1.
 
 ## From the command to a Run
 
@@ -168,8 +169,9 @@ appended a line to `kept.txt` this way left the workspace's `kept.txt` unchanged
 
 An absolute path into the workspace still reaches the disk. The same factory, appending to the
 absolute path of `kept.txt`, changed the file, and the Run reported `✓ done — no changes`. Such
-a write bypasses the Staging Tree and is not part of the Plan, so you cannot preview it with a
-Dry Run. Express every change as a verb. To list what a factory has queued, see
+a write bypasses the Staging Tree and is not part of the Plan, so a Dry Run does not show it.
+It still happens in a Dry Run: with `--dry-run`, the same factory changed `kept.txt` while the
+command printed `dry run: nothing is written to the workspace`. Express every change as a verb. To list what a factory has queued, see
 [Pending directives](/guides/pending-directives/).
 
 Since the runner starts outside the workspace, the engine passes `@pbuilder/sdk` 0.22.0 and
