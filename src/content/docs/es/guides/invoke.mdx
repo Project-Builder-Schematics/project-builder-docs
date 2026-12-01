@@ -1,0 +1,280 @@
+---
+title: Invocar otro schematic
+description: Ejecuta un schematic del workspace desde dentro de otro con invoke, recibe su Result, recupérate de su fallo y consulta cada error que puede lanzar un invoke.
+sidebar:
+  order: 3
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`invoke` ejecuta otro schematic del workspace desde dentro de un factory. El schematic invocado,
+el hijo, corre en su propio runner sobre el mismo Run. Si termina bien, sus ediciones se suman al
+Run y el factory que lo invocó, el padre, las ve en su siguiente lectura. Nada llega al disco
+hasta que el schematic raíz termina y el Run hace el commit, así que un Run compuesto sigue
+siendo todo o nada.
+
+Úsalo cuando un schematic deba reutilizar lo que otro ya hace. Un generador de páginas puede
+llamar al generador de rutas en lugar de copiar su código, y un schematic puede ejecutar una
+evaluación y actuar según sus hallazgos.
+
+## Requisitos
+
+Necesitas la CLI `builder` v0.20.0 y `@pbuilder/sdk` 0.22.0 o posterior, el primer SDK que exporta
+`invoke`. Cada salida de abajo viene de `builder` v0.20.0 y `@pbuilder/sdk` 0.23.0.
+
+Con una CLI anterior, todo invoke falla con
+`this engine cannot invoke a child schematic; upgrade the Project Builder CLI`.
+
+## Un ejemplo mínimo
+
+Dos schematics de la colección `default`, ambos creados con `builder new schematic`: `add-page`
+escribe una página e invoca a `add-route`, que escribe su ruta.
+
+```json title="project-builder.json"
+"collections": {
+  "default": {
+    "add-page": { "path": "./schematics/add-page" },
+    "add-route": { "path": "./schematics/add-route" }
+  }
+}
+```
+
+Los dos reciben la misma entrada. Codegen exige un `label` en cada entrada:
+
+```json title="schematics/add-page/schema.json y schematics/add-route/schema.json"
+{
+  "properties": {
+    "name": { "type": "string", "label": "Page name", "required": true }
+  }
+}
+```
+
+El hijo es un factory normal:
+
+```ts title="schematics/add-route/factory.ts"
+import { create } from "@pbuilder/sdk/commons";
+import type { Input } from "./schema.generated.ts";
+
+export default (input: Input) => {
+  create(`src/routes/${input.name}.ts`, {
+    template: "export const path = '/{= .name =}';\n",
+    options: { name: input.name },
+  });
+};
+```
+
+El padre es `async` y espera al invoke con `await`. El primer argumento es el nombre calificado
+del hijo, `collection:schematic`, y el segundo lleva las entradas del hijo:
+
+```ts title="schematics/add-page/factory.ts"
+import { create, invoke } from "@pbuilder/sdk/commons";
+import type { Input } from "./schema.generated.ts";
+
+export default async (input: Input) => {
+  create(`src/pages/${input.name}.ts`, {
+    template: "export const title = '{= .name =}';\n",
+    options: { name: input.name },
+  });
+  await invoke("default:add-route", { name: input.name });
+};
+```
+
+Ejecuta el padre:
+
+```sh
+builder execute default:add-page --name=about
+```
+
+```text
+create (2)
+  create  src/pages/about.ts
+  create  src/routes/about.ts
+✓ done — 2 create
+```
+
+El comando sale con el código 0. El Plan lista el archivo del hijo junto al del padre, y un
+`--dry-run` informa de las mismas dos operaciones sin escribirlas.
+
+## Qué ve y qué hace un hijo
+
+- Cada edición que el padre hizo antes del invoke es visible para el hijo, y las ediciones del
+  hijo son visibles para el padre después.
+- Las entradas del hijo se validan contra su propio `schema.json`.
+- `scaffold` y `copyIn` del hijo leen sus archivos de origen del paquete del hijo, no del padre.
+- Mientras el hijo corre, el padre espera. El runner nunca corta un invoke por tiempo; solo el
+  plazo del Run detiene a un hijo.
+- El hijo puede invocar otros schematics. Un Run admite como mucho 32 schematics en su pila,
+  contando la raíz.
+
+## Recibir un Result
+
+`invoke` se resuelve con el Result del hijo, o con `undefined` cuando el hijo no devuelve
+ninguno. Un hijo generador puede devolver un Result solo cuando su `schema.json` lo declara en
+`result`:
+
+```json title="schematics/allocate-port/schema.json"
+{
+  "properties": {},
+  "result": {
+    "type": "object",
+    "properties": { "port": { "type": "number" } },
+    "required": ["port"]
+  }
+}
+```
+
+```ts title="schematics/allocate-port/factory.ts"
+export default () => ({ port: 3001 });
+```
+
+```ts title="en el factory del padre"
+const { port } = (await invoke("default:allocate-port")) as { port: number };
+```
+
+Un hijo que devuelve un valor sin declarar un Result falla, y el log del runner muestra
+`invalid Result: the factory declares no Result in schema.json but returned a value`.
+
+Un schematic de evaluación siempre devuelve sus Findings. Consulta
+[Invocar una evaluación](/es/guides/evaluations/#invocar-una-evaluación-desde-otro-schematic).
+
+## Qué schematics puedes invocar
+
+La CLI le pasa al Run cada schematic de cada colección que define el Manifest, tanto si la
+colección es un contenedor de schematics en `project-builder.json` (entradas de ruta) como si
+es un `collection.json`. Un schematic puede invocar a uno de otra colección del mismo Manifest,
+por ejemplo `forms:render` desde `default:add-page`.
+
+Estos no se pueden invocar:
+
+- Un schematic registrado solo inline, bajo la clave reservada `schematics`. Invocarlo falla
+  como schematic desconocido de su colección.
+- Un schematic que la CLI no puede resolver, como una entrada de ruta cuyo directorio no
+  existe. Falla como schematic desconocido de su colección.
+- Un schematic de una biblioteca externa. Su colección no es una de las que define el Manifest,
+  así que el invoke falla como colección no declarada.
+
+Un schematic que no se resuelve nunca detiene a una raíz que no lo invoca.
+
+## Cuando un invoke falla
+
+Un invoke que falla se rechaza con un error tipado de `@pbuilder/sdk/commons`. Si el padre no lo
+captura, el padre falla, el Run falla y no se escribe nada. `builder execute` sale con el código 5
+y el error `engine_native_developer_fault`. Su `runner_note` nombra al padre y lleva el mensaje
+del error. Aquí `default:probe` invoca el nombre que le da su entrada `target`, y
+`default:missing` no existe:
+
+```sh
+builder execute --dry-run default:probe --target=default:missing
+```
+
+```text
+dry run: nothing is written to the workspace
+✗ [ENGINE] sidecar runner exited with code 4
+  engine_native_developer_fault · factory at schematics/probe failed: the collection "default" has no schematic "missing"; check the name, or invoke a schematic the collection declares
+  check the schematic's file writes and inputs for the underlying cause
+  Diagnostic log: ~/.pbuilder/logs/runner-9b850a0b3c12837f.ndjson
+```
+
+Cada error y su mensaje:
+
+| Error | Mensaje | Causa | Solución |
+| --- | --- | --- | --- |
+| `UnknownSchematicError` (`collection`, `schematic`) | `the collection "default" has no schematic "missing"; check the name, or invoke a schematic the collection declares` | La colección existe, pero no tiene un schematic invocable con ese nombre. Los nombres se comparan byte a byte | Corrige el nombre, o registra el schematic como entrada de ruta o en un `collection.json` |
+| `UndeclaredCollectionError` (`collection`) | `the collection "nope" is not declared in the Manifest of this schematic's library; declare it, or invoke a collection the library declares` | Ninguna colección del Manifest tiene ese nombre | Declara la colección en `project-builder.json`, o corrige el nombre |
+| `ChildFailedError` (`child`, `reason`) | `the child schematic "default:boom" failed (exception): the child schematic failed` | El hijo falló. Sus ediciones se descartan | Lee el error propio del hijo en el log del runner (abajo) |
+| `FrameDepthExceededError` (`limit`) | `the invoke would exceed the limit of 32 nested schematics on this run's stack; nothing ran` | El invoke pondría un schematic número 33 en la pila, por ejemplo uno que se invoca a sí mismo | Corta la recursión antes de llegar al límite |
+| `InvokeUnavailableError` | `this engine cannot invoke a child schematic; upgrade the Project Builder CLI` | El engine de la CLI no puede lanzar un hijo, o un test corrió sin `children` | Actualiza la CLI a v0.20.0 o posterior. En tests, pasa `children`; consulta [Probar schematics](/es/guides/testing/#hijos-invocados) |
+| `Error` simple | `invalid params` | El nombre no tiene la forma `collection:schematic` (por ejemplo `invoke("add-route")`), o las entradas no son un objeto | Pasa el nombre calificado y un objeto de entradas |
+| `Error` simple | `invoke failed` | Cualquier otro fallo propio del engine. Una entrada de `collection.json` cuyo archivo de factory no existe falla así | Comprueba que exista el archivo de factory del hijo |
+
+En el wire son los códigos del engine `-32006`, `-32002`, `-32003`, `-32005`, `-32004`, `-32602`
+y `-32000`, en ese orden.
+
+### El error propio del hijo
+
+`ChildFailedError.reason` es uno de `exception`, `invalid-input`, `invalid-result`,
+`runner-guard`, `instruction-rejected` e `invoke-still-running`. Cuando el engine no puede saber
+por qué falló el hijo, la razón es `exception` y el mensaje es el fijo
+`the child schematic failed`. El mensaje propio del hijo queda entonces en el log del runner que
+nombra la línea `Diagnostic log`. Para un hijo que lanzó
+`new Error("the route table is missing")`, el log tiene estas líneas:
+
+```text
+pbuilder-runner: factory at schematics/boom failed: the route table is missing
+invoke default:boom failed: child runner exited with code 4
+pbuilder-runner: factory at schematics/probe failed: the child schematic "default:boom" failed (exception): the child schematic failed
+```
+
+Lo mismo pasa con un hijo que recibe entradas que su schema rechaza. Bajo `builder execute` falla
+con la razón `exception`, y el log tiene la línea del hijo, por ejemplo
+`invalid input: name must be string`.
+
+Un hijo que crea un archivo que el workspace ya tiene, sin `{ force: true }`, falla con la razón
+`instruction-rejected`:
+
+```text
+the child schematic "default:claim-child" failed (instruction-rejected): the engine rejected an instruction of the child (collision)
+```
+
+### Recuperarse de un hijo que falla
+
+Captura el error para que el Run siga. Las ediciones del hijo que falló ya no están, y las del
+padre se mantienen:
+
+```ts
+import { create, invoke, ChildFailedError } from "@pbuilder/sdk/commons";
+
+export default async () => {
+  try {
+    await invoke("default:boom", {});
+  } catch (error) {
+    if (!(error instanceof ChildFailedError)) throw error;
+    create("notes/skipped.txt", { template: `${error.child} ${error.reason}\n`, options: {} });
+  }
+};
+```
+
+Este Run termina bien con una operación, `create notes/skipped.txt`, cuyo contenido es
+`default:boom exception`. `UnknownSchematicError`, `UndeclaredCollectionError`,
+`FrameDepthExceededError` e `InvokeUnavailableError` se pueden capturar igual, porque ninguno
+llegó a iniciar un hijo.
+
+## Dos schematics escriben el mismo archivo
+
+Una ruta que este Run creó puede volver a reclamarla cualquier schematic del Run, y gana el
+último. Cuando `default:claim-parent` crea `src/index.ts` y luego invoca a un hijo que crea
+`src/index.ts` con otro contenido, el Plan tiene un solo `create src/index.ts` y el archivo
+queda con el contenido del hijo.
+
+Un archivo que ya estaba en el workspace es otro caso. Un `create` sobre él sin
+`{ force: true }` sigue siendo una colisión, tanto en el padre como en un hijo. Ejecutar
+`default:claim-parent` por segunda vez, cuando `src/index.ts` ya existe, falla con:
+
+```text
+engine_native_developer_fault · factory at schematics/claim-parent failed: create failed at src/index.ts: path-collision
+```
+
+Lee el archivo primero y decide, o pasa `{ force: true }`, como explica
+[Manejo de errores](/es/guides/error-handling/).
+
+<Aside type="note">
+Cada runner, incluido el del hijo, arranca en su propio directorio temporal vacío, no en el
+workspace. Accede al workspace con los verbos del SDK, `find` y `glob`.
+</Aside>
+
+## Límites
+
+- Solo se pueden invocar las colecciones propias del Manifest. Ni los externos ni las entradas
+  inline.
+- Un Run admite como mucho 32 schematics anidados, y ningún ajuste lo cambia.
+- Un hijo generador devuelve un Result solo cuando su `schema.json` lo declara.
+- Una evaluación invocada corre en solo lectura: sus ediciones se descartan aunque termine bien.
+- Cuando un hijo falla por una razón que el engine no puede clasificar, el padre solo ve
+  `the child schematic failed`; el mensaje propio del hijo está en el log del runner.
+
+## Siguientes pasos
+
+- [Escribir un schematic de evaluación](/es/guides/evaluations/), incluido cómo invocarlo.
+- [Probar schematics](/es/guides/testing/#hijos-invocados): prueba un padre con sus hijos en
+  memoria.
+- [La vida de un Run](/es/concepts/life-of-a-run/): netting, el Plan y el Commit.

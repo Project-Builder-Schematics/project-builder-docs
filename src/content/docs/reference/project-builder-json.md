@@ -105,6 +105,10 @@ A schematic entry the Manifest defines itself may declare a `role`. This applies
 
 An entry without `role`, or with `"role": null`, is a generator. `builder info <collection>` lists every schematic with its role, and only generators are selectable.
 
+The role also decides what an [`invoke`](/guides/invoke/) of the schematic returns (CLI v0.20.0 or later). An invoked evaluation runs read-only, its edits are discarded, and it returns its Findings to the caller. Any other role runs as a generator child. `builder new schematic` has no `--role` flag yet, so add the role here by hand and run codegen again; see [Write an evaluation schematic](/guides/evaluations/#create-the-schematic).
+
+Every path entry and every `collection.json` schematic can be invoked by another schematic of the workspace. An inline registration cannot: invoking it fails as an unknown schematic of its collection.
+
 ```json
 {
   "collections": {

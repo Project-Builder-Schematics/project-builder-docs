@@ -131,6 +131,8 @@ export default defineConfig({
 					items: [
 						'guides/templates',
 						'guides/scaffolding',
+						'guides/invoke',
+						'guides/evaluations',
 						'guides/testing',
 						'guides/type-generation',
 						'guides/pending-directives',

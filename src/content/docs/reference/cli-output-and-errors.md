@@ -116,6 +116,7 @@ Every terminating error resolves to exactly one exit family:
 | 3 | config | The project's own declared configuration is missing, corrupt, or escaping the workspace. |
 | 4 | sdk | SDK layer failure (`@pbuilder/sdk` missing or version mismatch). |
 | 5 | engine | Engine layer failure. |
+| 6 | check failed | `builder validate` only: an evaluation reported a finding with the severity `error` (`validate_findings`), or a generator's Plan is not empty (`validate_drift`). See [`builder validate`](/reference/cli-commands/#builder-validate). |
 | 130 | cancelled | SIGINT (Ctrl-C), following the shell convention 128+2. |
 
 The family is derived from the outermost CLI error in the chain, never from a wrapped subprocess's own exit code.
@@ -319,6 +320,18 @@ A run that fails with `engine_native_developer_fault` and a note about a *split 
 | `info_schema_invalid` | 3 | schema.json is missing or could not be parsed | Note: ensure `schema.json` exists at the schematic root and is valid JSON |
 | `info_schematic_not_found` | 2 | schematic not found in collection | Note: check the collection definition for the registered schematic name |
 
+### `builder validate`
+
+| Code | Exit | Message | Remedy |
+|---|---|---|---|
+| `validate_findings` | 6 | the evaluation reported N finding(s) with the severity error | Note: a finding with a fix names the schematic that would fix it |
+| `validate_drift` | 6 | drift: the generator's Dry Run plans N operation(s) | Note: the Plan is the fix: run the generator with `builder execute` and the same inputs to apply it |
+| the first failed evaluation's code (CLI v0.20.1) | that code's family | `the evaluation "<name>" could not run: <message>`, or `N evaluations could not run: "<name>", ...` | Note: with no positional, `result` still holds the findings of the evaluations that ran, and `error.evaluations` lists each failed evaluation with its own error |
+
+| Warning | When |
+|---|---|
+| `warn_fix_schematic_unresolved` | CLI v0.20.1 or later. A finding's `fix` names a schematic that does not resolve in the Manifest: `a finding's fix names the schematic "<name>", which does not resolve in the Manifest`. The finding is reported unchanged. |
+
 ### Engine
 
 | Code | Exit | Message | Remedy |
@@ -334,3 +347,23 @@ A run that fails with `engine_native_developer_fault` and a note about a *split 
 | `engine_native_workspace_inconsistent` | 5 | the workspace may be partially written and is in an inconsistent state | Note: inspect the workspace manually before re-running this operation |
 | `engine_spurious_cancellation` | 5 | engine reported a cancellation with no genuine signal behind it | Note: this indicates an engine-side defect — re-run and report if it persists |
 | `engine_stream_ended_without_terminal` | 5 | engine event stream ended without a terminal event | Note: this indicates an engine-side defect — re-run and report if it persists |
+
+#### Factory failures
+
+When a factory throws or returns an invalid Result, the error is `engine_native_developer_fault` (reason `schematic_developer_fault`, exit 5). Its `runner_note` reads `factory at <folder> failed: <message>`, with `<folder>` relative to the workspace root, and its `log_path` names the runner log. With `@pbuilder/sdk` 0.23.0, these are the messages that concern evaluations and invoked schematics:
+
+| `<message>` | Cause | Remedy |
+|---|---|---|
+| `invalid Result: Result is undefined` | An evaluation returned nothing | Fix: return `{ items }`, `{ items: [] }` when there are no findings |
+| `invalid Result: Result.items[0].source is set by the SDK, and a finding may not set it` | A finding set `source` | Fix: remove `source` |
+| `invalid Result: Result.items[0].path is undefined` | A finding has `path: undefined` | Fix: omit the `path` key |
+| `invalid Result: the factory declares no Result in schema.json but returned a value` | A generator returned a value without declaring `result` in `schema.json` | Fix: declare the Result, or return nothing |
+| `the collection "<c>" has no schematic "<s>"; check the name, or invoke a schematic the collection declares` | `invoke` of a schematic the collection does not hold, an inline entry included | Fix: correct the name, or register the schematic as a path entry or in a `collection.json` |
+| `the collection "<c>" is not declared in the Manifest of this schematic's library; declare it, or invoke a collection the library declares` | `invoke` of a collection the Manifest does not define | Fix: declare the collection, or correct the name |
+| `the child schematic "<c:s>" failed (<reason>): <detail>` | The invoked child failed | Note: when `<detail>` is `the child schematic failed`, the child's own message is in the runner log |
+| `the invoke would exceed the limit of 32 nested schematics on this run's stack; nothing ran` | The invoke would nest a 33rd schematic | Fix: stop the recursion |
+| `this engine cannot invoke a child schematic; upgrade the Project Builder CLI` | The CLI is older than v0.20.0 | Fix: upgrade the CLI |
+| `invalid params` | `invoke` got a name that is not `collection:schematic`, or inputs that are not an object | Fix: pass a qualified name and an object |
+| `invoke failed` | Any other engine failure during an invoke, such as a `collection.json` factory file that does not exist | Fix: check the child's factory file |
+
+See [Invoke another schematic](/guides/invoke/#when-an-invoke-fails) for the full behaviour.
