@@ -42,7 +42,9 @@ already staged.
 The engine serves at most 8 MiB of one file per read (rule E-41), from engine v0.16.0, shipped in
 CLI v0.24.0. A read of a larger file is refused for that read only: with `@pbuilder/sdk` 0.24.0
 the factory receives a `ReadTooLargeError` it can catch, and the Run goes on. Uncaught, it fails
-the factory like any other error, as [When a factory fails](#when-a-factory-fails) shows. See
+the factory, as [When a factory fails](#when-a-factory-fails) shows, but with its own error code:
+from CLI v0.26.0 with `@pbuilder/sdk` 0.26.0 the Run fails with `execute_read_ceiling_exceeded`
+instead of `engine_native_developer_fault`, still with exit code 5. See
 [Files over the read cap](/guides/evaluations/#files-over-the-read-cap).
 
 ## The Staging Tree and netting

@@ -203,6 +203,7 @@ Un `init` fallido deja en disco las salidas escritas antes del fallo. Una vez co
 | `execute_project_not_initialized` | 3 | project-builder.json exists but could not be parsed | Note: edita `project-builder.json` para corregir el error de sintaxis JSON |
 | `execute_project_not_initialized` (`manifest_unreadable`) | 3 | project-builder.json exists but could not be read | Fix: verifica que `project-builder.json` sea un archivo regular que tienes permiso para leer |
 | `execute_prompt_failed` (`terminal_unreadable`) | 1 | the answer to an --interactive prompt could not be read | Fix: pasa las entradas como flags: `builder execute <collection>:<schematic> --<name>=<value>` |
+| `execute_read_ceiling_exceeded` | 5 | the schematic read a file over the read ceiling and did not catch the refusal | Fix: captura el rechazo de la lectura en el schematic y salta el archivo, o lee un archivo más pequeño. CLI v0.26.0 con `@pbuilder/sdk` 0.26.0 o posterior; `builder validate` también lo devuelve. Ver [Una lectura que supera el límite de lectura](#una-lectura-que-supera-el-límite-de-lectura) |
 | `execute_schema_invalid` | 3 | schema.json is present but could not be parsed | Note: edita `schema.json` para corregir el error de sintaxis JSON |
 | `execute_schematic_not_executable` (`schematic_role_evaluation`) | 2 | an evaluation schematic cannot be executed | Note: un schematic de evaluación lee el workspace e informa hallazgos; nunca lo cambia. Ejecútalo con `builder validate` |
 | `execute_schematic_not_executable` (`schematic_role_lifecycle`) | 2 | a lifecycle schematic cannot be executed directly | Note: un schematic de setup o teardown solo se ejecuta en su momento del ciclo de vida |
@@ -406,10 +407,18 @@ Cuando un factory lanza un error o devuelve un Result no válido, el error es `e
 
 Consulta [Invocar otro schematic](/es/guides/invoke/#cuando-un-invoke-falla) para ver el comportamiento completo.
 
-La lectura de un archivo que supera el límite de lectura de 8 MiB del motor (motor v0.16.0, incluido en la CLI v0.24.0) se rechaza con `ReadTooLargeError` de `@pbuilder/sdk/commons` (SDK 0.24.0). Si se captura, el Run sigue. Si no, hace fallar el factory con este mensaje:
+#### Una lectura que supera el límite de lectura
+
+La lectura de un archivo que supera el límite de lectura de 8 MiB del motor (motor v0.16.0, incluido en la CLI v0.24.0) se rechaza con `ReadTooLargeError` de `@pbuilder/sdk/commons` (SDK 0.24.0). Si se captura, el Run sigue. Si no, hace fallar el factory, el Run no escribe nada y el comando sale con el código 5.
+
+Con la CLI v0.26.0 (motor v0.17.0) y `@pbuilder/sdk` 0.26.0 o posterior, el error es `execute_read_ceiling_exceeded` (razón `schematic_developer_fault`, capa `engine`), tanto en `builder execute` como en `builder validate`. Su mensaje nombra la ruta, el tamaño y el límite: `the schematic read the file "big.txt", 9000051 bytes, over the read ceiling of 8388608 bytes, and did not catch the refusal`. Su sugerencia dice `catch the read refusal in the schematic and skip the file, or read a smaller file`, y su `runner_note` y su `log_path` se rellenan como en cualquier fallo de un factory.
+
+Con una CLI o un SDK anteriores, el error es `engine_native_developer_fault`, y la nota del runner lleva este mensaje:
 
 | `<message>` | Causa | Remedio |
 |---|---|---|
 | `the file "<path>" is <size> bytes, over the read limit of 8388608 bytes` | Una lectura de un archivo de más de 8 MiB que el factory no capturó | Fix: captura `ReadTooLargeError` y salta o informa el archivo. Ver [Archivos que superan el límite de lectura](/es/guides/evaluations/#archivos-que-superan-el-límite-de-lectura) |
 
-Por ejemplo: `factory at bench/read-cost failed: the file "src/domain/bench/big.ts" is 9000051 bytes, over the read limit of 8388608 bytes`. El SDK 0.24.0 necesita la CLI v0.24.0 o posterior; un motor anterior limita una lectura a 1 MiB y un frame a 4 MiB.
+Por ejemplo: `factory at bench/read-cost failed: the file "src/domain/bench/big.ts" is 9000051 bytes, over the read limit of 8388608 bytes`. La nota del runner conserva este texto también desde la CLI v0.26.0. El SDK 0.24.0 y posteriores necesitan la CLI v0.24.0 o posterior; un motor anterior limita una lectura a 1 MiB y un frame a 4 MiB.
+
+Un schematic hijo que falla por una lectura sin capturar llega a su padre como el fallo de un hijo, `the child schematic "<c:s>" failed (<reason>): <detail>`. Un padre que no lo captura falla con `engine_native_developer_fault`, no con `execute_read_ceiling_exceeded`. Ver [Cuando nada captura la lectura](/es/guides/evaluations/#cuando-nada-captura-la-lectura).

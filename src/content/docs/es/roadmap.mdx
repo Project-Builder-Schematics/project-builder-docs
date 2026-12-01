@@ -109,6 +109,11 @@ convierte una Cobertura en un Veredicto y Recomendaciones.
   sdk#305). Funciona con la CLI v0.24.0 o posterior. Una op de dialecto llamada `path` ahora se
   rechaza. Consulta
   [Listar los archivos con glob](/es/guides/evaluations/#listar-los-archivos-con-glob).
+- Un factory que no captura una lectura de más de 8 MiB, el límite de lectura, falla con su
+  propio código de error, `execute_read_ceiling_exceeded` (código de salida 5), en vez del
+  genérico `engine_native_developer_fault`, en `builder execute` y en `builder validate` (CLI
+  v0.26.0, `@pbuilder/sdk` 0.26.0, cli#281). Consulta
+  [Cuando nada captura la lectura](/es/guides/evaluations/#cuando-nada-captura-la-lectura).
 
 ## Trabajo abierto
 

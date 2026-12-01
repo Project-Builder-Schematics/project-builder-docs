@@ -73,9 +73,12 @@ gestor de paquetes que tu proyecto ya utilice:
 npm install -D @pbuilder/sdk    # o bien: pnpm add -D / yarn add -D / bun add -d
 ```
 
-El SDK y la CLI tienen que ser compatibles: `@pbuilder/sdk` 0.24.0 y 0.25.0
+El SDK y la CLI tienen que ser compatibles: `@pbuilder/sdk` 0.24.0, 0.25.0 y 0.26.0
 requieren la CLI `builder` v0.24.0 o posterior, porque las CLI anteriores traen un engine que
-rechaza sus frames más grandes. Comprueba ambos con `builder --version` y `npm ls @pbuilder/sdk`, y actualiza primero la CLI.
+rechaza sus frames más grandes. Un factory que no captura una lectura de más de 8 MiB, el límite
+de lectura, falla con su propio error, `execute_read_ceiling_exceeded`, solo con el SDK 0.26.0 y
+la CLI v0.26.0 o posterior; las combinaciones anteriores informan
+`engine_native_developer_fault`. Comprueba ambos con `builder --version` y `npm ls @pbuilder/sdk`, y actualiza primero la CLI.
 
 ¿Solo quieres probar Project Builder? Puedes usarlo sin declarar el SDK en `package.json`.
 Consulta [Evaluar sin adoptar el SDK](/es/guides/evaluate-without-sdk/).

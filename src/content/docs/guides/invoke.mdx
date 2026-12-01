@@ -266,6 +266,12 @@ invoke default:boom failed: child runner exited with code 4
 pbuilder-runner: factory at schematics/probe failed: the child schematic "default:boom" failed (exception): the child schematic failed
 ```
 
+A child that reads a file over the 8 MiB read cap without catching `ReadTooLargeError` also
+reaches the parent as a `ChildFailedError`. Run on its own with CLI v0.26.0 and `@pbuilder/sdk`
+0.26.0, the same schematic fails with the code `execute_read_ceiling_exceeded`. Under an invoke,
+a parent that does not catch the `ChildFailedError` fails with `engine_native_developer_fault`. See
+[When nothing catches the read](/guides/evaluations/#when-nothing-catches-the-read).
+
 The same applies to a child given inputs its schema rejects. Under `builder execute` it fails
 with the reason `exception`, and the log holds the child's line, for example
 `invalid input: name must be string`.

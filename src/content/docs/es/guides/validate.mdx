@@ -293,6 +293,7 @@ deja `result` vacío. La excepción es `builder validate` sin posicional en la C
 | `invalid_input` | 2 | `--commit=always`: `builder validate never commits: --commit accepts only never` | Quita la opción. `builder validate` nunca hace commit |
 | `execute_schematic_not_executable` | 2 | `builder execute` sobre un schematic de evaluación: `an evaluation schematic cannot be executed` | Ejecútalo con `builder validate` |
 | `engine_native_developer_fault` | 5 | La factory devolvió un hallazgo que la forma Findings rechaza, por ejemplo `invalid Result: Result.items[0].path is undefined` | Omite `path` cuando un hallazgo no lo tiene, en vez de ponerlo a `undefined` |
+| `execute_read_ceiling_exceeded` | 5 | CLI v0.26.0 con `@pbuilder/sdk` 0.26.0 o posterior. La factory leyó un archivo de más de 8 MiB, el límite de lectura, y no capturó `ReadTooLargeError`: `the schematic read the file "big.txt", 9000051 bytes, over the read ceiling of 8388608 bytes, and did not catch the refusal`. Las combinaciones anteriores informan `engine_native_developer_fault` | Captura `ReadTooLargeError` y salta o informa el archivo; consulta [Cuando nada captura la lectura](/es/guides/evaluations/#cuando-nada-captura-la-lectura) |
 
 ## Úsalo en CI
 

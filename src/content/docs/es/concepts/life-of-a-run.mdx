@@ -42,8 +42,10 @@ siempre ve lo que el Run ya preparó en staging.
 El engine sirve como mucho 8 MiB de un archivo por lectura (regla E-41), desde el engine v0.16.0,
 incluido en la CLI v0.24.0. La lectura de un archivo más grande se rechaza solo para esa lectura:
 con `@pbuilder/sdk` 0.24.0 la factory recibe un `ReadTooLargeError` que puede capturar, y el Run
-sigue. Si no lo captura, hace fallar la factory como cualquier otro error, como muestra
-[Cuando una factory falla](#cuando-una-factory-falla). Consulta
+sigue. Si no lo captura, hace fallar la factory, como muestra
+[Cuando una factory falla](#cuando-una-factory-falla), pero con su propio código de error: desde
+la CLI v0.26.0 con `@pbuilder/sdk` 0.26.0, el Run falla con `execute_read_ceiling_exceeded` en
+vez de `engine_native_developer_fault`, también con el código de salida 5. Consulta
 [Archivos que superan el límite de lectura](/es/guides/evaluations/#archivos-que-superan-el-límite-de-lectura).
 
 ## El Staging Tree y el netting

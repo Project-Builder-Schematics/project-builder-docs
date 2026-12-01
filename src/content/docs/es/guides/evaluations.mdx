@@ -25,12 +25,15 @@ del Manifest los distingue.
 - `@pbuilder/sdk` 0.24.0 y la CLI `builder` v0.24.0 o posterior para leer archivos de hasta
   8 MiB y capturar una lectura que supere ese límite; consulta
   [Archivos que superan el límite de lectura](#archivos-que-superan-el-límite-de-lectura).
+- `@pbuilder/sdk` 0.26.0 y la CLI `builder` v0.26.0 o posterior para que una lectura que nada
+  captura falle con su propio código de error, `execute_read_ceiling_exceeded`.
 - `@pbuilder/sdk` 0.25.0 y la CLI `builder` v0.24.0 o posterior para leer la ruta de un handle;
   consulta [Listar los archivos con glob](#listar-los-archivos-con-glob).
 
 Cada salida de abajo viene de `builder` v0.20.1 y `@pbuilder/sdk` 0.23.0, salvo la sección sobre
 archivos que superan el límite de lectura, que viene de `builder` v0.24.0 y `@pbuilder/sdk`
-0.24.0. La sección sobre `glob` no muestra salida de comandos.
+0.24.0, salvo su error de lectura sin capturar, que viene de `builder` v0.26.0 y `@pbuilder/sdk`
+0.26.0. La sección sobre `glob` no muestra salida de comandos.
 
 ## Crear el schematic
 
@@ -262,14 +265,6 @@ Un aviso nunca hace fallar `builder validate`. En una ejecución con la CLI v0.2
 0.24.0, una evaluación que capturó el error para un archivo de 9000051 bytes terminó, y el salto
 que registró decía `{"src/domain/bench/big.ts":{"size":9000051,"limit":8388608}}`.
 
-Si no se captura, el error hace fallar el factory, el Run no escribe nada y `builder validate`
-sale con el código 5. El error es `engine_native_developer_fault`, y su `runner_note` nombra el
-archivo, su tamaño y el límite:
-
-```text
-factory at bench/read-cost failed: the file "src/domain/bench/big.ts" is 9000051 bytes, over the read limit of 8388608 bytes
-```
-
 Cuál elegir:
 
 - Salta el archivo en silencio cuando la regla no lo cubre, como un bundle o un archivo
@@ -284,6 +279,34 @@ En un handle de dialecto, una op que alcanza el límite lanza el error en el sig
 ese handle, o al final del Run cuando el handle nunca se espera. `runFactoryForTest` aplica el
 mismo límite a sus lecturas. Con una CLI anterior a v0.24.0, el límite es 1 MiB y una lectura que
 lo supera hace fallar todo el Run con un rechazo que un factory no puede capturar.
+
+### Cuando nada captura la lectura
+
+Si no se captura, el error hace fallar el factory y el Run no escribe nada. Con la CLI v0.26.0 y
+`@pbuilder/sdk` 0.26.0 o posterior, `builder execute` y `builder validate` responden con el error
+`execute_read_ceiling_exceeded` (razón `schematic_developer_fault`) y salen con el código 5, así
+que CI y un agente pueden distinguir un archivo demasiado grande de cualquier otro fallo del
+factory. Con `builder validate` el resultado es `error`. Con `--output=json`, cuando un factory
+lee un `big.txt` de 9000051 bytes sin capturar el error, el campo `error` contiene:
+
+```json
+{"code":"execute_read_ceiling_exceeded","op":"native.execute","message":"the schematic read the file \"big.txt\", 9000051 bytes, over the read ceiling of 8388608 bytes, and did not catch the refusal","suggestions":["catch the read refusal in the schematic and skip the file, or read a smaller file"],"reason":"schematic_developer_fault","layer":"engine","detail":"","runner_note":"factory probe:big failed: the file \"big.txt\" is 9000051 bytes, over the read limit of 8388608 bytes","log_path":"~/.pbuilder/logs/runner-<id>.ndjson","log_written":true}
+```
+
+El mensaje nombra la ruta, el tamaño y el límite, y `runner_note` conserva la línea del propio
+runner. Hacen falta las dos partes: el SDK 0.26.0 informa el fallo al engine en una forma que
+este puede tipar, y el engine de la CLI v0.26.0 la lee. Con una CLI o un SDK anteriores, el mismo
+fallo es el genérico `engine_native_developer_fault`, y solo su `runner_note` nombra el archivo,
+su tamaño y el límite:
+
+```text
+factory at bench/read-cost failed: the file "src/domain/bench/big.ts" is 9000051 bytes, over the read limit of 8388608 bytes
+```
+
+El código solo se aplica cuando el factory que hizo la lectura es el que hace fallar el Run. Un hijo
+que falla así bajo [`invoke`](/es/guides/invoke/) llega a su padre como un `ChildFailedError`, y
+un padre que no lo captura falla con `engine_native_developer_fault`, nunca con
+`execute_read_ceiling_exceeded`.
 
 ## Ejecutarla con builder validate
 
@@ -402,6 +425,9 @@ Valen para las versiones del SDK y de la CLI de arriba.
 - Una lectura sirve como mucho 8 MiB de un archivo. Un archivo más grande se rechaza con
   `ReadTooLargeError`; consulta
   [Archivos que superan el límite de lectura](#archivos-que-superan-el-límite-de-lectura).
+- `execute_read_ceiling_exceeded` solo nombra una lectura que hizo el propio factory que falla.
+  Un hijo que falla por una lectura sin capturar llega al Run como el fallo de un hijo; consulta
+  [Cuando nada captura la lectura](#cuando-nada-captura-la-lectura).
 - La comprobación de deriva de un generador necesita un generador idempotente. `builder validate`
   ejecuta el generador sobre el workspace actual, así que un generador cuyo `create` choca con un
   archivo que creó en una ejecución anterior falla con `path-collision` (código de salida 5) en
@@ -428,7 +454,8 @@ El [roadmap](/es/roadmap/#trabajo-abierto) lista el trabajo abierto sobre estos 
 | `warn_fix_schematic_unresolved` (aviso, CLI v0.20.1) | `builder validate` | El `fix` de un hallazgo nombra un schematic que el Manifest no tiene | Crea el schematic, o corrige el nombre en `fix` |
 | `cli_unknown_flag · --role` | `builder new schematic` | La opción todavía no existe | Añade el rol en `project-builder.json` |
 | `new_selection_metadata_invalid`, salida 2 | `builder new schematic` (CLI v0.21.0 o posterior) | Falta `--title` o `--job` | Pasa `--title` y al menos un `--job` |
-| `the file "<path>" is <size> bytes, over the read limit of 8388608 bytes` | log del runner, `runner_note` | Un `ReadTooLargeError` sin capturar | Captúralo y salta o informa el archivo; consulta [Archivos que superan el límite de lectura](#archivos-que-superan-el-límite-de-lectura) |
+| `execute_read_ceiling_exceeded` (`schematic_developer_fault`), salida 5 | `builder execute`, `builder validate` (CLI v0.26.0, SDK 0.26.0 o posterior) | Un `ReadTooLargeError` sin capturar | Captúralo y salta o informa el archivo; consulta [Cuando nada captura la lectura](#cuando-nada-captura-la-lectura) |
+| `the file "<path>" is <size> bytes, over the read limit of 8388608 bytes` | log del runner, `runner_note` | Un `ReadTooLargeError` sin capturar. Antes de la CLI v0.26.0 o del SDK 0.26.0, el error es `engine_native_developer_fault` | Captúralo y salta o informa el archivo; consulta [Archivos que superan el límite de lectura](#archivos-que-superan-el-límite-de-lectura) |
 
 ## Siguientes pasos
 
