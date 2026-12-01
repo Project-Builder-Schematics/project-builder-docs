@@ -185,6 +185,8 @@ Provide the schematic as `<collection>:<schematic>` (for example `@schematics/an
 
 `execute` validates the workspace (`project-builder.json` must exist in the working directory, or in the directory named by `--manifest`), resolves the collection and schematic across all registration shapes, validates your inputs against the schematic's `schema.json`, and then runs the schematic through the engine, streaming its events to the terminal. When the run ends, it reports every operation grouped by class, followed by a summary that counts each class; see [Output formats](/reference/cli-output-and-errors/#output-formats) for the text layout and the JSON `plan` and `changes` arrays.
 
+From v0.20.0, `execute` also hands the engine every schematic of every collection the Manifest defines, as path entries or through a `collection.json`, so a schematic can run another one with `invoke`. Inline entries and schematics the CLI cannot resolve are left out, and invoking one fails as an unknown schematic of its collection. Externals are not invocable. An invoked evaluation schematic runs read-only. See [Invoke another schematic](/guides/invoke/).
+
 ### SDK requirement
 
 `execute` runs the schematic against the `@pbuilder/sdk` installed at `node_modules/@pbuilder/sdk` in the workspace, or against an SDK outside the project (see [SDK source](#sdk-source)). A declaration in `package.json` does not install anything: the package must be present, complete and readable. Declaring it is not required; see [Evaluate without adopting the SDK](/guides/evaluate-without-sdk/).
@@ -378,6 +380,8 @@ Type generation is delegated to `pbuilder-codegen`, which ships inside `@pbuilde
 
 Failures are strict. A root that is given but refused, or that does not declare `bin.pbuilder-codegen` (a file under the root) and `engines.node`, fails with `new_sdk_codegen_undeclared`; a Node.js outside the `engines.node` range fails with `new_node_unsupported`. Both fail before any file is written. Only when no SDK root is present at all does the codegen step skip with a warning (`warn_codegen_sdk_missing`) and leave `schema.generated.ts` stale or absent. To regenerate types later, for one schematic or every registered collection, see [Type generation](/guides/type-generation/).
 
+`new schematic` has no `--role` flag yet (`cli_unknown_flag`). To create an evaluation schematic, add `"role": "evaluation"` to its entry in `project-builder.json` and run codegen again; see [Write an evaluation schematic](/guides/evaluations/#create-the-schematic).
+
 ### Flags
 
 | Flag | Effect |
@@ -553,6 +557,8 @@ Without a positional, `builder validate` runs every evaluation schematic of the 
 ```sh
 builder validate
 ```
+
+When one of those evaluations fails while running, the command fails with that error and its exit code, `result` is empty, and the findings of the other evaluations are not reported.
 
 With `--output=json`, `result` holds the role and the Plan or the findings:
 

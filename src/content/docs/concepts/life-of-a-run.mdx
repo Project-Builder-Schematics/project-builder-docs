@@ -10,7 +10,8 @@ type `builder execute` to the moment files appear on disk, and shows what each s
 like from the outside. [How it works](/concepts/how-it-works/) explains the parts involved
 (SDK, engine, CLI); this page explains the order they act in.
 
-Every output below comes from the published CLI (v0.19.17) and `@pbuilder/sdk` 0.23.0.
+Every output below comes from the published CLI (v0.19.17) and `@pbuilder/sdk` 0.23.0, except the
+sections on invoked schematics and on direct writes, which come from CLI v0.20.0.
 
 ## From the command to a Run
 
@@ -59,6 +60,35 @@ The Run reports one operation, and `tmp/scratch.txt` never exists on disk:
 
 A rename works the same way. A factory that creates `f/two.txt` and renames it to
 `three.txt` produces a single `create` of `f/three.txt`, not a create followed by a rename.
+
+Two writes to a path the Run created leave the last one. A second `create` of `tmp/a.txt` in
+the same Run replaces the first, and the Plan holds one `create`. This holds across schematics
+too, as the next section shows.
+
+## When a schematic invokes another
+
+A factory can run another schematic of the workspace with
+[`invoke`](/guides/invoke/). The engine starts the child on a runner of its own, against a fork
+of the parent's Staging Tree. The parent waits while the child runs. When the child succeeds,
+its fork joins the parent's tree; when it fails, the fork is discarded and the parent receives
+the error, which it can catch. An invoked [evaluation](/guides/evaluations/) runs read-only:
+its fork is discarded even when it succeeds, and its Findings reach the parent as the invoke's
+Result.
+
+Everything still ends in one Plan and one Commit. A Run whose root invokes `default:add-route`
+plans both schematics' files together:
+
+```text
+create (2)
+  create  src/pages/about.ts
+  create  src/routes/about.ts
+✓ done — 2 create
+```
+
+Netting does not look at which schematic staged what. When the parent creates `src/index.ts`
+and then invokes a child that creates it again, the last claim wins: the Plan holds one
+`create src/index.ts` with the child's content. A file that was already in the workspace keeps
+its protection, in the child as in the parent, as the next sections show.
 
 ## The Plan, Dry Run and Commit
 
@@ -131,16 +161,27 @@ envelope are listed in [CLI output and errors](/reference/cli-output-and-errors/
 
 ## What the Run covers
 
-The Plan covers what goes through the verbs. A factory that writes to the workspace
-directly, for example with Node's `fs`, bypasses the Staging Tree. In a test run, a factory
-that appended a line to `kept.txt` this way changed the file on disk, and the Run's
-`changes` listed only the files created through verbs. Such a write is not part of the
-Plan, so you cannot preview it with a Dry Run. Express every change as a verb. To list what
-a factory has queued, see [Pending directives](/guides/pending-directives/).
+The Plan covers what goes through the verbs. Every runner, an invoked child's included, starts
+in its own empty temporary directory, not in the workspace, and the directory is removed when
+the Run ends. A relative path that a factory writes with Node's `fs` lands there: a factory that
+appended a line to `kept.txt` this way left the workspace's `kept.txt` unchanged.
+
+An absolute path into the workspace still reaches the disk. The same factory, appending to the
+absolute path of `kept.txt`, changed the file, and the Run reported `✓ done — no changes`. Such
+a write bypasses the Staging Tree and is not part of the Plan, so you cannot preview it with a
+Dry Run. Express every change as a verb. To list what a factory has queued, see
+[Pending directives](/guides/pending-directives/).
+
+Since the runner starts outside the workspace, the engine passes `@pbuilder/sdk` 0.22.0 and
+later the workspace root, and their messages name paths relative to it, as in
+`factory at schematics/boom failed`. An older SDK still runs, but its messages name the
+schematic's folder through a `../../..` chain that climbs
+out of the temporary directory.
 
 ## Next steps
 
 - [How it works](/concepts/how-it-works/): the SDK, the engine, and the CLI.
 - [Dialects](/concepts/dialects/): how `modify` edits structured files.
+- [Invoke another schematic](/guides/invoke/): compose schematics in one Run.
 - [Testing schematics](/guides/testing/): run a factory in memory and assert on the tree.
 - [Check code with `builder validate`](/guides/validate/): evaluation schematics, which read the workspace and never change it.

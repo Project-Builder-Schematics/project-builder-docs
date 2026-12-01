@@ -195,6 +195,131 @@ Sin él, esos verbos no tienen contra qué resolverse. (Cuando la CLI ejecuta tu
 pasa la ubicación del paquete automáticamente, así que esto solo importa al testear. Consulta
 [Scaffolding](/es/guides/scaffolding/) para conocer los verbos en sí.)
 
+## Hijos invocados
+
+Un factory que llama a [`invoke`](/es/guides/invoke/) necesita a sus hijos en el test. Pásalos en
+la opción `children`, con el nombre calificado que invoca el factory como clave. Hace falta
+`@pbuilder/sdk` 0.22.0 o posterior; los tests de abajo pasan con 0.23.0 y Vitest 5.0.0.
+
+Cada hijo es un `ChildSchematic` de `@pbuilder/sdk/testing`: su `factory` sin envolver, un
+`packageDir` opcional para validar sus entradas contra su `schema.json` y declarar su Result, y un
+`role` opcional. El harness ejecuta cada hijo sobre una bifurcación del árbol del run, como hace el
+engine:
+
+- Un hijo que termina bien suma sus ediciones al run, y el padre recibe su Result.
+- Un hijo que falla pierde sus ediciones, y el padre recibe un `ChildFailedError`.
+- Un hijo con `role: "evaluation"` devuelve sus Findings, cada uno con el nombre del hijo como
+  `source`, y sus ediciones nunca se suman al run.
+- Un nombre cuya colección no tiene ningún hijo se rechaza con `UndeclaredCollectionError`; un
+  nombre de una colección conocida que no tiene ese hijo se rechaza con `UnknownSchematicError`.
+- El run admite como mucho 32 schematics anidados, igual que bajo `builder execute`.
+
+Sin `children`, todo `invoke` se rechaza con `InvokeUnavailableError`
+(`this engine cannot invoke a child schematic; upgrade the Project Builder CLI`).
+
+```ts title="tests/invoke.test.ts"
+import { expect, test } from "vitest";
+import { runFactoryForTest } from "@pbuilder/sdk/testing";
+import { ChildFailedError, create, invoke } from "@pbuilder/sdk/commons";
+
+const addRoute = (input: { name: string }) => {
+  create(`src/routes/${input.name}.ts`, { template: `export const path = '/${input.name}';\n`, options: {} });
+};
+
+const addPage = async (input: { name: string }) => {
+  create(`src/pages/${input.name}.ts`, { template: `export const title = '${input.name}';\n`, options: {} });
+  await invoke("default:add-route", { name: input.name });
+};
+
+test("the child's files join the run", async () => {
+  const result = await runFactoryForTest(addPage, { name: "about" }, {
+    children: { "default:add-route": { factory: addRoute } },
+  });
+
+  expect(result.error).toBeUndefined();
+  expect([...result.tree.keys()].sort()).toEqual(["src/pages/about.ts", "src/routes/about.ts"]);
+});
+
+test("an invoked evaluation returns its Findings and writes nothing", async () => {
+  const review = () => {
+    create("scratch.txt", { template: "x\n", options: {} });
+    return { items: [{ rule: "no-todo", message: "a TODO is left", severity: "warning" as const }] };
+  };
+  const report = async () => {
+    const findings = await invoke("default:review");
+    create("reports/review.json", { template: JSON.stringify(findings), options: {} });
+  };
+
+  const result = await runFactoryForTest(report, {}, {
+    children: { "default:review": { factory: review, role: "evaluation" } },
+  });
+
+  expect(result.error).toBeUndefined();
+  expect(result.tree.has("scratch.txt")).toBe(false);
+  expect(result.tree.get("reports/review.json")).toBe(
+    '{"items":[{"rule":"no-todo","message":"a TODO is left","severity":"warning","source":"default:review"}]}'
+  );
+});
+```
+
+Para probar una evaluación por sí sola, sin padre, pasa `role: "evaluation"` y `name`, el nombre
+calificado que sus hallazgos llevan como `source`. `result.result` contiene entonces sus Findings.
+Un test que fija el rol sin `name` lanza
+`runFactoryForTest: an evaluation factory needs options.name, the qualified name collection:schematic`.
+
+### Netting y colisiones en los tests
+
+El harness hace el netting de las escrituras igual que el engine. Un `create`, `copy`, `move` o
+`rename` sobre una ruta que creó el run la reemplaza, y de dos escrituras en una misma ruta queda
+la última, sea cual sea el schematic que las hizo. Una escritura sobre un archivo del workspace, un
+archivo `seed` en un test, sin `{ force: true }` sigue siendo una colisión:
+
+```ts title="tests/invoke.test.ts (continuación)"
+const writeIndex = () => {
+  create("src/index.ts", { template: "export * from './child';\n", options: {} });
+};
+
+test("the last claim on a path the run created wins", async () => {
+  const parent = async () => {
+    create("src/index.ts", { template: "export * from './parent';\n", options: {} });
+    await invoke("default:write-index");
+  };
+
+  const result = await runFactoryForTest(parent, {}, {
+    children: { "default:write-index": { factory: writeIndex } },
+  });
+
+  expect(result.error).toBeUndefined();
+  expect(result.tree.get("src/index.ts")).toBe("export * from './child';\n");
+});
+
+test("a create over a workspace file is still a collision", async () => {
+  const parent = async () => {
+    await invoke("default:write-index");
+  };
+
+  const result = await runFactoryForTest(parent, {}, {
+    seed: { "src/index.ts": "export {};\n" },
+    children: { "default:write-index": { factory: writeIndex } },
+  });
+
+  expect(result.error).toBeInstanceOf(ChildFailedError);
+  expect((result.error as ChildFailedError).reason).toBe("instruction-rejected");
+  expect((result.error as Error).message).toBe(
+    'the child schematic "default:write-index" failed (instruction-rejected): create failed at src/index.ts: path-collision'
+  );
+});
+```
+
+Los cuatro tests pasan. Un `remove` de una ruta que nunca existió, o que el run ya borró, se
+rechaza con `not-found`, igual que bajo `builder execute`; protégelo con `find(path).read()`.
+
+El harness informa del mensaje propio del hijo que falla después de la razón, como en el último
+test. Bajo `builder execute`, el engine informa del mismo fallo como
+`the engine rejected an instruction of the child (collision)`, y de un fallo que no puede
+clasificar como `the child schematic failed`. Consulta
+[Cuando un invoke falla](/es/guides/invoke/#cuando-un-invoke-falla).
+
 ## Qué simula el harness — y qué no
 
 Las plantillas se guardan **tal cual** en el árbol de prueba. El renderizado ocurre en el

@@ -195,6 +195,129 @@ verbs have nothing to resolve against. (When the CLI runs your schematic, it pas
 package location automatically, so this is only a testing concern. See
 [Scaffolding](/guides/scaffolding/) for the verbs themselves.)
 
+## Invoked children
+
+A factory that calls [`invoke`](/guides/invoke/) needs its children in the test. Pass them in
+the `children` option, keyed by the qualified name the factory invokes. This needs
+`@pbuilder/sdk` 0.22.0 or later; the tests below pass with 0.23.0 and Vitest 5.0.0.
+
+Each child is a `ChildSchematic` from `@pbuilder/sdk/testing`: its bare `factory`, an optional
+`packageDir` to validate its inputs against its `schema.json` and declare its Result, and an
+optional `role`. The harness runs each child on a fork of the run's tree, as the engine does:
+
+- A child that succeeds adds its edits to the run, and the parent receives its Result.
+- A child that fails has its edits dropped, and the parent receives a `ChildFailedError`.
+- A child with `role: "evaluation"` returns its Findings, each with the child's name as
+  `source`, and its edits never join the run.
+- A name whose collection no child belongs to rejects with `UndeclaredCollectionError`; a name
+  of a known collection that has no child rejects with `UnknownSchematicError`.
+- The run holds at most 32 nested schematics, as under `builder execute`.
+
+Without `children`, every `invoke` rejects with `InvokeUnavailableError`
+(`this engine cannot invoke a child schematic; upgrade the Project Builder CLI`).
+
+```ts title="tests/invoke.test.ts"
+import { expect, test } from "vitest";
+import { runFactoryForTest } from "@pbuilder/sdk/testing";
+import { ChildFailedError, create, invoke } from "@pbuilder/sdk/commons";
+
+const addRoute = (input: { name: string }) => {
+  create(`src/routes/${input.name}.ts`, { template: `export const path = '/${input.name}';\n`, options: {} });
+};
+
+const addPage = async (input: { name: string }) => {
+  create(`src/pages/${input.name}.ts`, { template: `export const title = '${input.name}';\n`, options: {} });
+  await invoke("default:add-route", { name: input.name });
+};
+
+test("the child's files join the run", async () => {
+  const result = await runFactoryForTest(addPage, { name: "about" }, {
+    children: { "default:add-route": { factory: addRoute } },
+  });
+
+  expect(result.error).toBeUndefined();
+  expect([...result.tree.keys()].sort()).toEqual(["src/pages/about.ts", "src/routes/about.ts"]);
+});
+
+test("an invoked evaluation returns its Findings and writes nothing", async () => {
+  const review = () => {
+    create("scratch.txt", { template: "x\n", options: {} });
+    return { items: [{ rule: "no-todo", message: "a TODO is left", severity: "warning" as const }] };
+  };
+  const report = async () => {
+    const findings = await invoke("default:review");
+    create("reports/review.json", { template: JSON.stringify(findings), options: {} });
+  };
+
+  const result = await runFactoryForTest(report, {}, {
+    children: { "default:review": { factory: review, role: "evaluation" } },
+  });
+
+  expect(result.error).toBeUndefined();
+  expect(result.tree.has("scratch.txt")).toBe(false);
+  expect(result.tree.get("reports/review.json")).toBe(
+    '{"items":[{"rule":"no-todo","message":"a TODO is left","severity":"warning","source":"default:review"}]}'
+  );
+});
+```
+
+To test an evaluation itself, without a parent, pass `role: "evaluation"` and `name`, the
+qualified name its findings carry as `source`. `result.result` then holds its Findings. A test
+that sets the role without `name` throws
+`runFactoryForTest: an evaluation factory needs options.name, the qualified name collection:schematic`.
+
+### Netting and collisions in tests
+
+The harness nets writes as the engine does. A `create`, `copy`, `move` or `rename` onto a path
+the run created replaces it, and of two writes to one path the last one stays, whichever
+schematic made them. A write onto a file of the workspace, a `seed` file in a test, without
+`{ force: true }` is still a collision:
+
+```ts title="tests/invoke.test.ts (continued)"
+const writeIndex = () => {
+  create("src/index.ts", { template: "export * from './child';\n", options: {} });
+};
+
+test("the last claim on a path the run created wins", async () => {
+  const parent = async () => {
+    create("src/index.ts", { template: "export * from './parent';\n", options: {} });
+    await invoke("default:write-index");
+  };
+
+  const result = await runFactoryForTest(parent, {}, {
+    children: { "default:write-index": { factory: writeIndex } },
+  });
+
+  expect(result.error).toBeUndefined();
+  expect(result.tree.get("src/index.ts")).toBe("export * from './child';\n");
+});
+
+test("a create over a workspace file is still a collision", async () => {
+  const parent = async () => {
+    await invoke("default:write-index");
+  };
+
+  const result = await runFactoryForTest(parent, {}, {
+    seed: { "src/index.ts": "export {};\n" },
+    children: { "default:write-index": { factory: writeIndex } },
+  });
+
+  expect(result.error).toBeInstanceOf(ChildFailedError);
+  expect((result.error as ChildFailedError).reason).toBe("instruction-rejected");
+  expect((result.error as Error).message).toBe(
+    'the child schematic "default:write-index" failed (instruction-rejected): create failed at src/index.ts: path-collision'
+  );
+});
+```
+
+The four tests pass. A `remove` of a path that never existed, or that the run already deleted,
+is rejected with `not-found`, as under `builder execute`; guard it with `find(path).read()`.
+
+The harness reports a failed child's own message after the reason, as in the last test. Under
+`builder execute`, the engine reports the same failure as
+`the engine rejected an instruction of the child (collision)`, and a failure it cannot classify
+as `the child schematic failed`. See [When an invoke fails](/guides/invoke/#when-an-invoke-fails).
+
 ## What the harness does — and doesn't — fake
 
 Templates are stored **verbatim** in the test tree. Rendering happens in the engine at

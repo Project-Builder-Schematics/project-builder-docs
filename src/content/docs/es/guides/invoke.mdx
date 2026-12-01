@@ -140,15 +140,15 @@ Un schematic de evaluación siempre devuelve sus Findings. Consulta
 ## Qué schematics puedes invocar
 
 La CLI le pasa al Run cada schematic de cada colección que define el Manifest, tanto si la
-colección es un contenedor de schematics en `project-builder.json` (entradas con `path`) como si
+colección es un contenedor de schematics en `project-builder.json` (entradas de ruta) como si
 es un `collection.json`. Un schematic puede invocar a uno de otra colección del mismo Manifest,
 por ejemplo `forms:render` desde `default:add-page`.
 
 Estos no se pueden invocar:
 
-- Un schematic registrado solo en línea, bajo la clave reservada `schematics`. Invocarlo falla
+- Un schematic registrado solo inline, bajo la clave reservada `schematics`. Invocarlo falla
   como schematic desconocido de su colección.
-- Un schematic que la CLI no puede resolver, como una entrada con `path` cuyo directorio no
+- Un schematic que la CLI no puede resolver, como una entrada de ruta cuyo directorio no
   existe. Falla como schematic desconocido de su colección.
 - Un schematic de una biblioteca externa. Su colección no es una de las que define el Manifest,
   así que el invoke falla como colección no declarada.
@@ -179,7 +179,7 @@ Cada error y su mensaje:
 
 | Error | Mensaje | Causa | Solución |
 | --- | --- | --- | --- |
-| `UnknownSchematicError` (`collection`, `schematic`) | `the collection "default" has no schematic "missing"; check the name, or invoke a schematic the collection declares` | La colección existe, pero no tiene un schematic invocable con ese nombre. Los nombres se comparan byte a byte | Corrige el nombre, o registra el schematic como entrada con `path` o en un `collection.json` |
+| `UnknownSchematicError` (`collection`, `schematic`) | `the collection "default" has no schematic "missing"; check the name, or invoke a schematic the collection declares` | La colección existe, pero no tiene un schematic invocable con ese nombre. Los nombres se comparan byte a byte | Corrige el nombre, o registra el schematic como entrada de ruta o en un `collection.json` |
 | `UndeclaredCollectionError` (`collection`) | `the collection "nope" is not declared in the Manifest of this schematic's library; declare it, or invoke a collection the library declares` | Ninguna colección del Manifest tiene ese nombre | Declara la colección en `project-builder.json`, o corrige el nombre |
 | `ChildFailedError` (`child`, `reason`) | `the child schematic "default:boom" failed (exception): the child schematic failed` | El hijo falló. Sus ediciones se descartan | Lee el error propio del hijo en el log del runner (abajo) |
 | `FrameDepthExceededError` (`limit`) | `the invoke would exceed the limit of 32 nested schematics on this run's stack; nothing ran` | El invoke pondría un schematic número 33 en la pila, por ejemplo uno que se invoca a sí mismo | Corta la recursión antes de llegar al límite |
@@ -264,8 +264,8 @@ workspace. Accede al workspace con los verbos del SDK, `find` y `glob`.
 
 ## Límites
 
-- Solo se pueden invocar las colecciones propias del Manifest. Ni los externos ni las entradas en
-  línea.
+- Solo se pueden invocar las colecciones propias del Manifest. Ni los externos ni las entradas
+  inline.
 - Un Run admite como mucho 32 schematics anidados, y ningún ajuste lo cambia.
 - Un hijo generador devuelve un Result solo cuando su `schema.json` lo declara.
 - Una evaluación invocada corre en solo lectura: sus ediciones se descartan aunque termine bien.

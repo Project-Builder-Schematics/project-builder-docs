@@ -105,6 +105,10 @@ Una entrada de schematic que el propio Manifest define puede declarar un `role`.
 
 Una entrada sin `role`, o con `"role": null`, es un generador. `builder info <collection>` lista cada schematic con su rol, y solo los generadores son seleccionables.
 
+El rol también decide qué devuelve un [`invoke`](/es/guides/invoke/) del schematic (CLI v0.20.0 o posterior). Una evaluación invocada corre en solo lectura, sus ediciones se descartan y devuelve sus Findings a quien la llamó. Cualquier otro rol corre como hijo generador. `builder new schematic` todavía no tiene la opción `--role`, así que añade el rol aquí a mano y vuelve a ejecutar codegen; consulta [Escribir un schematic de evaluación](/es/guides/evaluations/#crear-el-schematic).
+
+Cada entrada de ruta y cada schematic de un `collection.json` puede ser invocado por otro schematic del workspace. Un registro inline no: invocarlo falla como schematic desconocido de su colección.
+
 ```json
 {
   "collections": {

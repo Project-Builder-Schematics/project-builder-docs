@@ -10,7 +10,9 @@ Un **Run** es una ejecución de un schematic. Esta página sigue un Run desde qu
 desde fuera. [Cómo funciona](/es/concepts/how-it-works/) explica las partes involucradas
 (SDK, engine, CLI); esta página explica el orden en que actúan.
 
-Todas las salidas de abajo provienen de la CLI publicada (v0.19.17) y de `@pbuilder/sdk` 0.23.0.
+Todas las salidas de abajo provienen de la CLI publicada (v0.19.17) y de `@pbuilder/sdk` 0.23.0,
+salvo las secciones sobre schematics invocados y sobre escrituras directas, que provienen de la
+CLI v0.20.0.
 
 ## Del comando al Run
 
@@ -59,6 +61,35 @@ El Run reporta una sola operación, y `tmp/scratch.txt` nunca existe en disco:
 
 Un rename funciona igual. Una factory que crea `f/two.txt` y lo renombra a `three.txt`
 produce un único `create` de `f/three.txt`, no un create seguido de un rename.
+
+Dos escrituras en una ruta que creó el Run dejan la última. Un segundo `create` de `tmp/a.txt` en
+el mismo Run reemplaza al primero, y el Plan tiene un solo `create`. Esto vale también entre
+schematics, como muestra la sección siguiente.
+
+## Cuando un schematic invoca a otro
+
+Una factory puede ejecutar otro schematic del workspace con
+[`invoke`](/es/guides/invoke/). El engine arranca el hijo en un runner propio, sobre una
+bifurcación del Staging Tree del padre. El padre espera mientras el hijo corre. Si el hijo termina
+bien, su bifurcación se suma al árbol del padre; si falla, la bifurcación se descarta y el padre
+recibe el error, que puede capturar. Una [evaluación](/es/guides/evaluations/) invocada corre en
+solo lectura: su bifurcación se descarta aunque termine bien, y sus Findings llegan al padre como
+el Result del invoke.
+
+Todo termina igualmente en un solo Plan y un solo Commit. Un Run cuya raíz invoca a
+`default:add-route` planifica juntos los archivos de los dos schematics:
+
+```text
+create (2)
+  create  src/pages/about.ts
+  create  src/routes/about.ts
+✓ done — 2 create
+```
+
+El netting no mira qué schematic preparó cada cosa. Cuando el padre crea `src/index.ts` y luego
+invoca a un hijo que lo vuelve a crear, gana el último: el Plan tiene un solo
+`create src/index.ts` con el contenido del hijo. Un archivo que ya estaba en el workspace conserva
+su protección, en el hijo igual que en el padre, como muestran las secciones siguientes.
 
 ## El Plan, el Dry Run y el Commit
 
@@ -132,17 +163,26 @@ de salida están en [Salida y errores de la CLI](/es/reference/cli-output-and-er
 
 ## Qué cubre el Run
 
-El Plan cubre lo que pasa por los verbos. Una factory que escribe en el workspace
-directamente, por ejemplo con `fs` de Node, esquiva el Staging Tree. En una ejecución de
-prueba, una factory que añadió una línea a `kept.txt` de esa forma modificó el archivo en
-disco, y los `changes` del Run listaron solo los archivos creados con verbos. Una escritura
-así no forma parte del Plan, por lo que no puedes previsualizarla con un Dry Run. Expresa
-cada cambio como un verbo. Para listar lo que una factory tiene en cola, consulta
-[Directivas pendientes](/es/guides/pending-directives/).
+El Plan cubre lo que pasa por los verbos. Cada runner, incluido el de un hijo invocado, arranca
+en su propio directorio temporal vacío, no en el workspace, y ese directorio se elimina cuando
+termina el Run. Una ruta relativa que una factory escribe con `fs` de Node cae ahí: una factory
+que añadió una línea a `kept.txt` de esa forma dejó sin cambios el `kept.txt` del workspace.
+
+Una ruta absoluta dentro del workspace sí llega al disco. La misma factory, añadiendo a la ruta
+absoluta de `kept.txt`, modificó el archivo, y el Run informó `✓ done — no changes`. Una
+escritura así esquiva el Staging Tree y no forma parte del Plan, por lo que no puedes
+previsualizarla con un Dry Run. Expresa cada cambio como un verbo. Para listar lo que una
+factory tiene en cola, consulta [Directivas pendientes](/es/guides/pending-directives/).
+
+Como el runner arranca fuera del workspace, el engine le pasa a `@pbuilder/sdk` 0.22.0 y
+posteriores la raíz del workspace, y sus mensajes nombran las rutas relativas a ella, como en
+`factory at schematics/boom failed`. Un SDK anterior sigue funcionando, pero sus mensajes nombran
+la carpeta del schematic con una cadena `../../..` que sale del directorio temporal.
 
 ## Siguientes pasos
 
 - [Cómo funciona](/es/concepts/how-it-works/): el SDK, el engine y la CLI.
 - [Dialectos](/es/concepts/dialects/): cómo `modify` edita archivos estructurados.
+- [Invocar otro schematic](/es/guides/invoke/): componer schematics en un solo Run.
 - [Probar schematics](/es/guides/testing/): ejecuta una factory en memoria y verifica el árbol.
 - [Comprobar el código con `builder validate`](/es/guides/validate/): schematics de evaluación, que leen el workspace y nunca lo cambian.

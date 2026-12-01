@@ -116,6 +116,7 @@ Cada error terminal se resuelve en exactamente una familia de salida:
 | 3 | config | La configuración declarada por el propio proyecto falta, está corrupta o escapa del workspace. |
 | 4 | sdk | Falla en la capa del SDK (`@pbuilder/sdk` ausente o con versión incompatible). |
 | 5 | engine | Falla en la capa del motor. |
+| 6 | check failed | Solo `builder validate`: una evaluación informó un hallazgo con la severidad `error` (`validate_findings`), o el Plan de un generador no está vacío (`validate_drift`). Consulta [`builder validate`](/es/reference/cli-commands/#builder-validate). |
 | 130 | cancelled | SIGINT (Ctrl-C), siguiendo la convención de shell 128+2. |
 
 La familia se deriva del error de CLI más externo en la cadena, nunca del código de salida propio de un subproceso envuelto.
@@ -334,3 +335,23 @@ Una ejecución que falla con `engine_native_developer_fault` y una nota sobre un
 | `engine_native_workspace_inconsistent` | 5 | the workspace may be partially written and is in an inconsistent state | Note: inspecciona el workspace manualmente antes de re-ejecutar esta operación |
 | `engine_spurious_cancellation` | 5 | engine reported a cancellation with no genuine signal behind it | Note: esto indica un defecto del lado del motor — re-ejecuta y repórtalo si persiste |
 | `engine_stream_ended_without_terminal` | 5 | engine event stream ended without a terminal event | Note: esto indica un defecto del lado del motor — re-ejecuta y repórtalo si persiste |
+
+#### Fallos de un factory
+
+Cuando un factory lanza un error o devuelve un Result no válido, el error es `engine_native_developer_fault` (razón `schematic_developer_fault`, salida 5). Su `runner_note` dice `factory at <folder> failed: <message>`, con `<folder>` relativo a la raíz del workspace, y su `log_path` nombra el log del runner. Con `@pbuilder/sdk` 0.23.0, estos son los mensajes que tienen que ver con evaluaciones y schematics invocados:
+
+| `<message>` | Causa | Remedio |
+|---|---|---|
+| `invalid Result: Result is undefined` | Una evaluación no devolvió nada | Fix: devuelve `{ items }`, `{ items: [] }` cuando no hay hallazgos |
+| `invalid Result: Result.items[0].source is set by the SDK, and a finding may not set it` | Un hallazgo fijó `source` | Fix: quita `source` |
+| `invalid Result: Result.items[0].path is undefined` | Un hallazgo tiene `path: undefined` | Fix: omite la clave `path` |
+| `invalid Result: the factory declares no Result in schema.json but returned a value` | Un generador devolvió un valor sin declarar `result` en `schema.json` | Fix: declara el Result, o no devuelvas nada |
+| `the collection "<c>" has no schematic "<s>"; check the name, or invoke a schematic the collection declares` | `invoke` de un schematic que la colección no tiene, incluida una entrada inline | Fix: corrige el nombre, o registra el schematic como entrada de ruta o en un `collection.json` |
+| `the collection "<c>" is not declared in the Manifest of this schematic's library; declare it, or invoke a collection the library declares` | `invoke` de una colección que el Manifest no define | Fix: declara la colección, o corrige el nombre |
+| `the child schematic "<c:s>" failed (<reason>): <detail>` | El hijo invocado falló | Note: cuando `<detail>` es `the child schematic failed`, el mensaje propio del hijo está en el log del runner |
+| `the invoke would exceed the limit of 32 nested schematics on this run's stack; nothing ran` | El invoke anidaría un schematic número 33 | Fix: corta la recursión |
+| `this engine cannot invoke a child schematic; upgrade the Project Builder CLI` | La CLI es anterior a v0.20.0 | Fix: actualiza la CLI |
+| `invalid params` | `invoke` recibió un nombre que no es `collection:schematic`, o entradas que no son un objeto | Fix: pasa un nombre calificado y un objeto |
+| `invoke failed` | Cualquier otro fallo del motor durante un invoke, como un archivo de factory de `collection.json` que no existe | Fix: comprueba el archivo de factory del hijo |
+
+Consulta [Invocar otro schematic](/es/guides/invoke/#cuando-un-invoke-falla) para ver el comportamiento completo.
