@@ -22,24 +22,34 @@ Manifest tells them apart.
 - `@pbuilder/sdk` 0.20.0 or later to write and run an evaluation.
 - `@pbuilder/sdk` 0.22.0 or later and the `builder` CLI v0.20.0 to invoke one from another
   schematic.
+- `@pbuilder/sdk` 0.24.0 and the `builder` CLI v0.24.0 or later to read files up to 8 MiB and to
+  catch a read over that cap; see [Files over the read cap](#files-over-the-read-cap).
 
-Every output below comes from `builder` v0.20.1 and `@pbuilder/sdk` 0.23.0.
+Every output below comes from `builder` v0.20.1 and `@pbuilder/sdk` 0.23.0, except the section on
+files over the read cap, which comes from `builder` v0.24.0 and `@pbuilder/sdk` 0.24.0.
 
 ## Create the schematic
 
 Scaffold it as any schematic:
 
 ```sh
-builder new schematic no-todo
+builder new schematic no-todo --title "Check for TODOs" --job "find a leftover TODO"
 ```
 
-`builder new schematic` has no `--role` flag yet, so add the role to its entry in
+From CLI v0.21.0, `builder new schematic` creates a generator and refuses to run without
+`--title` and at least one `--job`. Once the entry declares another role, the CLI ignores its
+title and jobs. `builder new schematic` has no `--role` flag yet, so add the role to its entry in
 `project-builder.json` yourself:
 
 ```json title="project-builder.json"
 "collections": {
   "default": {
-    "no-todo": { "path": "./schematics/no-todo", "role": "evaluation" }
+    "no-todo": {
+      "path": "./schematics/no-todo",
+      "title": "Check for TODOs",
+      "jobs": ["find a leftover TODO"],
+      "role": "evaluation"
+    }
   }
 }
 ```
@@ -115,6 +125,109 @@ put a `path` on a finding, know the path and open the file with `find(path)`. Se
 | `range` | no | A 1-based position in the file: `{ start: { line, column }, end?: { line, column } }`. |
 | `fix` | no | The schematic that would fix the finding, `{ schematic: "collection:name", inputs? }`. `builder validate` prints it as given. From CLI v0.20.1, a schematic the Manifest does not have also adds the warning `warn_fix_schematic_unresolved`. |
 | `source` | set by the SDK | The evaluation's qualified name, `collection:schematic`. A finding that sets it fails the run. |
+
+## Query a C# file
+
+The C# and ASP.NET dialects parse with tree-sitter. In `@pbuilder/sdk` 0.24.0 and later,
+`withTree(text, fn)` from `@pbuilder/sdk/csharp` (also exported by `@pbuilder/sdk/aspnet`) parses
+`text`, runs `fn` over the root node and frees the tree when `fn` returns or throws. Inside
+`.inspect()`, it answers a question about a file without a parser of your own. Return plain data
+from `fn`, such as strings or offsets: a node is unusable once the tree is freed.
+
+This evaluation fails when a file still imports a legacy namespace:
+
+```ts title="schematics/no-legacy-using/factory.ts"
+import * as csharp from "@pbuilder/sdk/csharp";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["src/Orders.cs", "src/Invoices.cs"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    const usings = await csharp.find(path).inspect((doc) =>
+      csharp.withTree(doc.text, (root) =>
+        root.descendantsOfType("using_directive").map((node) => node!.text),
+      ),
+    );
+    if (usings.some((text) => text.includes("Shop.Legacy"))) {
+      items.push({ rule: "no-legacy-using", message: "imports Shop.Legacy", severity: "error", path });
+    }
+  }
+  return { items };
+};
+```
+
+`isValidCsharp(text)`, from the same modules, is true when `text` parses with no syntax error.
+For what `withTree` does not cover, build a parser from `astLibrary` and `language` as the
+[C# dialect reference](/reference/dialects/csharp/#custom-edits-with-modify) shows.
+
+## Files over the read cap
+
+The engine serves at most 8 MiB (8388608 bytes) of one file per read (rule E-41). The cap is per
+read, never per Run, and a file of exactly 8 MiB is served. With `@pbuilder/sdk` 0.24.0 and CLI
+v0.24.0 or later, a read of a larger file rejects with `ReadTooLargeError` from
+`@pbuilder/sdk/commons`. It carries `path`, workspace-relative, `size` and `limit`, both in bytes.
+It applies to `find(path).read()` and to a dialect handle's `read`, `inspect` and `modify`.
+
+The error concerns that read only. It does not fail the Session, so a factory that catches it
+goes on, and an evaluation still returns its Findings. This one reports each file it could not
+check as a warning, so the check never passes silently over a file it never read:
+
+```ts title="schematics/no-todo/factory.ts"
+import { find, ReadTooLargeError } from "@pbuilder/sdk/commons";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["src/app.ts", "src/generated/catalog.ts"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    let text: string | undefined;
+    try {
+      text = await find(path).read();
+    } catch (error) {
+      if (!(error instanceof ReadTooLargeError)) throw error;
+      items.push({
+        rule: "no-todo",
+        message: `not checked: ${error.size} bytes, over the read limit of ${error.limit} bytes`,
+        severity: "warning",
+        path: error.path,
+      });
+      continue;
+    }
+    if (text?.includes("TODO")) {
+      items.push({ rule: "no-todo", message: "a TODO is left", severity: "error", path });
+    }
+  }
+  return { items };
+};
+```
+
+A warning never fails `builder validate`. In a run on CLI v0.24.0 and SDK 0.24.0, an evaluation
+that caught the error for a 9000051-byte file completed, and the skip it recorded read
+`{"src/domain/bench/big.ts":{"size":9000051,"limit":8388608}}`.
+
+Left uncaught, the error fails the factory, the Run writes nothing, and `builder validate` exits
+with code 5. The error is `engine_native_developer_fault`, and its `runner_note` names the file,
+its size and the limit:
+
+```text
+factory at bench/read-cost failed: the file "src/domain/bench/big.ts" is 9000051 bytes, over the read limit of 8388608 bytes
+```
+
+Which to choose:
+
+- Skip the file silently when the rule does not cover it, such as a bundle or a generated
+  file.
+- Report a finding when the rule does cover the file. A `warning` keeps the check passing and
+  shows the gap; an `error` fails the check until the file is excluded or split.
+- Let it fail only when a check that cannot read every file must not report a result.
+
+On a dialect handle, an op that meets the cap throws on the next `await` of that handle, or at
+the end of the Run when the handle is never awaited. `runFactoryForTest` enforces the same cap
+on its reads. With a CLI older than v0.24.0, the cap is 1 MiB and a read over it fails the whole
+Run with a refusal a factory cannot catch.
 
 ## Run it with builder validate
 
@@ -231,8 +344,8 @@ These hold for the SDK and CLI versions above.
   `project-builder.json` and rerun `npx pbuilder-codegen`.
 - Codegen requires a `label` on every input and fails with `property "x" is missing a label`
   otherwise (sdk#307).
-- Each file a dialect parses has a fixed cost, which adds up on large codebases (sdk#308).
-  Narrow a run with `--include` where you can.
+- A read serves at most 8 MiB of one file. A larger file rejects with `ReadTooLargeError`; see
+  [Files over the read cap](#files-over-the-read-cap).
 - A generator's drift check needs an idempotent generator. `builder validate` on a generator runs
   it against the current workspace, so a generator whose `create` hits a file it made on an
   earlier run fails with `path-collision` (exit code 5) instead of reporting an empty Plan. Guard
@@ -258,6 +371,8 @@ The [roadmap](/roadmap/#open-follow-ups) lists the open work on these limits.
 | `property "x" is missing a label` | `pbuilder-codegen` | An input has no `label` | Add a `label` to the input |
 | `warn_fix_schematic_unresolved` (warning, CLI v0.20.1) | `builder validate` | A finding's `fix` names a schematic the Manifest does not have | Create the schematic, or fix the name in `fix` |
 | `cli_unknown_flag · --role` | `builder new schematic` | The flag does not exist yet | Add the role in `project-builder.json` |
+| `new_selection_metadata_invalid`, exit 2 | `builder new schematic` (CLI v0.21.0 or later) | `--title` or `--job` is missing | Pass `--title` and at least one `--job` |
+| `the file "<path>" is <size> bytes, over the read limit of 8388608 bytes` | runner log, `runner_note` | An uncaught `ReadTooLargeError` | Catch it and skip or report the file; see [Files over the read cap](#files-over-the-read-cap) |
 
 ## Next steps
 

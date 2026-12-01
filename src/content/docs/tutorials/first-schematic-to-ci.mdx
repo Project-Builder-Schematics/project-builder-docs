@@ -33,11 +33,13 @@ builder init
 ## 2. Scaffold a schematic
 
 ```sh
-builder new schematic service
+builder new schematic service --title "Add a service" --job "create a service module"
 ```
 
 This creates `schematics/service/` with a `schema.json`, a `factory.ts` stub and a
-`schema.generated.ts`, and registers it in `project-builder.json` as `default:service`.
+`schema.generated.ts`, and registers it in `project-builder.json` as `default:service`. From CLI v0.21.0, `--title` and
+at least one `--job` are required: they go in the schematic's entry and are what a person or a
+coding agent picks it by.
 
 ## 3. Declare the inputs and generate their types
 
@@ -167,15 +169,18 @@ and exit code 5, and writes nothing. Leaving out `--name` fails before the facto
 A generator makes code once. An evaluation schematic keeps checking it afterwards. Scaffold one:
 
 ```sh
-builder new schematic check-service
+builder new schematic check-service --title "Check the service" --job "check a service module"
 ```
 
-Mark it as an evaluation by adding `"role": "evaluation"` to its entry in
-`project-builder.json`:
+`builder new schematic` always creates a generator and has no `--role` flag yet (cli#269). Mark
+it as an evaluation by adding `"role": "evaluation"` to its entry in `project-builder.json`. The
+CLI ignores the title and jobs of an evaluation:
 
 ```json title="project-builder.json"
 "check-service": {
   "path": "./schematics/check-service",
+  "title": "Check the service",
+  "jobs": ["check a service module"],
   "role": "evaluation"
 }
 ```

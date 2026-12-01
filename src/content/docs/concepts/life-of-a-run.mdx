@@ -39,6 +39,12 @@ conversation](/concepts/how-it-works/#the-sdkengine-conversation) covers when th
 sent. Reading a file also goes through the engine, so a read always sees what the Run has
 already staged.
 
+The engine serves at most 8 MiB of one file per read (rule E-41), from engine v0.16.0, shipped in
+CLI v0.24.0. A read of a larger file is refused for that read only: with `@pbuilder/sdk` 0.24.0
+the factory receives a `ReadTooLargeError` it can catch, and the Run goes on. Uncaught, it fails
+the factory like any other error, as [When a factory fails](#when-a-factory-fails) shows. See
+[Files over the read cap](/guides/evaluations/#files-over-the-read-cap).
+
 ## The Staging Tree and netting
 
 The engine applies each instruction to the **Staging Tree**, an in-memory copy of the
@@ -179,6 +185,12 @@ later the workspace root, and their messages name paths relative to it, as in
 `factory at schematics/boom failed`. An older SDK still runs, but its messages name the
 schematic's folder through a `../../..` chain that climbs
 out of the temporary directory.
+
+A factory whose package lies outside the workspace, such as one in an
+[external collection](/guides/external-collections/), has no workspace-relative folder. From CLI
+v0.22.0 the engine hands a generator root its qualified name when the SDK is 0.20.0 or later, and
+runners from SDK 0.23.0 name such a factory `factory <collection:schematic>`, never by a path of
+the machine (rule CA-19).
 
 ## Next steps
 

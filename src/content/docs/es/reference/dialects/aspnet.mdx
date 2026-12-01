@@ -133,8 +133,10 @@ archivo sin ese lugar falla solo cuando corre `addService`.
 
 ## Ediciones a medida con `.modify()`
 
-Igual que en el dialecto C#, `.modify(fn)` le pasa a `fn` el `CsharpDocument` vivo. Parsea su
-`text` con `astLibrary` (`web-tree-sitter`) y el `language` exportado, y luego reemplaza `text`.
+Igual que en el dialecto C#, `.modify(fn)` le pasa a `fn` el `CsharpDocument` vivo. Consulta su
+`text` con `withTree` y reemplaza `text`. Desde `@pbuilder/sdk` 0.24.0, `@pbuilder/sdk/aspnet`
+reexporta `withTree(text, fn)` e `isValidCsharp(text)` del dialecto C#; para cualquier otra cosa,
+analiza con `astLibrary` (`web-tree-sitter`) y el `language` exportado.
 Hay un ejemplo completo en
 [Ediciones a medida con `.modify()`](/es/reference/dialects/csharp/#ediciones-a-medida-con-modify).
 Úsalo para registros que `addService` no escribe, como `AddDbContext<ShopDb>(...)` o un registro

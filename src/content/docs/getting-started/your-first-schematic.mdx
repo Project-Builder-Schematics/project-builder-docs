@@ -28,7 +28,7 @@ you haven't.
 2. **Scaffold a schematic:**
 
    ```sh
-   builder new schematic hello
+   builder new schematic hello --title "Add a service" --job "create a service file"
    ```
 
    You get a registered, ready-to-edit package:
@@ -40,7 +40,11 @@ you haven't.
    └── factory.ts            # your authoring logic
    ```
 
-   `project-builder.json` now lists it under `collections.default.hello`.
+   `project-builder.json` now lists it under `collections.default.hello`, with the title and job
+   you gave. From CLI v0.21.0 the command requires `--title` and at least one `--job`: they are
+   what a person or a coding agent picks the schematic by, and
+   [`builder selection shortlist`](/reference/cli-commands/#builder-selection-shortlist) matches
+   a task's jobs against them.
 
 3. **Declare the inputs.** Replace the generated `schema.json`'s contents with the
    following; every property needs a `label` (codegen fails without it):

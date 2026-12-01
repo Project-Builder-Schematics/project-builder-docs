@@ -39,6 +39,13 @@ wire. La [conversación SDK–engine](/es/concepts/how-it-works/#la-conversació
 explica cuándo se envían. Leer un archivo también pasa por el engine, así que una lectura
 siempre ve lo que el Run ya preparó en staging.
 
+El engine sirve como mucho 8 MiB de un archivo por lectura (regla E-41), desde el engine v0.16.0,
+incluido en la CLI v0.24.0. La lectura de un archivo más grande se rechaza solo para esa lectura:
+con `@pbuilder/sdk` 0.24.0 la factory recibe un `ReadTooLargeError` que puede capturar, y el Run
+sigue. Si no lo captura, hace fallar la factory como cualquier otro error, como muestra
+[Cuando una factory falla](#cuando-una-factory-falla). Consulta
+[Archivos que superan el límite de lectura](/es/guides/evaluations/#archivos-que-superan-el-límite-de-lectura).
+
 ## El Staging Tree y el netting
 
 El engine aplica cada instrucción al **Staging Tree**, una copia en memoria del workspace.
@@ -179,6 +186,12 @@ Como el runner arranca fuera del workspace, el engine le pasa a `@pbuilder/sdk` 
 posteriores la raíz del workspace, y sus mensajes nombran las rutas relativas a ella, como en
 `factory at schematics/boom failed`. Un SDK anterior sigue funcionando, pero sus mensajes nombran
 la carpeta del schematic con una cadena `../../..` que sale del directorio temporal.
+
+Una factory cuyo paquete está fuera del workspace, como una de una
+[colección externa](/es/guides/external-collections/), no tiene una carpeta relativa al
+workspace. Desde la CLI v0.22.0 el engine le pasa a un generador raíz su nombre calificado cuando
+el SDK es 0.20.0 o posterior, y los runners desde el SDK 0.23.0 nombran esa factory
+`factory <collection:schematic>`, nunca con una ruta de la máquina (regla CA-19).
 
 ## Siguientes pasos
 

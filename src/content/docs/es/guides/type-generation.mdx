@@ -174,6 +174,27 @@ No soportado:
 - Búsqueda de paquetes, inferencia de extensiones, herencia, rutas codificadas como URL y
   schematics que están en disco pero no registrados. El codegen no recorre carpetas.
 
+### El registro de invoke
+
+Desde `@pbuilder/sdk` 0.24.0, una ejecución de proyecto también escribe `invoke.generated.ts`
+junto a `project-builder.json`. Añade cada schematic que generó a la interfaz `InvokeRegistry` de
+`@pbuilder/sdk/commons`, con la clave `collection:schematic` y sus tipos Input y Result, para que
+[`invoke`](/es/guides/invoke/#tipar-la-llamada) compruebe una llamada contra el hijo. Añade el
+archivo al `include` de tu `tsconfig.json`.
+
+El registro se reescribe solo cuando ninguna entrada falló, así que una ejecución fallida conserva
+el anterior. El modo de un solo schematic no escribe registro. En modo proyecto fallan dos
+registros más:
+
+| Registro | Diagnóstico |
+|---|---|
+| Un nombre de colección o de schematic vacío | `a collection or schematic name cannot be empty` |
+| Un nombre de colección o de schematic que contiene `:` | `a qualified name holds exactly one ":", so a collection or schematic name cannot contain one` |
+| Un directorio registrado otra vez con otro rol | `registers the directory of "<first entry>" with a different role, so one directory would get two Result types` |
+
+Antes de 0.24.0 estos registros pasaban, y un directorio registrado dos veces recibía los tipos
+de la entrada que apareciera primero.
+
 ## Lee el resultado
 
 Toda ejecución de proyecto termina con una línea de resumen en **stdout**:

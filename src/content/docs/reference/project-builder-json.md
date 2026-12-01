@@ -132,6 +132,35 @@ To fix it, set the role to `generator`, `setup`, `teardown` or `evaluation`, or 
 
 `builder execute` and `builder validate` do not run a schematic registered only inline. An inline registration declared as an evaluation therefore makes `builder validate` with no argument fail with `execute_unsupported_registration`, exit code 2, the same error `builder execute` gives for it. Register an evaluation schematic as a path entry or in a `collection.json` instead.
 
+### Selection metadata
+
+From CLI v0.21.0, a generator entry carries what it is chosen by: a `title`, a list of `jobs`, and optionally `keywords` and a `description`. The fields mean the same in a path entry, an inline registration and a `collection.json` entry. `builder new schematic` writes them from its required `--title` and `--job` flags, and [`builder describe`](/reference/cli-commands/#builder-describe) changes them later.
+
+```json
+{
+  "collections": {
+    "default": {
+      "add-route": {
+        "path": "./schematics/add-route",
+        "title": "Add a route",
+        "jobs": ["expose an endpoint"],
+        "keywords": ["rest"],
+        "description": "Adds an Express route with its guard."
+      }
+    }
+  }
+}
+```
+
+| Field | Value |
+|---|---|
+| `title` | A one-line title. Required once `title`, `jobs` or `keywords` is present. |
+| `jobs` | Non-empty, distinct jobs, each a verb plus an object. Required once `title`, `jobs` or `keywords` is present. |
+| `keywords` | Optional. Non-empty, distinct terms that help find the schematic. |
+| `description` | Optional. What the schematic does. `builder info` reads it here first and falls back to `schema.json`. |
+
+Jobs and keywords are compared after lowercasing, trimming and collapsing whitespace. A generator that declares none of `title`, `jobs` and `keywords` stays executable but is never selectable, and `builder info` names it in `warn_schematic_unselectable`. A generator that declares one of them without both `title` and `jobs` makes the collection definition invalid (reason `selection_metadata_incomplete`, exit code 3), and an empty or duplicate value does too (reason `selection_metadata_invalid`). `builder execute`, `builder validate` and `builder info` refuse it. Only a generator carries selection metadata: the CLI ignores these fields on an evaluation, setup or teardown entry.
+
 ## `settings`
 
 | Key | Type | Default | Values |

@@ -18,6 +18,8 @@ Ejecuta `builder --help` para ver el listado de nivel superior, o `builder <comm
 | [`builder new schematic`](#builder-new-schematic) | `s` | Disponible | Crear un nuevo schematic en el workspace |
 | [`builder new collection`](#builder-new-collection) | `c` | Disponible | Crear una nueva colección en el workspace |
 | [`builder info`](#builder-info) | — | Disponible | Inspeccionar las colecciones y schematics registrados del proyecto |
+| [`builder describe`](#builder-describe) | — | Disponible | Fijar el título, los jobs, las keywords y la descripción por los que se elige un generador |
+| [`builder selection shortlist`](#builder-selection-shortlist) | — | Disponible | Listar los generadores locales que cubren al menos uno de los jobs de un objetivo |
 | [`builder add`](#comandos-aún-no-implementados) | — | No implementado | Agregar un nuevo artefacto a un workspace de proyecto existente |
 | [`builder remove`](#comandos-aún-no-implementados) | — | No implementado | Eliminar un artefacto generado del workspace del proyecto |
 | [`builder sync`](#builder-sync) | — | Disponible | Resolver lo que declara el Manifest y escribir el Lock |
@@ -214,6 +216,10 @@ Para declarar un requisito sin agregar una dependencia, defínelo en `project-bu
 
 `init` nunca escribe este bloque, y la clave de nivel superior `dependencies` de `project-builder.json` no interviene en la selección del SDK.
 
+El SDK y la CLI también tienen que ser compatibles entre sí. `@pbuilder/sdk` 0.24.0 envía al motor frames de hasta 64 MiB, y los motores anteriores a v0.16.0, distribuidos antes de la CLI v0.24.0, limitan un frame a 4 MiB y rechazan uno más grande. Usa el SDK 0.24.0 con la CLI v0.24.0 o posterior. Ese mismo motor sirve lecturas de hasta 8 MiB por archivo; ver [Archivos que superan el límite de lectura](/es/guides/evaluations/#archivos-que-superan-el-límite-de-lectura).
+
+Desde v0.22.0, cuando el SDK instalado es 0.20.0 o posterior, `execute` y `validate` le pasan a un generador raíz su nombre calificado, `collection:schematic`, tal como lo nombró la petición. Con el SDK 0.23.0 o posterior, el runner nombra entonces un factory que falla y cuyo paquete está fuera del workspace como `factory <collection:schematic>` en lugar de con una ruta de la máquina. Los SDK anteriores no reciben nombre y se ejecutan como antes.
+
 ### Origen del SDK
 
 `execute` toma el SDK de la **primera** de estas fuentes que esté definida:
@@ -357,11 +363,13 @@ Genera el andamiaje de un nuevo schematic con archivos de factory y schema. Alia
 ### Sinopsis
 
 ```sh
-builder new schematic <name> [flags]
-builder new s <name> [flags]
+builder new schematic <name> --title <title> --job <job> [flags]
+builder new s <name> --title <title> --job <job> [flags]
 ```
 
 `<name>` es obligatorio y se valida contra metacaracteres de shell, separadores de ruta, bytes nulos y caracteres reservados.
+
+Desde v0.21.0, `new schematic` crea un generador, así que también exige `--title` y al menos un `--job`: son lo que permite elegir un schematic. Sin ambos se niega con `new_selection_metadata_invalid` y no escribe nada. Los valores van en la entrada del schematic en la definición de colección, recortados y con los espacios colapsados. Un valor vacío, o dos jobs o dos keywords iguales tras pasar a minúsculas, recortar y colapsar espacios, se rechaza de la misma forma. Ver [Metadatos de selección](/es/reference/project-builder-json/#metadatos-de-selección).
 
 ### Qué hace
 
@@ -370,9 +378,9 @@ Dos modos, controlados por `--inline`.
 **Modo path (por defecto)** produce 4 salidas:
 
 1. `schematics/<name>/factory.{ts,js}`: stub de factory (TypeScript o JavaScript según la detección de lenguaje). El stub es un default export: el execute en modo path resuelve `factory.{ts,js}#default` por convención.
-2. `schematics/<name>/schema.json`: forma canónica v1 `{"properties": {}, "description": ""}`.
+2. `schematics/<name>/schema.json`: forma canónica v1 `{"properties": {}}`. Desde v0.21.0 no lleva `description`, que vive en la entrada de registro.
 3. `schematics/<name>/schema.generated.ts`: interfaz de TypeScript autogenerada a partir de las `properties` de `schema.json` (independientemente de `--language`). Se omite con una advertencia solo cuando no hay ninguna raíz del SDK.
-4. `project-builder.json`: agrega `collections.default.<name>: { "path": "./schematics/<name>" }`.
+4. `project-builder.json`: agrega `collections.default.<name>: { "path": "./schematics/<name>", "title": "…", "jobs": ["…"] }`, más `keywords` y `description` cuando se indican.
 
 **Modo inline (`--inline`)** incrusta el schematic directamente dentro de `project-builder.json` bajo `collections.default.schematics.<name>`; no se crean archivos en `schematics/<name>/`. Se disparan advertencias suaves cuando una colección acumula 10 o más schematics inline, o cuando `project-builder.json` supera los 20KB después de la escritura.
 
@@ -386,6 +394,10 @@ Los fallos son estrictos. Una raíz indicada pero rechazada, o que no declara `b
 
 | Flag | Efecto |
 |---|---|
+| `--title=<title>` | Título de una línea por el que se elige el schematic. Obligatorio desde v0.21.0. |
+| `--job=<job>` | Un job que hace el schematic, como verbo más objeto. Repite la flag para cada job; desde v0.21.0 se exige al menos uno. |
+| `--keyword=<keyword>` | Un término que ayuda a encontrar el schematic. Repite la flag para cada keyword. Opcional. |
+| `--description=<text>` | Qué hace el schematic, para quien lo elige. Opcional. |
 | `--force` | Sobrescribir un schematic existente con el mismo nombre. |
 | `--dry-run` | Previsualizar las operaciones planificadas sin escribir ningún archivo. |
 | `--inline` | Incrustar la definición del schematic en `project-builder.json` en lugar de crear archivos independientes. |
@@ -399,22 +411,22 @@ Los fallos son estrictos. Una raíz indicada pero rechazada, o que no declara `b
 
 ```sh
 # Standard schematic — 3 files + project-builder.json entry, TS auto-detected
-builder new schematic my-component
+builder new schematic my-component --title "Add a component" --job "create a React component" --keyword ui
 
 # Schematic with explicit JavaScript factory
-builder new s my-helper --language=js
+builder new s my-helper --title "Add a helper" --job "write a helper function" --language=js
 
 # Inline schematic — no files, embedded in project-builder.json
-builder new schematic config-only --inline
+builder new schematic config-only --title "Add a config" --job "declare a setting" --inline
 
 # Schematic that extends an external base (no network call at create-time)
-builder new schematic feature-flags --extends=@my-org/core:base
+builder new schematic feature-flags --title "Add a flag" --job "declare a feature flag" --extends=@my-org/core:base
 
 # Preview as JSON without writing anything
-builder new schematic preview-test --dry-run --output=json
+builder new schematic preview-test --title "Preview" --job "preview a run" --dry-run --output=json
 
 # Force overwrite an existing schematic
-builder new schematic my-component --force
+builder new schematic my-component --title "Add a component" --job "create a React component" --force
 ```
 
 Para un recorrido guiado, ver [tu primer schematic](/es/getting-started/your-first-schematic/).
@@ -485,6 +497,8 @@ El único argumento opcional selecciona una de tres formas:
 | `builder info <collection>` | Lista los schematics de una colección |
 | `builder info <collection>:<schematic>` | Muestra el detalle completo de las entradas de un schematic |
 
+Desde v0.21.0, `info` también muestra los metadatos de selección de cada generador y si es seleccionable, y toma la descripción de la definición de colección, con `schema.json` como respaldo. Un generador que no declara metadatos de selección sigue registrado y ejecutable, pero nunca es seleccionable: `info` nombra cada uno de ellos en un único `warn_schematic_unselectable` por petición, con el comando `builder describe` que los añade.
+
 ### Flags
 
 | Flag | Efecto |
@@ -513,6 +527,39 @@ builder info --manifest=../app-schematics default
 ```
 
 ---
+
+## `builder describe`
+
+Disponible desde v0.21.0. Fija los metadatos de selección de un generador en la definición de colección del directorio de trabajo: su entrada en `project-builder.json` (modo path o inline) o en el `collection.json` de la colección.
+
+```sh
+builder describe <collection>:<schematic> [--title <title>] [--job <job>]... [--keyword <keyword>]... [--description <text>] [--dry-run]
+```
+
+- Cada flag indicada reemplaza su campo entero, y un campo no indicado se mantiene. `--job "list users" --job "delete users"` deja exactamente esos dos jobs y conserva el título y las keywords. `--job` y `--keyword` se repiten, una flag por elemento.
+- Un valor vacío, dos jobs o dos keywords iguales tras pasar a minúsculas, recortar y colapsar espacios, o un resultado sin título y job a la vez se rechaza con `describe_selection_metadata_invalid`. `describe` nunca vacía un campo, así que un generador sin metadatos de selección necesita `--title` y `--job` juntos.
+- Solo un generador lleva metadatos de selección. Un schematic de evaluación, setup o teardown, y un schematic de una librería instalada, se rechazan con `describe_schematic_refused`.
+- Un `describe` rechazado no cambia nada en disco. Sin ninguna flag se niega con `invalid_input` y, como `new schematic`, rechaza una raíz de manifiesto externa indicada.
+- `--dry-run` informa del archivo que actualizaría sin escribirlo. Con `--output=json` el resultado lleva `name`, `title`, `jobs`, `keywords`, `description`, `file` y `dryRun`.
+
+```sh
+builder describe app:add-route --title "Add a route" --job "expose an endpoint" --keyword rest
+builder describe app:add-route --job "list users" --job "delete users"
+```
+
+## `builder selection shortlist`
+
+Disponible desde v0.23.0. Lista los generadores de las colecciones locales del directorio de trabajo que cubren al menos un Goal Job, leyendo solo lo que declara cada uno: título, jobs y keywords. No ejecuta nada y no necesita el SDK. Pasa un `--job` por cada Goal Job.
+
+```sh
+builder selection shortlist --job "expose an endpoint" --job "validate input"
+```
+
+- Un job declarado cubre un Goal Job cuando ambos son la misma frase, sin importar mayúsculas ni espacios. Una keyword lo cubre cuando aparece en el Goal Job como palabra completa, o como frase completa si la keyword tiene varias palabras. No hay coincidencia parcial de palabras ni por solapamiento: la keyword `user` no coincide con `users`, y el job `list users` no cubre `delete users`. El título y la descripción nunca se comparan.
+- La lista se ordena por cuántos Goal Jobs cubre cada schematic, de más a menos, y luego por nombre calificado. Nunca se recorta, y una lista vacía es un éxito.
+- Un generador sin metadatos de selección nunca aparece. Un único `warn_schematic_unselectable` los nombra a todos, cada uno con su comando `builder describe`. Los schematics de evaluación, setup y teardown ni aparecen ni se nombran.
+- Con `--output=json` el resultado es `{"candidates": [{"name", "title", "description", "jobs", "keywords", "covers"}]}`, donde `covers` contiene los Goal Jobs que cubre el candidato. El modo texto imprime una línea por candidato y el aviso en stderr.
+- Sin `--job`, o con uno vacío, se rechaza con `selection_goal_job_invalid`. Un workspace sin `project-builder.json` se rechaza con `selection_project_not_initialized`.
 
 ## `builder sync`
 

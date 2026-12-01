@@ -95,7 +95,8 @@ directivas, rechazando la escritura como irrepresentable.
   CLI pasa `packageDir` automáticamente; en tests lo pasas tú (consulta
   [Testing](/es/guides/testing/)).
 - Un `templateFile` que es binario (un byte nulo o UTF-8 inválido en cualquier parte del
-  archivo) o mayor que el límite de renderizado inline de 4 MiB falla ruidosamente con
+  archivo) o mayor que el límite de renderizado inline (64 MiB desde `@pbuilder/sdk` 0.24.0,
+  4 MiB antes) falla ruidosamente con
   `reason: "invalid-input"`; nunca cae silenciosamente a una copia por-referencia.
 - Un `templateFile` que falta, no es un archivo regular o no se puede leer produce
   `reason: "source-not-found" | "source-not-regular-file" | "source-unreadable"`, las mismas

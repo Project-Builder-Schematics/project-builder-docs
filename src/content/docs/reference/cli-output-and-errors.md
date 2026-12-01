@@ -138,6 +138,8 @@ Complete registry of error codes, grouped by area. Where one code covers several
 | `collection_definition_invalid` | 3 | collection definition not found | Fix: check that `collection.json` exists at the registered path |
 | `collection_definition_invalid` | 3 | collection definition unparseable | Note: edit `collection.json` to fix the JSON syntax error |
 | `collection_definition_invalid` (`schematic_role_unknown`) | 3 | collection definition declares an unknown role | Fix: set the role to `generator`, `setup`, `teardown` or `evaluation`, or remove it for a generator. The detail names the schematic and the role. See [Roles](/reference/project-builder-json/#roles) |
+| `collection_definition_invalid` (`selection_metadata_incomplete`) | 3 | collection definition declares a generator without both a title and Jobs | Fix: give the generator a title and at least one Job, or remove its title, jobs and keywords. See [Selection metadata](/reference/project-builder-json/#selection-metadata) |
+| `collection_definition_invalid` (`selection_metadata_invalid`) | 3 | collection definition declares invalid selection metadata | Fix: give the generator a one-line title, a list of non-empty distinct Jobs and a list of non-empty distinct keywords |
 
 ### `builder init`
 
@@ -175,6 +177,8 @@ A failed `init` leaves the outputs written before the failure on disk. Once fixe
 | `new_project_not_initialized` | 3 | project-builder.json exists but could not be parsed | Note: edit `project-builder.json` to fix the JSON syntax error |
 | `new_project_not_initialized` (`manifest_unreadable`) | 3 | project-builder.json exists but could not be read | Fix: check that `project-builder.json` is a regular file you have permission to read |
 | `new_schematic_exists` | 2 | schematic already exists | Fix: run with `--force` to overwrite |
+| `new_selection_metadata_invalid` (`selection_metadata_incomplete`) | 2 | a generator needs both a title and Jobs | Fix: pass `--title` and at least one `--job` (CLI v0.21.0 or later) |
+| `new_selection_metadata_invalid` (`selection_metadata_invalid`) | 2 | invalid selection metadata | Fix: give a one-line `--title`, non-empty distinct `--job` values and non-empty distinct `--keyword` values |
 | `new_sdk_codegen_undeclared` (`sdk_codegen_declaration_invalid`) | 4 | the SDK root does not declare what codegen needs | Fix: install an `@pbuilder/sdk` whose `package.json` declares `bin.pbuilder-codegen` and `engines.node`. A root that is given but refused fails the same way. See [`builder new schematic`](/reference/cli-commands/#builder-new-schematic) |
 
 ### `builder execute`
@@ -314,11 +318,45 @@ A run that fails with `engine_native_developer_fault` and a note about a *split 
 | `info_collection_definition_invalid` | 3 | collection definition not found | Fix: check that `collection.json` exists at the registered path |
 | `info_collection_definition_invalid` | 3 | collection definition could not be parsed | Note: edit `collection.json` to fix the JSON syntax error |
 | `info_collection_definition_invalid` (`schematic_role_unknown`) | 3 | collection definition declares an unknown role | Fix: set the role to `generator`, `setup`, `teardown` or `evaluation`, or remove it for a generator. The detail names the schematic and the role. See [Roles](/reference/project-builder-json/#roles) |
+| `info_collection_definition_invalid` (`selection_metadata_incomplete`) | 3 | collection definition declares a generator without both a title and Jobs | Fix: give the generator a title and at least one Job, or remove its title, jobs and keywords. See [Selection metadata](/reference/project-builder-json/#selection-metadata) |
+| `info_collection_definition_invalid` (`selection_metadata_invalid`) | 3 | collection definition declares invalid selection metadata | Fix: give the generator a one-line title, a list of non-empty distinct Jobs and a list of non-empty distinct keywords |
 | `info_project_not_initialized` | 3 | project-builder.json not found | Fix: run `builder init` to create `project-builder.json`; or re-run with `--manifest` (or `BUILDER_MANIFEST`) naming a directory that already has one |
 | `info_project_not_initialized` | 3 | project-builder.json exists but could not be parsed | Note: edit `project-builder.json` to fix the JSON syntax error |
 | `info_project_not_initialized` (`manifest_unreadable`) | 3 | project-builder.json exists but could not be read | Fix: check that `project-builder.json` is a regular file you have permission to read |
 | `info_schema_invalid` | 3 | schema.json is missing or could not be parsed | Note: ensure `schema.json` exists at the schematic root and is valid JSON |
 | `info_schematic_not_found` | 2 | schematic not found in collection | Note: check the collection definition for the registered schematic name |
+
+| Warning | When |
+|---|---|
+| `warn_schematic_unselectable` | CLI v0.21.0 or later. A generator declares no selection metadata, so it is registered and executable but never selectable. One warning per request names every such generator with its command: `generators without selection metadata are never selectable: <names>. Declare selection metadata with: builder describe <collection:schematic> --title "<title>" --job "<job>"`. `builder selection shortlist` raises it too. |
+
+### `builder describe`
+
+CLI v0.21.0 or later. A refused `describe` changes nothing on disk.
+
+| Code | Exit | Message | Remedy |
+|---|---|---|---|
+| `describe_collection_not_found` | 2 | collection not found in project-builder.json | Note: check `project-builder.json` for the registered collection name |
+| `describe_project_not_initialized` | 3 | project-builder.json not found | Fix: run `builder init` to create `project-builder.json` |
+| `describe_schematic_not_found` | 2 | schematic not found in collection | Note: check the collection definition for the registered schematic name |
+| `describe_schematic_refused` (`schematic_role_evaluation`, `schematic_role_lifecycle`) | 2 | only a generator carries selection metadata, and this is an evaluation schematic (or a lifecycle schematic) | Note: an evaluation, setup or teardown schematic is never selected for a job |
+| `describe_schematic_refused` (`schematic_of_library`) | 2 | the selection metadata of an installed library's schematic is the library author's to change | Note: ask the author of the library to add it |
+| `describe_selection_metadata_invalid` (`selection_metadata_incomplete`) | 2 | a generator needs both a title and Jobs | Fix: pass `--title` and at least one `--job`, unless the schematic already declares them |
+| `describe_selection_metadata_invalid` (`selection_metadata_invalid`) | 2 | invalid selection metadata | Fix: give a one-line `--title`, non-empty distinct `--job` values and non-empty distinct `--keyword` values; describe never clears a field |
+
+### `builder selection shortlist`
+
+CLI v0.23.0 or later.
+
+| Code | Exit | Message | Remedy |
+|---|---|---|---|
+| `selection_goal_job_invalid` | 2 | a Goal Job is missing or empty | Fix: pass at least one non-empty `--job`, one per Goal Job |
+| `selection_project_not_initialized` | 3 | project-builder.json not found | Fix: run `builder init` to create `project-builder.json` |
+| `selection_collection_definition_invalid` | 3 | collection definition not found | Fix: check that `collection.json` exists at the registered path |
+| `selection_collection_definition_invalid` | 3 | collection definition could not be parsed | Note: edit `collection.json` to fix the JSON syntax error |
+| `selection_collection_definition_invalid` (`schematic_role_unknown`) | 3 | collection definition declares an unknown role | Fix: set the role to `generator`, `setup`, `teardown` or `evaluation`, or remove it for a generator |
+| `selection_collection_definition_invalid` (`selection_metadata_incomplete`) | 3 | collection definition declares a generator without both a title and Jobs | Fix: give the generator a title and at least one Job, or remove its title, jobs and keywords |
+| `selection_collection_definition_invalid` (`selection_metadata_invalid`) | 3 | collection definition declares invalid selection metadata | Fix: give the generator a one-line title, a list of non-empty distinct Jobs and a list of non-empty distinct keywords |
 
 ### `builder validate`
 
@@ -350,7 +388,7 @@ A run that fails with `engine_native_developer_fault` and a note about a *split 
 
 #### Factory failures
 
-When a factory throws or returns an invalid Result, the error is `engine_native_developer_fault` (reason `schematic_developer_fault`, exit 5). Its `runner_note` reads `factory at <folder> failed: <message>`, with `<folder>` relative to the workspace root, and its `log_path` names the runner log. With `@pbuilder/sdk` 0.23.0, these are the messages that concern evaluations and invoked schematics:
+When a factory throws or returns an invalid Result, the error is `engine_native_developer_fault` (reason `schematic_developer_fault`, exit 5). Its `runner_note` reads `factory at <folder> failed: <message>`, with `<folder>` relative to the workspace root, and its `log_path` names the runner log. A factory whose package lies outside the workspace is named `factory <collection:schematic>` when the runner received its name, else just `factory`; from CLI v0.22.0, a generator root gets its name when the installed SDK is 0.20.0 or later, and runners from SDK 0.23.0 use it. With `@pbuilder/sdk` 0.23.0, these are the messages that concern evaluations and invoked schematics:
 
 | `<message>` | Cause | Remedy |
 |---|---|---|
@@ -367,3 +405,11 @@ When a factory throws or returns an invalid Result, the error is `engine_native_
 | `invoke failed` | Any other engine failure during an invoke, such as a `collection.json` factory file that does not exist | Fix: check the child's factory file |
 
 See [Invoke another schematic](/guides/invoke/#when-an-invoke-fails) for the full behaviour.
+
+A read of a file over the engine's 8 MiB read cap (engine v0.16.0, shipped in CLI v0.24.0) rejects with `ReadTooLargeError` from `@pbuilder/sdk/commons` (SDK 0.24.0). Caught, it leaves the Run going. Uncaught, it fails the factory with this message:
+
+| `<message>` | Cause | Remedy |
+|---|---|---|
+| `the file "<path>" is <size> bytes, over the read limit of 8388608 bytes` | A read of a file larger than 8 MiB that the factory did not catch | Fix: catch `ReadTooLargeError` and skip or report the file. See [Files over the read cap](/guides/evaluations/#files-over-the-read-cap) |
+
+For example: `factory at bench/read-cost failed: the file "src/domain/bench/big.ts" is 9000051 bytes, over the read limit of 8388608 bytes`. SDK 0.24.0 needs CLI v0.24.0 or later; an older engine caps a read at 1 MiB and a wire frame at 4 MiB.

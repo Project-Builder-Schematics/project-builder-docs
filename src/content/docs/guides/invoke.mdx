@@ -20,7 +20,9 @@ on its findings.
 ## Requirements
 
 You need the `builder` CLI v0.20.0 and `@pbuilder/sdk` 0.22.0 or later, the first SDK that
-exports `invoke`. Every output below comes from `builder` v0.20.0 and `@pbuilder/sdk` 0.23.0.
+exports `invoke`. A [typed `invoke`](#type-the-call) needs `@pbuilder/sdk` 0.24.0, and that SDK
+needs the `builder` CLI v0.24.0 or later. Every output below comes from `builder` v0.20.0 and
+`@pbuilder/sdk` 0.23.0.
 
 With an older CLI, every invoke fails with
 `this engine cannot invoke a child schematic; upgrade the Project Builder CLI`.
@@ -131,11 +133,70 @@ export default () => ({ port: 3001 });
 const { port } = (await invoke("default:allocate-port")) as { port: number };
 ```
 
+The cast is needed only while the call is untyped. [Type the call](#type-the-call) to drop it.
+
 A child that returns a value without declaring a Result fails, and the runner log holds
 `invalid Result: the factory declares no Result in schema.json but returned a value`.
 
 An evaluation schematic always returns its Findings. See
 [Invoke an evaluation](/guides/evaluations/#invoke-an-evaluation-from-another-schematic).
+
+## Type the call
+
+From `@pbuilder/sdk` 0.24.0, `invoke` can check a call against the child's own types. Codegen in
+project mode writes `invoke.generated.ts` next to `project-builder.json`. The file adds every
+local schematic of the Manifest to the `InvokeRegistry` interface of `@pbuilder/sdk/commons`,
+keyed `collection:schematic`, with the child's Input and Result types:
+
+```sh
+npx pbuilder-codegen
+```
+
+```ts title="invoke.generated.ts (excerpt)"
+import type { Input as Input0 } from "./schematics/add-page/schema.generated.ts";
+import type { Input as Input1 } from "./schematics/add-route/schema.generated.ts";
+import type { Input as Input2, Result as Result2 } from "./schematics/allocate-port/schema.generated.ts";
+
+declare module "@pbuilder/sdk/commons" {
+  interface InvokeRegistry {
+    "default:add-page": { input: Input0; result: undefined };
+    "default:add-route": { input: Input1; result: undefined };
+    "default:allocate-port": { input: Input2; result: Result2 };
+  }
+}
+```
+
+Add `invoke.generated.ts` to the `include` of the project's `tsconfig.json`, or the compiler
+never reads it. A schematic that declares no Result has `result: undefined`.
+
+With the registry in place, a call by a listed name is typed:
+
+```ts title="in the parent's factory"
+const { port } = await invoke("default:allocate-port");
+await invoke("default:add-route", { name: input.name });
+```
+
+- The call resolves to the child's Result type, so `port` is a `number` with no cast.
+- The inputs must match the child's Input type. A wrong or missing input, or an unknown input
+  key such as `{ nme: "about" }`, fails to compile.
+- `inputs` can be left out only when every input of the child is optional.
+- Any other name, including a misspelled one such as `"default:alocate-port"` or a name held in
+  a `string` variable, takes any inputs and resolves to `unknown`, as before. Using that
+  `unknown` as a typed value, for example destructuring `port` from it, fails to compile. The
+  call itself still compiles and fails at run time as an unknown schematic.
+
+Run codegen again after you add a schematic or change a `schema.json`. Codegen rewrites the
+registry only when every entry succeeds, so a failed run keeps the previous file. In project
+mode it also refuses:
+
+- an entry whose collection or schematic name is empty or contains `:`, since a qualified name
+  holds exactly one `:`;
+- a directory registered under two entries with different roles. The second entry fails, and its
+  diagnostic names the first.
+
+Single-schematic mode (`npx pbuilder-codegen <schematic-directory>`) writes no registry, and
+schematics of other libraries are not typed yet. See
+[Type generation](/guides/type-generation/#the-invoke-registry).
 
 ## Which schematics you can invoke
 
@@ -270,6 +331,8 @@ workspace. Reach the workspace through the SDK's verbs, `find` and `glob`.
 - An invoked evaluation runs read-only: its edits are discarded even when it succeeds.
 - When a child fails for a reason the engine cannot classify, the parent sees only
   `the child schematic failed`; the child's own message is in the runner log.
+- The typed `invoke` covers the Manifest's local schematics only. A name outside the registry
+  resolves to `unknown`.
 
 ## Next steps
 
