@@ -33,11 +33,13 @@ builder init
 ## 2. Genera el esqueleto de un schematic
 
 ```sh
-builder new schematic service
+builder new schematic service --title "Add a service" --job "create a service module"
 ```
 
 Esto crea `schematics/service/` con un `schema.json`, un `factory.ts` de partida y un
-`schema.generated.ts`, y lo registra en `project-builder.json` como `default:service`.
+`schema.generated.ts`, y lo registra en `project-builder.json` como `default:service`. Desde la CLI v0.21.0, `--title` y
+al menos un `--job` son obligatorios: van en la entrada del schematic y son lo que usa una persona
+o un agente de código para elegirlo.
 
 ## 3. Declara las entradas y genera sus tipos
 
@@ -168,15 +170,18 @@ Un generador crea código una vez. Un schematic de evaluación sigue comprobánd
 Genera el esqueleto de uno:
 
 ```sh
-builder new schematic check-service
+builder new schematic check-service --title "Check the service" --job "check a service module"
 ```
 
-Márcalo como evaluación añadiendo `"role": "evaluation"` a su entrada en
-`project-builder.json`:
+`builder new schematic` siempre crea un generador y todavía no tiene la opción `--role`
+(cli#269). Márcalo como evaluación añadiendo `"role": "evaluation"` a su entrada en
+`project-builder.json`. La CLI ignora el título y los jobs de una evaluación:
 
 ```json title="project-builder.json"
 "check-service": {
   "path": "./schematics/check-service",
+  "title": "Check the service",
+  "jobs": ["check a service module"],
   "role": "evaluation"
 }
 ```

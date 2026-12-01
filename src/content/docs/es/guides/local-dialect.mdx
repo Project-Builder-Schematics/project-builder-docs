@@ -34,7 +34,7 @@ Dentro del workspace, `builder init --package-manager npm` escribe un `package.j
 ```sh
 mkdir ws && cd ws
 builder init --package-manager npm
-builder new schematic set-ini
+builder new schematic set-ini --title "Set an INI key" --job "set a key in an INI file"
 ```
 
 Fuera del workspace, el workspace no tiene `package.json` ni `node_modules`. Define

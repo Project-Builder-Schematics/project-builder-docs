@@ -31,11 +31,12 @@ schematic y los límites actuales.
 Crea el schematic como siempre:
 
 ```sh
-builder new schematic check-hello
+builder new schematic check-hello --title "Check hello" --job "check the hello file"
 ```
 
-Después márcalo como evaluación en `project-builder.json`, añadiendo `"role": "evaluation"` a su
-entrada:
+Desde la CLI v0.21.0 `--title` y `--job` son obligatorios, y la CLI los ignora cuando la entrada
+declara otro rol. `builder new schematic` todavía no tiene la opción `--role` (cli#269), así que
+márcalo como evaluación en `project-builder.json`, añadiendo `"role": "evaluation"` a su entrada:
 
 ```json title="project-builder.json"
 "collections": {

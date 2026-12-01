@@ -29,7 +29,7 @@ escribirás el factory y lo ejecutarás dos veces para ver la idempotencia en ac
 2. **Genera el esqueleto de un schematic:**
 
    ```sh
-   builder new schematic hello
+   builder new schematic hello --title "Add a service" --job "create a service file"
    ```
 
    Obtienes un paquete registrado y listo para editar:
@@ -41,7 +41,11 @@ escribirás el factory y lo ejecutarás dos veces para ver la idempotencia en ac
    └── factory.ts            # tu lógica de autoría
    ```
 
-   `project-builder.json` ahora lo lista bajo `collections.default.hello`.
+   `project-builder.json` ahora lo lista bajo `collections.default.hello`, con el título y el job
+   que indicaste. Desde la CLI v0.21.0 el comando exige `--title` y al menos un `--job`: son lo
+   que usa una persona o un agente de código para elegir el schematic, y
+   [`builder selection shortlist`](/es/reference/cli-commands/#builder-selection-shortlist)
+   compara con ellos los jobs de una tarea.
 
 3. **Declara las entradas.** Reemplaza el contenido del `schema.json` generado con lo
    siguiente; toda propiedad necesita un `label` (el codegen falla sin él):

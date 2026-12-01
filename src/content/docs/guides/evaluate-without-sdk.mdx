@@ -103,11 +103,13 @@ before the failure stay on disk.
 4. **Create and run a schematic:**
 
    ```sh
-   builder new schematic hello
+   builder new schematic hello --title "Add a service" --job "create a service file"
    builder execute default:hello
    ```
 
-   `new schematic` writes `schematics/hello/` and registers it in `project-builder.json`.
+   `new schematic` writes `schematics/hello/` and registers it in `project-builder.json`. From
+   CLI v0.21.0 it requires `--title` and at least one `--job`, which record what the schematic is
+   for so that people and agents can pick it.
    The generated factory is an empty stub, so this first run reports no changes. From here
    on, follow [Your first schematic](/getting-started/your-first-schematic/) to give it real
    logic.

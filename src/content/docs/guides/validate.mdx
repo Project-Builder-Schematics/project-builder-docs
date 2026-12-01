@@ -31,11 +31,12 @@ the current limits.
 Scaffold the schematic as usual:
 
 ```sh
-builder new schematic check-hello
+builder new schematic check-hello --title "Check hello" --job "check the hello file"
 ```
 
-Then mark it as an evaluation in `project-builder.json` by adding `"role": "evaluation"` to its
-entry:
+From CLI v0.21.0 `--title` and `--job` are required, and the CLI ignores them once the entry
+declares another role. `builder new schematic` has no `--role` flag yet (cli#269), so mark it as an
+evaluation in `project-builder.json` by adding `"role": "evaluation"` to its entry:
 
 ```json title="project-builder.json"
 "collections": {
