@@ -51,6 +51,25 @@ as well as in tests. Schematics of external libraries cannot be invoked yet.
   [Run every evaluation](/guides/validate/#run-every-evaluation).
 - `@pbuilder/sdk` 0.23.0 names the missing schematic when an invoke targets one its collection
   does not have, and names a failing factory by its folder.
+- A generator is chosen by the title, jobs and keywords its entry declares (CLI v0.21.0).
+  `builder new schematic` requires `--title` and `--job`, `builder describe` changes them, and
+  `builder selection shortlist` (CLI v0.23.0) lists the generators that cover a goal's jobs. See
+  [Selection metadata](/reference/project-builder-json/#selection-metadata).
+- The CLI hands a generator root its qualified name, so a failing factory outside the workspace
+  is named `factory <collection:schematic>` instead of by a path of the machine (CLI v0.22.0 with
+  `@pbuilder/sdk` 0.23.0, cli#260).
+- Parsing a file in the TypeScript and React dialects no longer loads the TypeScript standard
+  library (`@pbuilder/sdk` 0.23.1, sdk#308). The SDK's changelog measured `parse()` going from
+  37 ms to 0.5 ms per file in `typescript` and from 36 ms to 0.3 ms in `react`.
+- A read serves files up to 8 MiB, up from 1 MiB, and a read over that cap rejects with
+  `ReadTooLargeError`, which a factory can catch (CLI v0.24.0, `@pbuilder/sdk` 0.24.0,
+  engine#382). See [Files over the read cap](/guides/evaluations/#files-over-the-read-cap).
+- `withTree` and `isValidCsharp` query a C# tree without a parser of your own
+  (`@pbuilder/sdk` 0.24.0, sdk#311). See [C# dialect](/reference/dialects/csharp/#custom-edits-with-modify).
+- A typed `invoke`: codegen writes `invoke.generated.ts`, and a call by a registered name is
+  checked against the child's Input and Result (`@pbuilder/sdk` 0.24.0). See
+  [Type the call](/guides/invoke/#type-the-call).
+- `@pbuilder/sdk` 0.24.0 sends frames of up to 64 MiB, so it needs CLI v0.24.0 or later.
 
 ## Open follow-ups
 
@@ -66,8 +85,6 @@ Work that is planned or under way and not in a released version yet:
   Today a typo such as `content` for `template` fails with an unclassified error (sdk#306).
 - The `schema.json` input contract is published, so editors show that `label` is required
   (sdk#307).
-- Parsing a file in a dialect gets cheaper, so an evaluation over a large codebase fits in a CI
-  step (sdk#308).
 
 ## Level 3 — External schematics
 

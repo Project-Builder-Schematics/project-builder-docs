@@ -55,6 +55,29 @@ no se pueden invocar.
   [Ejecuta todas las evaluaciones](/es/guides/validate/#ejecuta-todas-las-evaluaciones).
 - `@pbuilder/sdk` 0.23.0 nombra el schematic que falta cuando un invoke apunta a uno que su
   colección no tiene, y nombra un factory que falla por su carpeta.
+- Un generador se elige por el título, los jobs y las keywords que declara su entrada (CLI
+  v0.21.0). `builder new schematic` exige `--title` y `--job`, `builder describe` los cambia, y
+  `builder selection shortlist` (CLI v0.23.0) lista los generadores que cubren los jobs de un
+  objetivo. Consulta
+  [Metadatos de selección](/es/reference/project-builder-json/#metadatos-de-selección).
+- La CLI le pasa a un generador raíz su nombre calificado, así que un factory que falla fuera del
+  workspace se nombra `factory <collection:schematic>` en lugar de con una ruta de la máquina (CLI
+  v0.22.0 con `@pbuilder/sdk` 0.23.0, cli#260).
+- Analizar un archivo en los dialectos TypeScript y React ya no carga la biblioteca estándar de
+  TypeScript (`@pbuilder/sdk` 0.23.1, sdk#308). El changelog del SDK midió que `parse()` pasó de
+  37 ms a 0.5 ms por archivo en `typescript` y de 36 ms a 0.3 ms en `react`.
+- Una lectura sirve archivos de hasta 8 MiB, antes 1 MiB, y una lectura que supera ese límite se
+  rechaza con `ReadTooLargeError`, que un factory puede capturar (CLI v0.24.0, `@pbuilder/sdk`
+  0.24.0, engine#382). Consulta
+  [Archivos que superan el límite de lectura](/es/guides/evaluations/#archivos-que-superan-el-límite-de-lectura).
+- `withTree` e `isValidCsharp` consultan un árbol de C# sin un parser propio (`@pbuilder/sdk`
+  0.24.0, sdk#311). Consulta
+  [Dialecto C#](/es/reference/dialects/csharp/#ediciones-a-medida-con-modify).
+- Un `invoke` tipado: el codegen escribe `invoke.generated.ts`, y una llamada por un nombre
+  registrado se comprueba contra el Input y el Result del hijo (`@pbuilder/sdk` 0.24.0). Consulta
+  [Tipar la llamada](/es/guides/invoke/#tipar-la-llamada).
+- `@pbuilder/sdk` 0.24.0 envía frames de hasta 64 MiB, así que necesita la CLI v0.24.0 o
+  posterior.
 
 ## Trabajo abierto
 
@@ -71,8 +94,6 @@ Trabajo planificado o en curso que todavía no está en una versión publicada:
   clasificar (sdk#306).
 - Se publica el contrato de entradas de `schema.json`, para que los editores muestren que `label`
   es obligatorio (sdk#307).
-- Analizar un archivo en un dialecto pasa a costar menos, para que una evaluación sobre una base de
-  código grande quepa en un paso de CI (sdk#308).
 
 ## Nivel 3 — Schematics externos
 

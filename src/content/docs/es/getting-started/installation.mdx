@@ -73,6 +73,10 @@ gestor de paquetes que tu proyecto ya utilice:
 npm install -D @pbuilder/sdk    # o bien: pnpm add -D / yarn add -D / bun add -d
 ```
 
+El SDK y la CLI tienen que ser compatibles: `@pbuilder/sdk` 0.24.0 requiere la CLI `builder`
+v0.24.0 o posterior, porque las CLI anteriores traen un engine que rechaza sus frames más grandes.
+Comprueba ambos con `builder --version` y `npm ls @pbuilder/sdk`, y actualiza primero la CLI.
+
 ¿Solo quieres probar Project Builder? Puedes usarlo sin declarar el SDK en `package.json`.
 Consulta [Evaluar sin adoptar el SDK](/es/guides/evaluate-without-sdk/).
 
