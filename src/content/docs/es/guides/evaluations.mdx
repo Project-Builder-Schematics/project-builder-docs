@@ -22,24 +22,36 @@ del Manifest los distingue.
 - `@pbuilder/sdk` 0.20.0 o posterior para escribir y ejecutar una evaluación.
 - `@pbuilder/sdk` 0.22.0 o posterior y la CLI `builder` v0.20.0 para invocarla desde otro
   schematic.
+- `@pbuilder/sdk` 0.24.0 y la CLI `builder` v0.24.0 o posterior para leer archivos de hasta
+  8 MiB y capturar una lectura que supere ese límite; consulta
+  [Archivos que superan el límite de lectura](#archivos-que-superan-el-límite-de-lectura).
 
-Cada salida de abajo viene de `builder` v0.20.1 y `@pbuilder/sdk` 0.23.0.
+Cada salida de abajo viene de `builder` v0.20.1 y `@pbuilder/sdk` 0.23.0, salvo la sección sobre
+archivos que superan el límite de lectura, que viene de `builder` v0.24.0 y `@pbuilder/sdk`
+0.24.0.
 
 ## Crear el schematic
 
 Créalo como cualquier schematic:
 
 ```sh
-builder new schematic no-todo
+builder new schematic no-todo --title "Check for TODOs" --job "find a leftover TODO"
 ```
 
+Desde la CLI v0.21.0, `builder new schematic` crea un generador y no se ejecuta sin `--title` y
+al menos un `--job`. Cuando la entrada declara otro rol, la CLI ignora su título y sus jobs.
 `builder new schematic` todavía no tiene la opción `--role`, así que añade tú el rol a su entrada
 en `project-builder.json`:
 
 ```json title="project-builder.json"
 "collections": {
   "default": {
-    "no-todo": { "path": "./schematics/no-todo", "role": "evaluation" }
+    "no-todo": {
+      "path": "./schematics/no-todo",
+      "title": "Check for TODOs",
+      "jobs": ["find a leftover TODO"],
+      "role": "evaluation"
+    }
   }
 }
 ```
@@ -115,6 +127,114 @@ Para poner un `path` en un hallazgo, necesitas conocer la ruta y abrir el archiv
 | `range` | no | Una posición en el archivo, empezando en 1: `{ start: { line, column }, end?: { line, column } }`. |
 | `fix` | no | El schematic que corregiría el hallazgo, `{ schematic: "collection:name", inputs? }`. `builder validate` lo imprime tal cual. Desde la CLI v0.20.1, un schematic que el Manifest no tiene añade además el aviso `warn_fix_schematic_unresolved`. |
 | `source` | lo pone el SDK | El nombre calificado de la evaluación, `collection:schematic`. Un hallazgo que lo fija hace fallar el run. |
+
+## Consultar un archivo C#
+
+Los dialectos C# y ASP.NET analizan con tree-sitter. Desde `@pbuilder/sdk` 0.24.0,
+`withTree(text, fn)` de `@pbuilder/sdk/csharp` (también exportado por `@pbuilder/sdk/aspnet`)
+analiza `text`, ejecuta `fn` sobre el nodo raíz y libera el árbol cuando `fn` termina o lanza un
+error. Dentro de `.inspect()`, responde una pregunta sobre un archivo sin un parser propio.
+Devuelve datos simples desde `fn`, como strings u offsets: un nodo deja de servir cuando el árbol
+se libera.
+
+Esta evaluación falla cuando un archivo todavía importa un namespace heredado:
+
+```ts title="schematics/no-legacy-using/factory.ts"
+import * as csharp from "@pbuilder/sdk/csharp";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["src/Orders.cs", "src/Invoices.cs"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    const usings = await csharp.find(path).inspect((doc) =>
+      csharp.withTree(doc.text, (root) =>
+        root.descendantsOfType("using_directive").map((node) => node!.text),
+      ),
+    );
+    if (usings.some((text) => text.includes("Shop.Legacy"))) {
+      items.push({ rule: "no-legacy-using", message: "imports Shop.Legacy", severity: "error", path });
+    }
+  }
+  return { items };
+};
+```
+
+`isValidCsharp(text)`, de los mismos módulos, es verdadero cuando `text` se analiza sin errores
+de sintaxis. Para lo que `withTree` no cubre, crea un parser con `astLibrary` y `language` como
+muestra la [referencia del dialecto C#](/es/reference/dialects/csharp/#ediciones-a-medida-con-modify).
+
+## Archivos que superan el límite de lectura
+
+El engine sirve como mucho 8 MiB (8388608 bytes) de un archivo por lectura (regla E-41). El límite
+es por lectura, nunca por Run, y un archivo de exactamente 8 MiB se sirve. Con `@pbuilder/sdk`
+0.24.0 y la CLI v0.24.0 o posterior, la lectura de un archivo más grande se rechaza con
+`ReadTooLargeError` de `@pbuilder/sdk/commons`. El error lleva `path`, relativo al workspace,
+`size` y `limit`, ambos en bytes. Se aplica a `find(path).read()` y a `read`, `inspect` y
+`modify` de un handle de dialecto.
+
+El error afecta solo a esa lectura. No hace fallar la Session, así que un factory que lo captura
+sigue adelante, y una evaluación igual devuelve sus Findings. Esta informa como aviso de cada
+archivo que no pudo revisar, para que la comprobación nunca pase en silencio sobre un archivo que
+no leyó:
+
+```ts title="schematics/no-todo/factory.ts"
+import { find, ReadTooLargeError } from "@pbuilder/sdk/commons";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["src/app.ts", "src/generated/catalog.ts"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    let text: string | undefined;
+    try {
+      text = await find(path).read();
+    } catch (error) {
+      if (!(error instanceof ReadTooLargeError)) throw error;
+      items.push({
+        rule: "no-todo",
+        message: `not checked: ${error.size} bytes, over the read limit of ${error.limit} bytes`,
+        severity: "warning",
+        path: error.path,
+      });
+      continue;
+    }
+    if (text?.includes("TODO")) {
+      items.push({ rule: "no-todo", message: "a TODO is left", severity: "error", path });
+    }
+  }
+  return { items };
+};
+```
+
+Un aviso nunca hace fallar `builder validate`. En una ejecución con la CLI v0.24.0 y el SDK
+0.24.0, una evaluación que capturó el error para un archivo de 9000051 bytes terminó, y el salto
+que registró decía `{"src/domain/bench/big.ts":{"size":9000051,"limit":8388608}}`.
+
+Si no se captura, el error hace fallar el factory, el Run no escribe nada y `builder validate`
+sale con el código 5. El error es `engine_native_developer_fault`, y su `runner_note` nombra el
+archivo, su tamaño y el límite:
+
+```text
+factory at bench/read-cost failed: the file "src/domain/bench/big.ts" is 9000051 bytes, over the read limit of 8388608 bytes
+```
+
+Cuál elegir:
+
+- Salta el archivo en silencio cuando la regla no lo cubre, como un bundle o un archivo
+  generado.
+- Informa un hallazgo cuando la regla sí cubre el archivo. Un `warning` deja pasar la
+  comprobación y muestra el hueco; un `error` la hace fallar hasta que el archivo se excluya o se
+  divida.
+- Déjalo fallar solo cuando una comprobación que no puede leer todos los archivos no debe
+  informar ningún resultado.
+
+En un handle de dialecto, una op que alcanza el límite lanza el error en el siguiente `await` de
+ese handle, o al final del Run cuando el handle nunca se espera. `runFactoryForTest` aplica el
+mismo límite a sus lecturas. Con una CLI anterior a v0.24.0, el límite es 1 MiB y una lectura que
+lo supera hace fallar todo el Run con un rechazo que un factory no puede capturar.
 
 ## Ejecutarla con builder validate
 
@@ -232,8 +352,9 @@ Valen para las versiones del SDK y de la CLI de arriba.
   `project-builder.json` y vuelve a ejecutar `npx pbuilder-codegen`.
 - Codegen exige un `label` en cada entrada y, si falta, falla con
   `property "x" is missing a label` (sdk#307).
-- Cada archivo que analiza un dialecto tiene un coste fijo, que se acumula en bases de código
-  grandes (sdk#308). Acota la ejecución con `--include` cuando puedas.
+- Una lectura sirve como mucho 8 MiB de un archivo. Un archivo más grande se rechaza con
+  `ReadTooLargeError`; consulta
+  [Archivos que superan el límite de lectura](#archivos-que-superan-el-límite-de-lectura).
 - La comprobación de deriva de un generador necesita un generador idempotente. `builder validate`
   ejecuta el generador sobre el workspace actual, así que un generador cuyo `create` choca con un
   archivo que creó en una ejecución anterior falla con `path-collision` (código de salida 5) en
@@ -259,6 +380,8 @@ El [roadmap](/es/roadmap/#trabajo-abierto) lista el trabajo abierto sobre estos 
 | `property "x" is missing a label` | `pbuilder-codegen` | Una entrada no tiene `label` | Añade un `label` a la entrada |
 | `warn_fix_schematic_unresolved` (aviso, CLI v0.20.1) | `builder validate` | El `fix` de un hallazgo nombra un schematic que el Manifest no tiene | Crea el schematic, o corrige el nombre en `fix` |
 | `cli_unknown_flag · --role` | `builder new schematic` | La opción todavía no existe | Añade el rol en `project-builder.json` |
+| `new_selection_metadata_invalid`, salida 2 | `builder new schematic` (CLI v0.21.0 o posterior) | Falta `--title` o `--job` | Pasa `--title` y al menos un `--job` |
+| `the file "<path>" is <size> bytes, over the read limit of 8388608 bytes` | log del runner, `runner_note` | Un `ReadTooLargeError` sin capturar | Captúralo y salta o informa el archivo; consulta [Archivos que superan el límite de lectura](#archivos-que-superan-el-límite-de-lectura) |
 
 ## Siguientes pasos
 

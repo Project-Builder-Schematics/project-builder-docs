@@ -20,7 +20,9 @@ evaluación y actuar según sus hallazgos.
 ## Requisitos
 
 Necesitas la CLI `builder` v0.20.0 y `@pbuilder/sdk` 0.22.0 o posterior, el primer SDK que exporta
-`invoke`. Cada salida de abajo viene de `builder` v0.20.0 y `@pbuilder/sdk` 0.23.0.
+`invoke`. Un [`invoke` tipado](#tipar-la-llamada) necesita `@pbuilder/sdk` 0.24.0, y ese SDK
+necesita la CLI `builder` v0.24.0 o posterior. Cada salida de abajo viene de `builder` v0.20.0 y
+`@pbuilder/sdk` 0.23.0.
 
 Con una CLI anterior, todo invoke falla con
 `this engine cannot invoke a child schematic; upgrade the Project Builder CLI`.
@@ -131,11 +133,71 @@ export default () => ({ port: 3001 });
 const { port } = (await invoke("default:allocate-port")) as { port: number };
 ```
 
+El cast hace falta solo mientras la llamada no está tipada. [Tipa la llamada](#tipar-la-llamada)
+para quitarlo.
+
 Un hijo que devuelve un valor sin declarar un Result falla, y el log del runner muestra
 `invalid Result: the factory declares no Result in schema.json but returned a value`.
 
 Un schematic de evaluación siempre devuelve sus Findings. Consulta
 [Invocar una evaluación](/es/guides/evaluations/#invocar-una-evaluación-desde-otro-schematic).
+
+## Tipar la llamada
+
+Desde `@pbuilder/sdk` 0.24.0, `invoke` puede comprobar una llamada contra los tipos del propio
+hijo. El codegen en modo proyecto escribe `invoke.generated.ts` junto a `project-builder.json`. El
+archivo añade cada schematic local del Manifest a la interfaz `InvokeRegistry` de
+`@pbuilder/sdk/commons`, con la clave `collection:schematic` y los tipos Input y Result del hijo:
+
+```sh
+npx pbuilder-codegen
+```
+
+```ts title="invoke.generated.ts (extracto)"
+import type { Input as Input0 } from "./schematics/add-page/schema.generated.ts";
+import type { Input as Input1 } from "./schematics/add-route/schema.generated.ts";
+import type { Input as Input2, Result as Result2 } from "./schematics/allocate-port/schema.generated.ts";
+
+declare module "@pbuilder/sdk/commons" {
+  interface InvokeRegistry {
+    "default:add-page": { input: Input0; result: undefined };
+    "default:add-route": { input: Input1; result: undefined };
+    "default:allocate-port": { input: Input2; result: Result2 };
+  }
+}
+```
+
+Añade `invoke.generated.ts` al `include` del `tsconfig.json` del proyecto, o el compilador nunca
+lo lee. Un schematic que no declara Result tiene `result: undefined`.
+
+Con el registro en su sitio, una llamada por un nombre de la lista queda tipada:
+
+```ts title="en el factory del padre"
+const { port } = await invoke("default:allocate-port");
+await invoke("default:add-route", { name: input.name });
+```
+
+- La llamada se resuelve con el tipo del Result del hijo, así que `port` es un `number` sin cast.
+- Las entradas deben coincidir con el tipo Input del hijo. Una entrada errónea o que falta, o una
+  clave desconocida como `{ nme: "about" }`, no compila.
+- `inputs` se puede omitir solo cuando todas las entradas del hijo son opcionales.
+- Cualquier otro nombre, incluido uno mal escrito como `"default:alocate-port"` o un nombre
+  guardado en una variable `string`, acepta cualquier entrada y se resuelve con `unknown`, como
+  antes. Usar ese `unknown` como un valor tipado, por ejemplo desestructurar `port`, no compila.
+  La llamada en sí compila y falla en tiempo de ejecución como un schematic desconocido.
+
+Vuelve a ejecutar el codegen después de añadir un schematic o cambiar un `schema.json`. El codegen
+reescribe el registro solo cuando todas las entradas salen bien, así que una ejecución fallida
+conserva el archivo anterior. En modo proyecto también rechaza:
+
+- una entrada cuyo nombre de colección o de schematic está vacío o contiene `:`, ya que un nombre
+  calificado lleva exactamente un `:`;
+- un directorio registrado en dos entradas con roles distintos. Falla la segunda entrada, y su
+  diagnóstico nombra la primera.
+
+El modo de un solo schematic (`npx pbuilder-codegen <schematic-directory>`) no escribe registro,
+y los schematics de otras librerías todavía no se tipan. Consulta
+[Generación de tipos](/es/guides/type-generation/#el-registro-de-invoke).
 
 ## Qué schematics puedes invocar
 
@@ -271,6 +333,8 @@ workspace. Accede al workspace con los verbos del SDK, `find` y `glob`.
 - Una evaluación invocada corre en solo lectura: sus ediciones se descartan aunque termine bien.
 - Cuando un hijo falla por una razón que el engine no puede clasificar, el padre solo ve
   `the child schematic failed`; el mensaje propio del hijo está en el log del runner.
+- El `invoke` tipado cubre solo los schematics locales del Manifest. Un nombre fuera del registro
+  se resuelve con `unknown`.
 
 ## Siguientes pasos
 

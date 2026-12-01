@@ -171,6 +171,26 @@ Not supported:
 - Package lookup, extension inference, inheritance, URL-encoded paths, and schematics that are
   on disk but not registered. Codegen does not scan folders.
 
+### The invoke registry
+
+From `@pbuilder/sdk` 0.24.0, a project run also writes `invoke.generated.ts` next to
+`project-builder.json`. It adds each schematic it generated to the `InvokeRegistry` interface of
+`@pbuilder/sdk/commons`, keyed `collection:schematic`, with its Input and Result types, so
+[`invoke`](/guides/invoke/#type-the-call) checks a call against the child. Add the file to the
+`include` of your `tsconfig.json`.
+
+The registry is rewritten only when no entry failed, so a failed run keeps the previous one.
+Single-schematic mode writes no registry. In project mode, two more registrations fail:
+
+| Registration | Diagnostic |
+|---|---|
+| A collection or schematic name that is empty | `a collection or schematic name cannot be empty` |
+| A collection or schematic name that contains `:` | `a qualified name holds exactly one ":", so a collection or schematic name cannot contain one` |
+| A directory registered again with a different role | `registers the directory of "<first entry>" with a different role, so one directory would get two Result types` |
+
+Before 0.24.0 these registrations passed, and a directory registered twice got the types of
+whichever entry came first.
+
 ## Read the result
 
 Every project run ends with one summary line on **stdout**:
