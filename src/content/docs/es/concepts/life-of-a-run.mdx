@@ -11,8 +11,8 @@ desde fuera. [Cómo funciona](/es/concepts/how-it-works/) explica las partes inv
 (SDK, engine, CLI); esta página explica el orden en que actúan.
 
 Todas las salidas de abajo provienen de la CLI publicada (v0.19.17) y de `@pbuilder/sdk` 0.23.0,
-salvo las secciones sobre schematics invocados y sobre escrituras directas, que provienen de la
-CLI v0.20.0.
+salvo la sección sobre schematics invocados, que proviene de la CLI v0.20.0, y la de escrituras
+directas, que proviene de la CLI v0.21.1.
 
 ## Del comando al Run
 
@@ -170,8 +170,9 @@ que añadió una línea a `kept.txt` de esa forma dejó sin cambios el `kept.txt
 
 Una ruta absoluta dentro del workspace sí llega al disco. La misma factory, añadiendo a la ruta
 absoluta de `kept.txt`, modificó el archivo, y el Run informó `✓ done — no changes`. Una
-escritura así esquiva el Staging Tree y no forma parte del Plan, por lo que no puedes
-previsualizarla con un Dry Run. Expresa cada cambio como un verbo. Para listar lo que una
+escritura así esquiva el Staging Tree y no forma parte del Plan, por lo que un Dry Run no la
+muestra. Aun así ocurre en un Dry Run: con `--dry-run`, la misma factory modificó `kept.txt`
+mientras el comando imprimía `dry run: nothing is written to the workspace`. Expresa cada cambio como un verbo. Para listar lo que una
 factory tiene en cola, consulta [Directivas pendientes](/es/guides/pending-directives/).
 
 Como el runner arranca fuera del workspace, el engine le pasa a `@pbuilder/sdk` 0.22.0 y
