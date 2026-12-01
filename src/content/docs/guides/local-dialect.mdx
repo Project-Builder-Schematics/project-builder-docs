@@ -154,6 +154,21 @@ export const find = ini.find;
 export const astLibrary = library;
 ```
 
+### Op names
+
+An op cannot take the name of a handle verb: `then`, `path`, `read`, `raw`, `modify`, `inspect`,
+`replaceContent`, `rename`, `move`, `copy` or `remove`. `defineDialect` throws when one of its
+`ops` has such a name, and so does `withOps` from `@pbuilder/sdk/dialect` when an op pack it
+composes has one. The dialect is never built. For an op named `path`, the error reads:
+
+```text
+op-pack composition failed: op "path" collides with a reserved handle verb
+```
+
+Rename the op. `path` became a reserved name in `@pbuilder/sdk` 0.25.0, when every handle gained
+a [`path` field](/reference/mutation-verbs/#a-handles-path), so a dialect with an op named `path`
+that worked on 0.24.0 throws from 0.25.0 on.
+
 ### `conformance.ts`
 
 `conformance.ts` is the conformance fixture. `builder sync` runs it before it records the dialect

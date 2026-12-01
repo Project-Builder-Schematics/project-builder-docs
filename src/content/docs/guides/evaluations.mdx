@@ -24,9 +24,12 @@ Manifest tells them apart.
   schematic.
 - `@pbuilder/sdk` 0.24.0 and the `builder` CLI v0.24.0 or later to read files up to 8 MiB and to
   catch a read over that cap; see [Files over the read cap](#files-over-the-read-cap).
+- `@pbuilder/sdk` 0.25.0 and the `builder` CLI v0.24.0 or later to read the path of a handle; see
+  [List the files with glob](#list-the-files-with-glob).
 
 Every output below comes from `builder` v0.20.1 and `@pbuilder/sdk` 0.23.0, except the section on
-files over the read cap, which comes from `builder` v0.24.0 and `@pbuilder/sdk` 0.24.0.
+files over the read cap, which comes from `builder` v0.24.0 and `@pbuilder/sdk` 0.24.0. The
+section on `glob` shows no command output.
 
 ## Create the schematic
 
@@ -110,9 +113,8 @@ export default async (input: Input): Promise<Result> => {
 };
 ```
 
-The factory lists its files itself because a handle from `glob` does not expose its path yet. To
-put a `path` on a finding, know the path and open the file with `find(path)`. See
-[Limits](#limits).
+This factory names its files. To check every file that matches a pattern instead, list them with
+`glob`; see [List the files with glob](#list-the-files-with-glob).
 
 ### The fields of a finding
 
@@ -125,6 +127,53 @@ put a `path` on a finding, know the path and open the file with `find(path)`. Se
 | `range` | no | A 1-based position in the file: `{ start: { line, column }, end?: { line, column } }`. |
 | `fix` | no | The schematic that would fix the finding, `{ schematic: "collection:name", inputs? }`. `builder validate` prints it as given. From CLI v0.20.1, a schematic the Manifest does not have also adds the warning `warn_fix_schematic_unresolved`. |
 | `source` | set by the SDK | The evaluation's qualified name, `collection:schematic`. A finding that sets it fails the run. |
+
+## List the files with glob
+
+From `@pbuilder/sdk` 0.25.0, every handle has a read-only `path`: the workspace-relative path its
+ops act on. A handle from `glob` carries the path that `glob` listed, so an evaluation can list
+its files with `glob` and put each handle's `path` on the finding it reports. Use it when the rule
+covers every file that matches a pattern rather than a fixed list:
+
+```ts title="schematics/no-todo/factory.ts"
+import { glob } from "@pbuilder/sdk/commons";
+import type { Input, Result } from "./schema.generated.ts";
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const file of await glob("src/**/*.ts")) {
+    const text = await file.read();
+    if (text?.includes("TODO")) {
+      items.push({ rule: "no-todo", message: "a TODO is left", severity: "error", path: file.path });
+    }
+  }
+  return { items };
+};
+```
+
+`glob` returns its handles ordered by path, and an empty array when no file matches. Each
+dialect's `glob`, such as `glob` from `@pbuilder/sdk/typescript`, returns handles that carry
+`path` the same way.
+
+In an evaluation, the SDK narrows every `glob` result to the scope of the run: what `--include`
+names, less what `--exclude` names. Without either flag nothing is narrowed. A file outside the
+scope is never listed, so the factory never reads it. With `src/a.ts`, `src/a.test.ts` and
+`lib/b.ts` in the workspace and `--exclude='**/*.test.ts'`, `glob("src/**")` returns only the
+handle of `src/a.ts`, and a finding on it carries `"path":"src/a.ts"`.
+
+`find` is not narrowed. A path passed to `find` is read even when it falls outside the scope,
+and a finding on it is then dropped from the report.
+
+What `path` holds:
+
+- On a handle from `find`, the path as you passed it. It is not normalized, so
+  `find("./src/a.ts").path` is `"./src/a.ts"`.
+- On a handle from `glob`, the workspace-relative path that `glob` listed, such as `src/a.ts`.
+- Inside a dialect's `.inspect()`, the AST keeps the file name the dialect parses under. Read the
+  path from the handle, not from the AST.
+
+[A handle's path](/reference/mutation-verbs/#a-handles-path) lists what `path` holds on the
+handles the write verbs return.
 
 ## Query a C# file
 
@@ -338,8 +387,6 @@ These hold for the SDK and CLI versions above.
   another file returns `any`.
 - An evaluation may call any verb, but its edits never land: `builder validate` never writes,
   and an invoked evaluation's edits are discarded.
-- A handle from `glob` does not expose its path yet (sdk#305). To put `path` on a finding, list
-  the paths yourself and open each with `find(path)`.
 - `builder new schematic` has no `--role` flag yet (cli#269). Add the role to
   `project-builder.json` and rerun `npx pbuilder-codegen`.
 - Codegen requires a `label` on every input and fails with `property "x" is missing a label`

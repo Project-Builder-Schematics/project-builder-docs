@@ -353,6 +353,38 @@ que creaste antes en el mismo run ve el contenido en staging. Esa relectura perm
 un schematic haga ediciones idempotentes y conscientes del contenido en lugar
 de sobrescrituras a ciegas.
 
+## La ruta de un handle
+
+Desde `@pbuilder/sdk` 0.25.0, todo handle tiene un campo `path` de solo lectura: la ruta relativa
+al workspace sobre la que actúan sus ops. Lo llevan tanto los handles de commons como los de los
+dialectos. Leer `path` no lee ningún archivo ni programa nada. Úsalo para nombrar el archivo al
+que apunta un handle, por ejemplo en el hallazgo de una evaluación (consulta
+[Listar los archivos con glob](/es/guides/evaluations/#listar-los-archivos-con-glob)).
+
+| De dónde viene el handle | Qué contiene `path` |
+|---|---|
+| `find(path)` | La ruta tal como la pasaste, sin normalizar |
+| `glob(pattern)` | La ruta relativa al workspace que listó `glob` |
+| `create`, `replaceContent`, `rename`, `move`, `copy` | La ruta en la que escribe el verbo |
+| Un handle que renombra, mueve o copia su archivo | La ruta nueva, sobre la que actúa su siguiente op |
+
+```ts
+import { create, find, glob, move, rename } from "@pbuilder/sdk/commons";
+
+find("src/a.ts").path;                                  // "src/a.ts"
+find("./src/a.ts").path;                                // "./src/a.ts"
+create("src/new.ts", { template: "x", options: {} }).path; // "src/new.ts"
+rename("lib/b.ts", "c.ts").path;                        // "lib/c.ts"
+move("README.md", "docs").path;                         // "docs/README.md"
+find("src/new.ts").rename("renamed.ts").path;           // "src/renamed.ts"
+(await glob("**/*.ts")).map((file) => file.path);       // las rutas listadas, ordenadas por ruta
+```
+
+Dentro del `.inspect()` de un dialecto, el AST conserva el nombre de archivo con el que el
+dialecto lo analiza, así que lee la ruta del handle. `path` es un nombre reservado del handle: una
+op de dialecto llamada `path` se rechaza al construir el dialecto; consulta
+[Nombres de las ops](/es/guides/local-dialect/#nombres-de-las-ops).
+
 ## Verifica antes de mutar
 
 Los factories se re-ejecutan contra proyectos ya generados, así que las mutaciones deben ser

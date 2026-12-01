@@ -46,6 +46,12 @@ still surfaces its error contained at the run boundary instead of as an unhandle
 `await` the chain yourself when you need to sequence a read after your own write, or to observe
 a failure locally in your own `try`/`catch`.
 
+From `@pbuilder/sdk` 0.25.0, a dialect handle has a read-only `path`, as a commons handle does:
+the workspace-relative path its ops act on. `ts.find("src/index.ts").path` is `"src/index.ts"`,
+and each handle from a dialect's `glob` carries the path that `glob` listed. Inside `.inspect()`
+the AST keeps the file name the dialect parses under, so read the path from the handle. See
+[A handle's path](/reference/mutation-verbs/#a-handles-path).
+
 ### Queries
 
 Most ops write and return the handle, so they chain. A dialect can also declare queries, which
