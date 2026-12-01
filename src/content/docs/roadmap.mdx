@@ -28,6 +28,47 @@ Schematics that compose: one schematic invoking others, chaining generation into
 flows. The determinism guarantee extends across the chain: a composed run is still
 all-or-nothing and still reproducible.
 
+The first piece has shipped. With CLI v0.20.0 and `@pbuilder/sdk` 0.22.0 or later, a schematic
+can [invoke](/guides/invoke/) any schematic of the collections its Manifest defines, in real runs
+as well as in tests. Schematics of external libraries cannot be invoked yet.
+
+## Recently shipped
+
+- `invoke` in real runs (CLI v0.20.0, `@pbuilder/sdk` 0.22.0). The CLI hands the Run every
+  schematic of the Manifest's collections, so a schematic can run another one, also across
+  collections. See [Invoke another schematic](/guides/invoke/).
+- Invoking an evaluation returns its Findings to the caller, and its edits are discarded. See
+  [Write an evaluation schematic](/guides/evaluations/#invoke-an-evaluation-from-another-schematic).
+- When several schematics of one Run write a path the Run created, the last write wins instead
+  of failing with `path-collision`. A file that was already in the workspace is still protected.
+- Every runner starts in its own temporary directory, so a relative write with Node's `fs` no
+  longer reaches the workspace. `@pbuilder/sdk` 0.22.0 and later still name paths relative to
+  the workspace in their messages.
+- `@pbuilder/sdk` 0.23.0 names the missing schematic when an invoke targets one its collection
+  does not have, and names a failing factory by its folder.
+
+## Open follow-ups
+
+Work that is planned or under way and not in a released version yet:
+
+- `builder validate` with no positional keeps the findings of every evaluation that ran and names
+  each one that could not run, instead of letting one failure hide the rest. The outcome stays
+  an error with that error's exit code, never 6.
+- `builder validate` warns with `warn_fix_schematic_unresolved` when a finding's `fix` names a
+  schematic the Manifest does not have, and still reports the finding unchanged.
+- `builder new schematic --role`, so an evaluation needs no hand edit of `project-builder.json`
+  (cli#269).
+- The skill `builder init` installs teaches agents to run `builder validate` and act on findings
+  and their fixes (cli#268).
+- A handle from `glob` exposes its workspace-relative path, so a finding can carry it without
+  listing files by hand (sdk#305).
+- `create` rejects an unknown or missing option at the call, with a message that names it.
+  Today a typo such as `content` for `template` fails with an unclassified error (sdk#306).
+- The `schema.json` input contract is published, so editors show that `label` is required
+  (sdk#307).
+- Parsing a file in a dialect gets cheaper, so an evaluation over a large codebase fits in a CI
+  step (sdk#308).
+
 ## Level 3 — External schematics
 
 Consuming schematics from outside your own repository: private registries for your
