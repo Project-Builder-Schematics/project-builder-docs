@@ -73,8 +73,11 @@ manager your project already uses:
 npm install -D @pbuilder/sdk    # or: pnpm add -D / yarn add -D / bun add -d
 ```
 
-The SDK and the CLI must fit each other: `@pbuilder/sdk` 0.24.0 and 0.25.0 require the `builder`
-CLI v0.24.0 or later, because older CLIs ship an engine that rejects their larger frames. Check both
+The SDK and the CLI must fit each other: `@pbuilder/sdk` 0.24.0, 0.25.0 and 0.26.0 require the
+`builder` CLI v0.24.0 or later, because older CLIs ship an engine that rejects their larger frames.
+A factory that does not catch a read over the 8 MiB read cap fails with its own error,
+`execute_read_ceiling_exceeded`, only with SDK 0.26.0 and CLI v0.26.0 or later; older pairs
+report `engine_native_developer_fault`. Check both
 with `builder --version` and `npm ls @pbuilder/sdk`, and upgrade the CLI first.
 
 Just trying Project Builder out? You can run it without declaring the SDK in

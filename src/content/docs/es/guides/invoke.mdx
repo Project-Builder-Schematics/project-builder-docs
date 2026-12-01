@@ -267,6 +267,13 @@ invoke default:boom failed: child runner exited with code 4
 pbuilder-runner: factory at schematics/probe failed: the child schematic "default:boom" failed (exception): the child schematic failed
 ```
 
+Un hijo que lee un archivo de más de 8 MiB, el límite de lectura, sin capturar
+`ReadTooLargeError` también llega al padre como un `ChildFailedError`. Ejecutado por sí solo con
+la CLI v0.26.0 y `@pbuilder/sdk` 0.26.0, el mismo schematic falla con el código
+`execute_read_ceiling_exceeded`. Bajo un invoke, un padre que no captura el `ChildFailedError`
+falla con `engine_native_developer_fault`. Consulta
+[Cuando nada captura la lectura](/es/guides/evaluations/#cuando-nada-captura-la-lectura).
+
 Lo mismo pasa con un hijo que recibe entradas que su schema rechaza. Bajo `builder execute` falla
 con la razón `exception`, y el log tiene la línea del hijo, por ejemplo
 `invalid input: name must be string`.

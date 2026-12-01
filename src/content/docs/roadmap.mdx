@@ -99,6 +99,11 @@ turns a Coverage into a Verdict and Recommendations.
   with `glob` and puts each handle's path on a finding (`@pbuilder/sdk` 0.25.0, sdk#305). It
   works with CLI v0.24.0 or later. A dialect op named `path` is now refused. See
   [List the files with glob](/guides/evaluations/#list-the-files-with-glob).
+- A factory that does not catch a read over the 8 MiB read cap fails with its own error code,
+  `execute_read_ceiling_exceeded` (exit code 5), instead of the generic
+  `engine_native_developer_fault`, in `builder execute` and in `builder validate` (CLI v0.26.0,
+  `@pbuilder/sdk` 0.26.0, cli#281). See
+  [When nothing catches the read](/guides/evaluations/#when-nothing-catches-the-read).
 
 ## Open follow-ups
 

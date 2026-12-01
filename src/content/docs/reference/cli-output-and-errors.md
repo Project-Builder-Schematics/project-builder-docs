@@ -203,6 +203,7 @@ A failed `init` leaves the outputs written before the failure on disk. Once fixe
 | `execute_project_not_initialized` | 3 | project-builder.json exists but could not be parsed | Note: edit `project-builder.json` to fix the JSON syntax error |
 | `execute_project_not_initialized` (`manifest_unreadable`) | 3 | project-builder.json exists but could not be read | Fix: check that `project-builder.json` is a regular file you have permission to read |
 | `execute_prompt_failed` (`terminal_unreadable`) | 1 | the answer to an --interactive prompt could not be read | Fix: pass the inputs as flags: `builder execute <collection>:<schematic> --<name>=<value>` |
+| `execute_read_ceiling_exceeded` | 5 | the schematic read a file over the read ceiling and did not catch the refusal | Fix: catch the read refusal in the schematic and skip the file, or read a smaller file. CLI v0.26.0 with `@pbuilder/sdk` 0.26.0 or later; also returned by `builder validate`. See [A read over the read cap](#a-read-over-the-read-cap) |
 | `execute_schema_invalid` | 3 | schema.json is present but could not be parsed | Note: edit `schema.json` to fix the JSON syntax error |
 | `execute_schematic_not_executable` (`schematic_role_evaluation`) | 2 | an evaluation schematic cannot be executed | Note: an evaluation schematic reads the workspace and reports findings; it never changes it. Run it with `builder validate` |
 | `execute_schematic_not_executable` (`schematic_role_lifecycle`) | 2 | a lifecycle schematic cannot be executed directly | Note: a setup or teardown schematic runs only at its lifecycle moment |
@@ -406,10 +407,18 @@ When a factory throws or returns an invalid Result, the error is `engine_native_
 
 See [Invoke another schematic](/guides/invoke/#when-an-invoke-fails) for the full behaviour.
 
-A read of a file over the engine's 8 MiB read cap (engine v0.16.0, shipped in CLI v0.24.0) rejects with `ReadTooLargeError` from `@pbuilder/sdk/commons` (SDK 0.24.0). Caught, it leaves the Run going. Uncaught, it fails the factory with this message:
+#### A read over the read cap
+
+A read of a file over the engine's 8 MiB read cap (engine v0.16.0, shipped in CLI v0.24.0) rejects with `ReadTooLargeError` from `@pbuilder/sdk/commons` (SDK 0.24.0). Caught, it leaves the Run going. Uncaught, it fails the factory, the Run writes nothing, and the command exits with code 5.
+
+With CLI v0.26.0 (engine v0.17.0) and `@pbuilder/sdk` 0.26.0 or later, the error is `execute_read_ceiling_exceeded` (reason `schematic_developer_fault`, layer `engine`), from `builder execute` and from `builder validate` alike. Its message names the path, the size and the limit: `the schematic read the file "big.txt", 9000051 bytes, over the read ceiling of 8388608 bytes, and did not catch the refusal`. Its suggestion reads `catch the read refusal in the schematic and skip the file, or read a smaller file`, and its `runner_note` and `log_path` are set as for any factory failure.
+
+With an older CLI or an older SDK, the error is `engine_native_developer_fault`, and the runner note carries this message:
 
 | `<message>` | Cause | Remedy |
 |---|---|---|
 | `the file "<path>" is <size> bytes, over the read limit of 8388608 bytes` | A read of a file larger than 8 MiB that the factory did not catch | Fix: catch `ReadTooLargeError` and skip or report the file. See [Files over the read cap](/guides/evaluations/#files-over-the-read-cap) |
 
-For example: `factory at bench/read-cost failed: the file "src/domain/bench/big.ts" is 9000051 bytes, over the read limit of 8388608 bytes`. SDK 0.24.0 needs CLI v0.24.0 or later; an older engine caps a read at 1 MiB and a wire frame at 4 MiB.
+For example: `factory at bench/read-cost failed: the file "src/domain/bench/big.ts" is 9000051 bytes, over the read limit of 8388608 bytes`. The runner note keeps this text from CLI v0.26.0 on as well. SDK 0.24.0 and later need CLI v0.24.0 or later; an older engine caps a read at 1 MiB and a wire frame at 4 MiB.
+
+A child schematic that fails on an uncaught read reaches its parent as a child failure, `the child schematic "<c:s>" failed (<reason>): <detail>`. A parent that does not catch it fails with `engine_native_developer_fault`, not `execute_read_ceiling_exceeded`. See [When nothing catches the read](/guides/evaluations/#when-nothing-catches-the-read).
