@@ -84,8 +84,23 @@ export default async (input: Input) => {
 
 Un hallazgo tiene `rule`, `message` y `severity`, que es `error` o `warning`. También puede tener
 `path` y `fix`. El `fix` nombra el schematic que arreglaría el hallazgo, como
-`{ "schematic": "colección:nombre" }`. `builder validate` lo imprime tal cual: `default:greet` no se crea en este ejemplo. Desde la CLI v0.20.1, un `fix` que nombra un schematic que el Manifest no tiene añade además el aviso `warn_fix_schematic_unresolved` (`a finding's fix names the schematic "default:greet", which does not resolve in the Manifest`), y el hallazgo se sigue informando sin cambios. Las salidas de esta página vienen de v0.19.12, así que no lo muestran. El SDK pone `source` con el nombre cualificado del
+`{ "schematic": "colección:nombre" }`. `builder validate` lo imprime tal cual: `default:greet` no se crea en este ejemplo. Desde la CLI v0.20.1, un `fix` que nombra un schematic que el Manifest no tiene añade además el aviso `warn_fix_schematic_unresolved` (`a finding's fix names the schematic "default:greet", which does not resolve in the Manifest`), y el hallazgo se sigue informando sin cambios. El SDK pone `source` con el nombre cualificado del
 schematic, así que la factory no lo define.
+
+Las demás salidas de esta página vienen de v0.19.12, así que no muestran el aviso. En v0.20.1, sin
+`default:greet` en el Manifest, el aviso se imprime en la salida estándar antes de los hallazgos:
+
+```text
+dry run: nothing is written to the workspace
+✓ done — no changes
+a finding's fix names the schematic "default:greet", which does not resolve in the Manifest
+warning no-todo docs/notes.txt — docs/notes.txt has a TODO [default:check-hello]
+error hello-content hello.txt — hello.txt must say hello (fix: default:greet) [default:check-hello]
+```
+
+Con `--output=json`, es una entrada más de `warnings`:
+`{"code":"warn_fix_schematic_unresolved","message":"a finding's fix names the schematic \"default:greet\", which does not resolve in the Manifest"}`.
+El código de salida sigue siendo 6. Cuando el Manifest tiene un schematic `greet` en `default`, el aviso desaparece.
 
 El rol también da a la factory dos inputs que no se declaran en `schema.json`: `include` y
 `exclude`. Consulta [Acota lo que se comprueba](#acota-lo-que-se-comprueba).
@@ -267,7 +282,8 @@ con 6.
 ## Errores que puedes ver
 
 Con `--output=json`, una comprobación que no puede ejecutarse pone un error tipado en `error` y
-deja `result` vacío.
+deja `result` vacío. La excepción es `builder validate` sin posicional en la CLI v0.20.1 o posterior:
+`result` sigue teniendo los hallazgos de las evaluaciones que se ejecutaron (consulta [Ejecuta todas las evaluaciones](#ejecuta-todas-las-evaluaciones)).
 
 | Código de error | Salida | Causa | Solución |
 | --- | --- | --- | --- |
