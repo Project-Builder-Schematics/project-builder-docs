@@ -131,6 +131,88 @@ skill y el bloque de referencia cuando el workspace tiene un directorio `.claude
   comando de instalación.
 - `--agent` acepta solo `claude-code`. Cualquier otro agente usa el comando de instalación.
 
+## Conectar el agente por MCP
+
+Un agente puede ejecutar `builder` en su shell, o llamar a Project Builder por MCP, el
+protocolo que usan los clientes de IA para llamar a herramientas. Por MCP cada comando es una
+herramienta con argumentos tipados, así que el agente no arma una línea de comandos ni pone
+por error un flag de la CLI después del nombre del schematic. Cada herramienta devuelve el
+mismo sobre JSON que `--output=json`. Disponible desde v0.35.0.
+
+Usa MCP cuando tu cliente lo soporte y quieras que el agente llame a los schematics
+directamente. Quédate con la shell cuando el agente ya trabaja bien con la CLI, o en CI,
+donde no hay cliente MCP.
+
+### Configurarlo para un proyecto
+
+Desde la raíz del proyecto:
+
+```sh
+builder mcp install
+```
+
+Escribe una entrada llamada `project-builder` en el archivo de proyecto de cada cliente de IA
+que encuentra en tu directorio personal: Claude Code, Cursor, Gemini CLI, Antigravity, Codex
+y OpenCode. `--client cursor` escribe solo uno. `builder init --mcp=yes` hace el mismo paso
+al crear el workspace.
+
+```text
+created /work/app/.mcp.json (claude-code)
+created /work/app/.cursor/mcp.json (cursor)
+```
+
+Reinicia el cliente. Inicia `builder mcp` en el proyecto, y el agente ve las herramientas
+`execute`, `validate`, `info`, `selection_shortlist` y las demás. Guarda los archivos en el
+repositorio si tu equipo también debe tener el servidor. Claude Code pregunta a cada persona
+antes de iniciar un servidor desde `.mcp.json`, y Codex lee `.codex/config.toml` solo en un
+proyecto en el que confías.
+
+### Configurarlo una vez para todos los proyectos
+
+```sh
+builder mcp install --global
+```
+
+Escribe los archivos de usuario, como `~/.claude.json` y `~/.cursor/mcp.json`. La entrada
+ejecuta el binario por su ruta absoluta, porque un cliente abierto desde un lanzador de
+escritorio muchas veces no tiene el `PATH` de la shell. Si tus schematics están registrados
+en otro directorio, o usas un SDK instalado fuera de `node_modules`, pásalos una vez:
+
+```sh
+builder mcp install --global --manifest ~/schematics --sdk-root ~/sdk/node_modules/@pbuilder/sdk
+```
+
+Un servidor global no sabe en qué proyecto estás, así que cada llamada lo nombra con
+`workspace`, una ruta absoluta. El esquema de la herramienta se lo indica al agente. Una
+llamada sin él falla con `execute_project_not_initialized`.
+
+### Otros clientes
+
+Para un cliente que no está en la lista, imprime el bloque y pégalo en su configuración:
+
+```sh
+builder mcp install --print
+```
+
+### Errores y límites
+
+| Código | Salida | Cuándo |
+|---|---|---|
+| `mcp_install_no_client` | 2 | No se encontró ningún cliente compatible. Pasa `--client`, o usa `--print`. |
+| `mcp_install_config_invalid` | 3 | El archivo de un cliente no se puede parsear. Queda como estaba. |
+| `mcp_install_write_failed` | 3 | El archivo de un cliente no se puede leer ni escribir. |
+
+- Los archivos de proyecto de Gemini CLI, Antigravity, Codex y OpenCode contienen la ruta
+  absoluta del proyecto en la máquina que ejecutó install.
+- El servidor hereda el entorno con el que lo inicia el cliente, incluidos
+  `BUILDER_MANIFEST` y `BUILDER_SDK_ROOT` cuando están definidos.
+- En v0.35.0, la herramienta `new_schematic` falla con `new_codegen_failed` cuando el
+  servidor arrancó fuera del workspace, que es lo habitual con `--global`. Ejecuta
+  `builder new schematic` desde una terminal.
+
+La referencia de [`builder mcp`](/es/reference/cli-commands/#builder-mcp) lista cada
+argumento de las herramientas, los archivos de los clientes y el resto de los límites.
+
 ## Cómo ejecuta un agente un schematic
 
 1. Encuentra el schematic. `builder info` lista las colecciones registradas,
