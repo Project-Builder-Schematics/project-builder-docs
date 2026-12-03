@@ -201,7 +201,9 @@ builder mcp install --print
 - The project files of Gemini CLI, Antigravity, Codex and OpenCode hold the absolute path of
   the project on the machine that ran install.
 - The server inherits the environment the client starts it with, including
-  `BUILDER_MANIFEST` and `BUILDER_SDK_ROOT` when they are set.
+  `BUILDER_MANIFEST` and `BUILDER_SDK_ROOT` when they are set. A tool call that takes
+  `manifest` overrides `BUILDER_MANIFEST`; for `describe` and `new_schematic` it must name
+  the workspace itself.
 - Before v0.35.2, the `new_schematic` tool fails with `new_codegen_failed` when the server
   started outside the workspace, which is the usual case with `--global`. Upgrade, or run
   `builder new schematic` from a terminal.

@@ -542,13 +542,14 @@ builder info --manifest=../app-schematics default
 Available from v0.21.0. Sets the selection metadata of a generator in the working directory's Collection definition: its entry in `project-builder.json` (path or inline mode) or in the collection's `collection.json`.
 
 ```sh
-builder describe <collection>:<schematic> [--title <title>] [--job <job>]... [--keyword <keyword>]... [--description <text>] [--dry-run]
+builder describe <collection>:<schematic> [--title <title>] [--job <job>]... [--keyword <keyword>]... [--description <text>] [--dry-run] [--manifest <dir>]
 ```
 
 - Each flag given replaces that whole field, and a field not given stays. `--job "list users" --job "delete users"` leaves exactly those two jobs and keeps the title and keywords. `--job` and `--keyword` repeat, one flag per item.
 - An empty value, two jobs or two keywords equal after lowercasing, trimming and collapsing whitespace, or a result without both a title and a job is refused with `describe_selection_metadata_invalid`. `describe` never clears a field, so a generator without selection metadata needs `--title` and `--job` together.
 - Only a generator carries selection metadata. An evaluation, setup or teardown schematic, and a schematic of an installed library, are refused with `describe_schematic_refused`.
-- A refused `describe` changes nothing on disk. With no flag at all it refuses with `invalid_input`, and, like `new schematic`, it refuses a named external manifest root.
+- A refused `describe` changes nothing on disk. With no flag at all it refuses with `invalid_input`.
+- Like `new schematic`, `describe` writes only the working directory's Collection definition. A manifest root named by `--manifest` or `BUILDER_MANIFEST` that is not the working directory is refused with `manifest_scoped_authoring_refused`. A `--manifest` that names the working directory overrides `BUILDER_MANIFEST`, so `builder describe --manifest . app:add-route ...` works in a shell where that variable points elsewhere.
 - `--dry-run` reports the file it would update without writing it. With `--output=json` the result carries `name`, `title`, `jobs`, `keywords`, `description`, `file` and `dryRun`.
 
 ```sh
@@ -582,6 +583,12 @@ builder sync
 
 ```sh
 builder sync --frozen
+```
+
+`--manifest <dir>` syncs the Manifest in another directory, given as the directory or as its `project-builder.json`, instead of the working directory's. The Lock is written next to that Manifest. Without the flag, sync reads `BUILDER_MANIFEST` when it is set, and the flag always wins over the variable.
+
+```sh
+builder sync --manifest ../app-schematics
 ```
 
 ## `builder validate`
@@ -719,7 +726,7 @@ With `--output=json`, the result is `{"scope": "project" | "global", "entries": 
 ### Limits
 
 - A committed project file of Gemini CLI, Antigravity, Codex or OpenCode holds the absolute `cwd` of the machine that ran install. A relative `cwd` would not help: Codex, for example, resolves it against the directory Codex started in.
-- The server inherits the environment the client starts it with. When `BUILDER_MANIFEST` or `BUILDER_SDK_ROOT` is set in that environment, every tool call uses it, as the CLI does in that shell.
+- The server inherits the environment the client starts it with. When `BUILDER_MANIFEST` or `BUILDER_SDK_ROOT` is set in that environment, every tool call uses it, as the CLI does in that shell. A tool that takes `manifest` overrides `BUILDER_MANIFEST` on each call: `describe` and `new_schematic` accept only the workspace itself, and `execute`, `validate`, `selection_dry_run`, `info` and `sync` read the directory it names.
 - Before v0.35.2, the `new_schematic` tool fails with `new_codegen_failed` when the server started outside the workspace, which is the usual case with `--global`. Upgrade, or run `builder new schematic` in a terminal from the workspace.
 
 ## Not-yet-implemented commands

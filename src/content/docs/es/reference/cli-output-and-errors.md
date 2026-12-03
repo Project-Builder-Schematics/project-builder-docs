@@ -307,8 +307,8 @@ Errores y advertencias de [`--manifest` / `BUILDER_MANIFEST`](/es/guides/externa
 | `manifest_root_untrusted` | `manifest_root_ancestor_world_writable` | 3 | a directory above the manifest root is writable by its group, or by any user without the sticky bit | Aplica `chmod o-w` (o `g-w`) a ese directorio, o mueve la raíz del manifiesto bajo un directorio en el que solo tú puedas escribir. Una raíz bajo `/tmp` cae aquí |
 | `manifest_root_untrusted` | `manifest_root_is_filesystem_root` | 3 | the filesystem root cannot be named as a manifest root | Apúntalo al directorio concreto que contiene `project-builder.json` |
 | `manifest_root_untrusted` | `manifest_root_is_home_directory` | 3 | your home directory cannot be named as a manifest root | Apúntalo a un directorio dentro de tu home, no al home en sí |
-| `manifest_root_unsupported_command` | `manifest_root_command_unsupported` | 2 | this command does not support --manifest | `--manifest` solo se admite en `execute`, `info` y `new schematic` |
-| `manifest_scoped_authoring_refused` | `manifest_scoped_authoring_refused` | 2 | new schematic refuses to author under a named external manifest root | Haz `cd` a ese directorio y ejecuta `builder new schematic` allí |
+| `manifest_root_unsupported_command` | `manifest_root_command_unsupported` | 2 | this command does not support --manifest | `--manifest` solo se admite en `execute`, `validate`, `selection dry-run`, `info`, `describe`, `sync` y `new schematic` |
+| `manifest_scoped_authoring_refused` | `manifest_scoped_authoring_refused` | 2 | new schematic refuses to author under a named external manifest root | Haz `cd` a ese directorio y ejecuta el comando (`builder new schematic` o `builder describe`) allí |
 | `collection_absolute_path` | `collection_path_absolute` | 3 | a manifest-registered path must be relative to the manifest's own root | Haz que el `path` registrado sea relativo a la raíz del manifiesto |
 
 | Advertencia | Significado |
