@@ -24,6 +24,7 @@ Run `builder --help` for the top-level listing, or `builder <command> --help` fo
 | [`builder remove`](#not-yet-implemented-commands) | — | Not implemented | Remove a generated artefact from the project workspace |
 | [`builder sync`](#builder-sync) | — | Available | Resolve what the Manifest declares and write the Lock |
 | [`builder validate`](#builder-validate) | — | Available | Check that the workspace is aligned with its schematics |
+| [`builder mcp`](#builder-mcp) | — | Available | Serve every command as an MCP tool over stdio, and write the server's entry into AI clients |
 
 ## Global flags
 
@@ -67,7 +68,7 @@ A successful `init` produces:
 
 Every `init` that gives guidance (that is, without `--no-skill`) also reports `npx skills add Project-Builder-Schematics/project-builder-skills@v<version>`, where `<version>` is the version of the CLI that runs, in its text output and as `install_command` in the JSON result. The command installs the same skill for any agent, and `init` reports it whether or not it wrote the Claude Code skill. See [Use Project Builder with AI coding agents](/guides/ai-agents/#install-the-skill-for-another-agent).
 
-After the writes, `init` invokes your detected package manager to install the SDK (with a 120-second timeout), unless `--no-install` or `--no-sdk-dependency` is set. `init` never prompts unless you pass `--interactive`: with it, on a terminal and with `--mcp` unset, it asks about MCP server setup, and an affirmative reply prints setup instructions.
+After the writes, `init` invokes your detected package manager to install the SDK (with a 120-second timeout), unless `--no-install` or `--no-sdk-dependency` is set. `init` never prompts unless you pass `--interactive`: with it, on a terminal and with `--mcp` unset, it asks about MCP server setup. With `--mcp=yes`, or a yes to that question, `init` runs the same setup as [`builder mcp install`](#builder-mcp) for the project: it writes the server's entry into the project file of each AI client found in your home directory and reports those files as `mcp` in the JSON result. When it finds no client, it shows the command that starts the server and an `mcpServers` block to paste, as `mcp_print`, and `init` still succeeds.
 
 The outputs are written in the order above. If a later step fails, earlier outputs stay on disk, because there is no whole-init rollback. Fix the cause and re-run with `--force`.
 
@@ -110,7 +111,7 @@ These guarantees cover the CLI's own edit. The install step that follows, and an
 | `--skip-types-script` | Do not add the `generate:types` script. When omitted, it takes the value of `--no-sdk-dependency`; an explicit value, such as `--skip-types-script=false`, always wins. |
 | `--agent=claude-code` | Write the Claude Code skill even when the workspace has no `.claude/` directory and no `CLAUDE.md`. `claude-code` is the only accepted value: any other value fails with `init_agent_unsupported` before anything is written, and the suggestion names `npx skills add Project-Builder-Schematics/project-builder-skills`. Combined with `--no-skill` it fails with `invalid_input`, because the two contradict each other. |
 | `--no-skill` | Skip the agent guidance only: the skill artefact set, the install command in the report and the AGENTS/CLAUDE reference block. The SDK dev-dependency and `generate:types` follow `--no-sdk-dependency`, the install follows `--no-install`, and MCP follows `--mcp`. Earlier releases also skipped the SDK dev-dependency with `--no-skill`, so a script that ran `builder init --no-skill` to leave `package.json` untouched must now add `--no-sdk-dependency`. |
-| `--mcp=<yes\|no\|prompt>` | Control the MCP setup prompt. Default: `prompt` with `--interactive` on a terminal, otherwise `no`. `--mcp=prompt` asks by itself and needs a terminal: without one, `init` fails with `init_prompt_needs_terminal`. |
+| `--mcp=<yes\|no\|prompt>` | Set up the MCP server: `yes` runs `builder mcp install` for the project. Default: `prompt` with `--interactive` on a terminal, otherwise `no`. `--mcp=prompt` asks by itself and needs a terminal: without one, `init` fails with `init_prompt_needs_terminal`. |
 | `--publishable` | Reserved. It currently returns the `init_not_implemented` error. |
 
 ### Package setup flags
@@ -137,8 +138,11 @@ With `--dry-run`, `init` writes nothing and installs nothing:
 
 ```sh
 # Standard init — project-builder.json + schematics/ + skill artefact set +
-# AGENTS/CLAUDE marker + npm install + prompt for MCP setup
+# AGENTS/CLAUDE marker + npm install (never prompts)
 builder init
+
+# Same, and write the MCP server's entry into each AI client found
+builder init --mcp=yes
 
 # Init a sibling directory
 builder init ./my-new-workspace
@@ -632,6 +636,92 @@ With `--output=json`, `result` holds the role and the Plan or the findings:
 | 5 | The schematic failed while running. |
 
 When the check cannot run, validate exits with the code of the error, never 6.
+
+## `builder mcp`
+
+Available from v0.35.0. `builder mcp` starts an MCP server over stdio, so an AI client such as Claude Code, Cursor or Codex can call Project Builder's commands as tools instead of running them in a shell. `builder mcp install` writes the server's entry into the client's configuration. See [Connect the agent over MCP](/guides/ai-agents/#connect-the-agent-over-mcp) for when to use it.
+
+```sh
+builder mcp [--global]
+builder mcp install [--client <name>] [--global] [--manifest <dir>] [--sdk-root <dir>] [--print]
+```
+
+### Tools
+
+The server serves one tool per command, named after the command path with `_` between words: `execute`, `validate`, `info`, `describe`, `sync`, `init`, `add`, `remove`, `new_schematic`, `new_collection`, `selection_shortlist` and `selection_dry_run`. Each tool calls the use case its command calls.
+
+- A tool takes the command's flags as arguments, with `_` in place of `-` (`dry_run`, `sdk_root`), and its positional as `name`. `execute`, `validate` and `selection_dry_run` take the schematic's inputs as an `inputs` object: a string or a number becomes `--<key>=<value>`, `true` becomes `--<key>`, `false` becomes `--no-<key>`, an array repeats the flag and `null` is left out. An unknown argument fails with `cli_unknown_flag`.
+- A tool returns the envelope the command prints under `--output=json`, both as text and as `structuredContent`. It is an error (`isError`) exactly when the command would exit non-zero, and the error carries the same code.
+- No tool prompts. `--interactive`, `--non-interactive`, `--strict`, `--force`, `--auto-install` and `--mcp=prompt` have no argument. A call that misses required inputs fails as `execute` does without a terminal, and the error names the inputs.
+- Every tool takes `workspace`, an absolute path. Without it, the workspace is the directory the server started in. A server started with `--global` requires it: a call without it fails with `execute_project_not_initialized`.
+- The skills are not served as tools. `builder init` writes them as files.
+
+### `builder mcp install`
+
+`builder mcp install` writes an entry named `project-builder` into each supported client found under your home directory. `--client <name>` picks one client, whether it is found or not.
+
+| Client (`--client`) | Project file | User file (`--global`) | Found when this exists under the home directory |
+|---|---|---|---|
+| Claude Code (`claude-code`) | `.mcp.json` | `~/.claude.json` | `.claude.json` or `.claude/` |
+| Cursor (`cursor`) | `.cursor/mcp.json` | `~/.cursor/mcp.json` | `.cursor/` |
+| Gemini CLI (`gemini`) | `.gemini/settings.json` | `~/.gemini/settings.json` | `.gemini/settings.json` |
+| Antigravity (`antigravity`) | `.agents/mcp_config.json` | `~/.gemini/config/mcp_config.json` | `.gemini/antigravity/` |
+| Codex (`codex`) | `.codex/config.toml` | `~/.codex/config.toml` | `.codex/` |
+| OpenCode (`opencode`) | `opencode.json` | `~/.config/opencode/opencode.json` | `.config/opencode/` |
+
+- By default it writes the project files, run from the project root. The entry runs `builder mcp` from the `PATH`. For Gemini CLI, Antigravity, Codex and OpenCode the entry also sets `cwd` to the project's absolute path.
+- `--global` writes the user files instead. The entry runs the binary by its absolute path as `builder mcp --global`, because a client started from a desktop launcher often has no shell `PATH`. `--manifest` and `--sdk-root` are stored in the entry's environment as `BUILDER_MANIFEST` and `BUILDER_SDK_ROOT`.
+- A file shared with other settings keeps every other key, its comments and its byte order mark. In a Codex `config.toml` only the `[mcp_servers.project-builder]` table and its subtables are replaced.
+- Running install again is safe. It reports each file as `created`, `updated` or `unchanged`.
+- Codex loads a project's `.codex/config.toml` only for a project you trust, so writing that file warns with `warn_mcp_codex_untrusted`. Claude Code asks before it starts a server from a project's `.mcp.json`.
+- `--print` writes nothing. It shows the command that starts the server and an `mcpServers` block to paste into any other client.
+
+Restart the client after install so it starts the server.
+
+```sh
+# Project files of every client found
+builder mcp install
+
+# Cursor only
+builder mcp install --client cursor
+
+# Every project, with schematics registered in another directory
+builder mcp install --global --manifest ~/schematics
+
+# Show the block to paste, write nothing
+builder mcp install --print
+```
+
+With `--output=json`, the result is `{"scope": "project" | "global", "entries": [{"client", "file", "action"}]}`, or `{"command", "mcpServers"}` with `--print`:
+
+```json
+{
+  "result": {
+    "scope": "project",
+    "entries": [
+      { "client": "claude-code", "file": "/work/app/.mcp.json", "action": "created" },
+      { "client": "cursor", "file": "/work/app/.cursor/mcp.json", "action": "created" }
+    ]
+  },
+  "warnings": []
+}
+```
+
+### Errors
+
+| Code | Exit | When |
+|---|---|---|
+| `mcp_install_no_client` | 2 | No supported client was found under the home directory. Pass `--client`, or use `--print` and paste the block. |
+| `mcp_install_config_invalid` | 3 | A client's configuration file cannot be parsed. The file is left as it was. |
+| `mcp_install_write_failed` | 3 | A client's configuration file cannot be read or written. |
+| `invalid_input` | 2 | `--client` names a client that is not in the table above. |
+
+### Limits
+
+- A committed project file of Gemini CLI, Antigravity, Codex or OpenCode holds the absolute `cwd` of the machine that ran install. A relative `cwd` would not help: Codex, for example, resolves it against the directory Codex started in.
+- The server inherits the environment the client starts it with. When `BUILDER_MANIFEST` or `BUILDER_SDK_ROOT` is set in that environment, every tool call uses it, as the CLI does in that shell.
+- In v0.35.0, the `new_schematic` tool fails with `new_codegen_failed` when the server started outside the workspace, which is the usual case with `--global`. Run `builder new schematic` in a terminal from the workspace instead.
+- In v0.35.0, a multiline array or string inside the managed Codex table makes install fail with a parse error, and the file is left as it was. A CRLF file gets the entry with LF line endings. `init --dry-run --mcp=yes` does not list the client files, `--print` ignores `--client`, and `init --mcp=yes` fails after its own writes when a client file cannot be parsed.
 
 ## Not-yet-implemented commands
 
