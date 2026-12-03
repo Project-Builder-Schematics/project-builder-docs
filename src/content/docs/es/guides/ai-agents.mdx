@@ -44,12 +44,21 @@ que repites y deja que el agente los ejecute.
 ## Preparar tu proyecto para un agente
 
 Ejecuta `builder init` en tu repositorio. Además de `project-builder.json` y la carpeta
-`schematics/`, escribe dos cosas para los agentes:
+`schematics/`, entrega guía al agente, y lo que escribe depende del agente que usa tu
+workspace.
+
+En un workspace de Claude Code, `init` escribe dos cosas:
 
 - Una skill en `.claude/skills/pbuilder/`: `SKILL.md` dirige al agente a `use.md`
   (ejecutar un schematic), `choose.md` (elegir uno) y `create.md` (crear uno).
-- Un bloque de referencia en `AGENTS.md`, o en `CLAUDE.md` cuando ese es el archivo que
-  usa tu proyecto, para que el agente sepa que la skill existe.
+- Un bloque de referencia en `AGENTS.md`, para que el agente sepa que la skill existe. Si
+  `AGENTS.md` no existe y `CLAUDE.md` sí, el bloque va en `CLAUDE.md`. Si no existe ninguno,
+  `init` crea `AGENTS.md`.
+
+Un workspace cuenta como de Claude Code cuando su raíz tiene un directorio `.claude/` o un
+archivo `CLAUDE.md`, o cuando pasas `--agent claude-code`. En cualquier otro workspace
+`init` no escribe archivos de skill. Igual escribe el bloque de referencia, y el bloque
+nombra el comando de instalación de la sección siguiente en lugar de un archivo de skill.
 
 Cuando el agente ejecuta `init` por su cuenta, pide JSON. `init` nunca muestra prompts
 salvo que pases `--interactive`:
@@ -62,6 +71,67 @@ Agrega `--dry-run` para ver cada escritura planificada sin tocar el disco. Consu
 [`builder init`](/es/reference/cli-commands/#builder-init) para todos los flags, y
 [Evaluar sin adoptar el SDK](/es/guides/evaluate-without-sdk/) para probarlo sin cambiar
 `package.json`.
+
+### Instalar la skill para otro agente
+
+Cada ejecución de `init` informa el comando que instala la misma skill para cualquier
+agente, haya escrito o no la skill de Claude Code:
+
+```sh
+npx skills add Project-Builder-Schematics/project-builder-skills@v<version>
+```
+
+`<version>` es la versión de la CLI que se ejecuta. La salida de texto imprime el comando
+después de `To install the skill for any agent:`, y el resultado JSON lo incluye como
+`install_command`. `npx skills` pregunta en qué agentes instalar. Para un agente que no
+lista, pasa `--agent universal`, que instala en `.agents/skills/pbuilder`.
+
+<Aside type="caution" title="Aún no publicado">
+El repositorio `project-builder-skills` aún no está publicado, así que este comando no funciona hoy.
+</Aside>
+
+### Elegir qué escribe `init`
+
+| Flag | Efecto |
+|---|---|
+| `--agent claude-code` | Escribe la skill de Claude Code aunque el workspace no tenga un directorio `.claude/` ni un `CLAUDE.md`. Es el único valor aceptado. |
+| `--no-skill` | Omite los archivos de skill, el comando de instalación del reporte y el bloque de referencia. |
+
+`--no-skill` omite solo la guía para agentes. La dev-dependency `@pbuilder/sdk` y el script
+`generate:types` siguen a `--no-sdk-dependency`, la instalación sigue a `--no-install` y la
+configuración de MCP sigue a `--mcp`. Las versiones anteriores también omitían la
+dev-dependency del SDK con `--no-skill`, así que un script que ejecutaba
+`builder init --no-skill` para dejar `package.json` intacto ahora debe agregar
+`--no-sdk-dependency`.
+
+```sh
+# Escribe la skill de Claude Code en un workspace que aún no tiene .claude/ ni CLAUDE.md
+builder init --agent claude-code
+
+# Sin guía para agentes y sin cambios en package.json
+builder init --no-skill --no-sdk-dependency
+```
+
+El reporte de éxito lista lo que escribió `init`. `init --dry-run` planifica los archivos de
+skill solo cuando una ejecución real los escribiría.
+
+Para refrescar la skill tras actualizar la CLI, ejecuta `builder init --force`: reescribe la
+skill y el bloque de referencia cuando el workspace tiene un directorio `.claude/`.
+`builder skill update` ya no existe.
+
+### Errores
+
+| Código | Exit | Cuándo |
+|---|---|---|
+| `init_agent_unsupported` | 2 | `--agent` tiene un valor distinto de `claude-code`. No se escribe nada, y la sugerencia nombra `npx skills add Project-Builder-Schematics/project-builder-skills`. |
+| `invalid_input` | 2 | `--agent` se combina con `--no-skill`, que se contradicen. |
+
+### Límites
+
+- `init` detecta Claude Code solo por `.claude/` o `CLAUDE.md` en la raíz del workspace. Si
+  configuras Claude Code solo fuera del workspace, pasa `--agent claude-code` o usa el
+  comando de instalación.
+- `--agent` acepta solo `claude-code`. Cualquier otro agente usa el comando de instalación.
 
 ## Cómo ejecuta un agente un schematic
 

@@ -56,7 +56,7 @@ Once `@pbuilder/sdk` is installed, editors with JSON schema support (VS Code, Je
 | `glob` | object | `{ "exclude": [".git/**", "node_modules/**"] }` | `exclude` lists glob patterns whose files `glob` from `@pbuilder/sdk/commons` never returns. `init` adds `node_modules/**` only when the workspace has a `package.json`. |
 | `dependencies` | object | not written | The former name of `externals`. `init --force` moves it to `externals` with its values unchanged. `builder sync` then rejects a string value (`"externals" must be an object of declarations keyed by package name`), so rewrite each entry in the `externals` shape. |
 | `settings` | object | the defaults below | See [`settings`](#settings). |
-| `skill` | object | `{ "enabled": true, "path": ".claude/skills/pbuilder/SKILL.md" }` | The agent skill `init` installs. `enabled` is `false` after `init --no-skill`. |
+| `skill` | object | `{ "enabled": true, "path": ".claude/skills/pbuilder/SKILL.md" }` | The agent skill `init` installs. `enabled` is `true` only when `init` wrote the skill files, so it is `false` after `init --no-skill` and in a workspace that does not use Claude Code. |
 | `sdk` | object | not written | See [`sdk`](#sdk). |
 
 Keys the CLI does not know are kept as they are, including on `init --force`, so you can store your own data at the top level.

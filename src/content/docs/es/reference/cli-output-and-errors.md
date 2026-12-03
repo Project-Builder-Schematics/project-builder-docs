@@ -146,6 +146,7 @@ Registro completo de códigos de error, agrupados por área. Cuando un código c
 | Código | Salida | Mensaje | Remedio |
 |---|---|---|---|
 | `init_agent_file_ambiguous` | 2 | both AGENTS.md and CLAUDE.md already contain the pbuilder skill marker — ambiguous which file to update | Fix: ejecuta con `--force` para refrescar el bloque marcador en ambos archivos; o elimina el marcador de uno de los archivos manualmente y re-ejecuta |
+| `init_agent_unsupported` | 2 | --agent accepts only claude-code, the one agent init writes a skill for | Fix: instala la skill para cualquier otro agente con: `npx skills add Project-Builder-Schematics/project-builder-skills` |
 | `init_config_exists` | 2 | project-builder.json already exists | Fix: ejecuta con `--force` para actualizar de forma segura — las colecciones, dependencias y settings existentes se preservan; o elimina `project-builder.json` manualmente y re-ejecuta |
 | `init_dir_not_empty` | 2 | target directory is not empty | Fix: ejecuta con `--force` para inicializar de todos modos |
 | `init_install_failed` | 3 | package manager install failed | Fix: usa `--no-install` para omitir el paso de instalación y ejecutarlo manualmente más tarde; o re-ejecuta con `--verbose` para ver la salida completa del subproceso |
@@ -154,6 +155,7 @@ Registro completo de códigos de error, agrupados por área. Cuando un código c
 | `init_package_manager_not_found` | 3 | package manager not found | Fix: ejecuta con `--package-manager` para seleccionar uno explícitamente |
 | `init_prompt_needs_terminal` | 2 | --mcp=prompt needs a terminal to ask about MCP setup | Fix: pasa `--mcp=yes` o `--mcp=no` |
 | `init_skill_exists` | 2 | skill artefact set already exists (`.claude/skills/pbuilder/`) | Fix: ejecuta con `--force` para sobrescribir el conjunto completo de artefactos de skill |
+| `invalid_input` | 2 | --agent and --no-skill contradict each other | Fix: quita `--agent` para no escribir la skill, o quita `--no-skill` para escribirla |
 | `invalid_input` | 2 | package.json is not valid JSON | Fix: corrige los errores de sintaxis de `package.json` y re-ejecuta |
 | `invalid_input` | 2 | package.json `<field>` field is not a valid string map | Note: corrige el campo `devDependencies` o `scripts` (por ejemplo, un valor `null`) y re-ejecuta. Ver [Ediciones de `package.json`](/es/reference/cli-commands/#ediciones-de-packagejson) |
 

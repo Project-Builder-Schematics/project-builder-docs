@@ -146,6 +146,7 @@ Complete registry of error codes, grouped by area. Where one code covers several
 | Code | Exit | Message | Remedy |
 |---|---|---|---|
 | `init_agent_file_ambiguous` | 2 | both AGENTS.md and CLAUDE.md already contain the pbuilder skill marker — ambiguous which file to update | Fix: run with `--force` to refresh the marker block in both files; or remove the marker from one file manually and re-run |
+| `init_agent_unsupported` | 2 | --agent accepts only claude-code, the one agent init writes a skill for | Fix: install the skill for any other agent with: `npx skills add Project-Builder-Schematics/project-builder-skills` |
 | `init_config_exists` | 2 | project-builder.json already exists | Fix: run with `--force` to safely upgrade — existing collections, dependencies, and settings are preserved; or remove `project-builder.json` manually and re-run |
 | `init_dir_not_empty` | 2 | target directory is not empty | Fix: run with `--force` to initialise anyway |
 | `init_install_failed` | 3 | package manager install failed | Fix: use `--no-install` to skip the install step and run it manually later; or re-run with `--verbose` to see the full subprocess output |
@@ -154,6 +155,7 @@ Complete registry of error codes, grouped by area. Where one code covers several
 | `init_package_manager_not_found` | 3 | package manager not found | Fix: run with `--package-manager` to select one explicitly |
 | `init_prompt_needs_terminal` | 2 | --mcp=prompt needs a terminal to ask about MCP setup | Fix: pass `--mcp=yes` or `--mcp=no` |
 | `init_skill_exists` | 2 | skill artefact set already exists (`.claude/skills/pbuilder/`) | Fix: run with `--force` to overwrite the full skill artefact set |
+| `invalid_input` | 2 | --agent cannot be combined with --no-skill | Fix: remove `--agent` or `--no-skill`; the two contradict each other |
 | `invalid_input` | 2 | package.json is not valid JSON | Fix: fix the syntax errors in `package.json` and re-run |
 | `invalid_input` | 2 | package.json `<field>` field is not a valid string map | Note: fix the `devDependencies` or `scripts` field (for example a `null` value) and re-run. See [`package.json` edits](/reference/cli-commands/#packagejson-edits) |
 
