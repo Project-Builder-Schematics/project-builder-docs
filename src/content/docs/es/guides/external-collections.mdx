@@ -176,9 +176,10 @@ manifiesto bajo `/tmp` se rechaza. Usa un directorio dentro de tu home.
 
 ## Qué se queda en el workspace
 
-- **`builder new schematic`** siempre escribe en el directorio de trabajo. Si `--manifest` o
-  `BUILDER_MANIFEST` indican otro directorio, se niega con `manifest_scoped_authoring_refused`
-  antes de escribir nada. Para crear schematics en el directorio compartido, haz `cd` a él y
+- **`builder new schematic`** y **`builder describe`** siempre escriben en el directorio de
+  trabajo. Si `--manifest` o `BUILDER_MANIFEST` indican otro directorio, se niegan con
+  `manifest_scoped_authoring_refused` antes de escribir nada. Un `--manifest` que indica el
+  directorio de trabajo tiene prioridad sobre `BUILDER_MANIFEST`. Para crear schematics en el directorio compartido, haz `cd` a él y
   ejecuta `builder new schematic` allí. El directorio compartido no tiene SDK propio, así que
   `new schematic` toma su raíz del SDK de `--sdk-root` o `BUILDER_SDK_ROOT`, igual que
   `execute`, y regenera `schema.generated.ts` desde ella. Una raíz presente pero rechazada, o

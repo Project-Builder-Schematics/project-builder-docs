@@ -172,9 +172,10 @@ On macOS and many Linux systems `/tmp` is writable by its group, so a manifest r
 
 ## What stays in the workspace
 
-- **`builder new schematic`** always writes to the working directory. If `--manifest` or
-  `BUILDER_MANIFEST` names a different directory, it refuses with
-  `manifest_scoped_authoring_refused` before writing anything. To author in the shared
+- **`builder new schematic`** and **`builder describe`** always write to the working
+  directory. If `--manifest` or `BUILDER_MANIFEST` names a different directory, they refuse
+  with `manifest_scoped_authoring_refused` before writing anything. A `--manifest` that names
+  the working directory overrides `BUILDER_MANIFEST`. To author in the shared
   directory, `cd` into it and run `builder new schematic` there. The shared directory has no
   SDK of its own, so `new schematic` takes its SDK root from `--sdk-root` or
   `BUILDER_SDK_ROOT`, the same way `execute` does, and regenerates `schema.generated.ts`

@@ -205,7 +205,9 @@ builder mcp install --print
 - Los archivos de proyecto de Gemini CLI, Antigravity, Codex y OpenCode contienen la ruta
   absoluta del proyecto en la máquina que ejecutó install.
 - El servidor hereda el entorno con el que lo inicia el cliente, incluidos
-  `BUILDER_MANIFEST` y `BUILDER_SDK_ROOT` cuando están definidos.
+  `BUILDER_MANIFEST` y `BUILDER_SDK_ROOT` cuando están definidos. Una llamada que recibe
+  `manifest` reemplaza `BUILDER_MANIFEST`; en `describe` y `new_schematic` debe indicar el
+  propio workspace.
 - Antes de v0.35.2, la herramienta `new_schematic` falla con `new_codegen_failed` cuando
   el servidor arrancó fuera del workspace, que es lo habitual con `--global`. Actualiza la
   CLI, o ejecuta `builder new schematic` desde una terminal.
