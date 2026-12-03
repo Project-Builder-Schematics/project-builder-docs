@@ -161,6 +161,14 @@ Registro completo de códigos de error, agrupados por área. Cuando un código c
 
 Un `init` fallido deja en disco las salidas escritas antes del fallo. Una vez corregida la causa, re-ejecuta con `--force`.
 
+### `builder mcp install`
+
+| Código | Salida | Mensaje | Remedio |
+|---|---|---|---|
+| `mcp_install_no_client` | 2 | no supported AI client was found | Fix: nombra el cliente con `--agent`; o ejecuta `builder mcp install --print` y pega el bloque en la configuración del cliente |
+| `mcp_install_config_invalid` | 3 | a client's configuration file cannot be parsed | Fix: corrige el archivo que nombra el error y vuelve a ejecutar install; o ejecuta `builder mcp install --print` y agrega la entrada a mano. El archivo queda como estaba |
+| `mcp_install_write_failed` | 3 | a client's configuration file cannot be read or written | Fix: revisa los permisos del archivo que nombra el error |
+
 ### `builder new`
 
 | Código | Salida | Mensaje | Remedio |

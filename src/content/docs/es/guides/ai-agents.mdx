@@ -153,7 +153,7 @@ builder mcp install
 
 Escribe una entrada llamada `project-builder` en el archivo de proyecto de cada cliente de IA
 que encuentra en tu directorio personal: Claude Code, Cursor, Gemini CLI, Antigravity, Codex
-y OpenCode. `--client cursor` escribe solo uno. `builder init --mcp=yes` hace el mismo paso
+y OpenCode. `--agent cursor` escribe solo uno. `builder init --mcp=yes` hace el mismo paso
 al crear el workspace.
 
 ```text
@@ -198,7 +198,7 @@ builder mcp install --print
 
 | Código | Salida | Cuándo |
 |---|---|---|
-| `mcp_install_no_client` | 2 | No se encontró ningún cliente compatible. Pasa `--client`, o usa `--print`. |
+| `mcp_install_no_client` | 2 | No se encontró ningún cliente compatible. Pasa `--agent`, o usa `--print`. |
 | `mcp_install_config_invalid` | 3 | El archivo de un cliente no se puede parsear. Queda como estaba. |
 | `mcp_install_write_failed` | 3 | El archivo de un cliente no se puede leer ni escribir. |
 
@@ -206,9 +206,9 @@ builder mcp install --print
   absoluta del proyecto en la máquina que ejecutó install.
 - El servidor hereda el entorno con el que lo inicia el cliente, incluidos
   `BUILDER_MANIFEST` y `BUILDER_SDK_ROOT` cuando están definidos.
-- En v0.35.0, la herramienta `new_schematic` falla con `new_codegen_failed` cuando el
-  servidor arrancó fuera del workspace, que es lo habitual con `--global`. Ejecuta
-  `builder new schematic` desde una terminal.
+- Antes de v0.35.2, la herramienta `new_schematic` falla con `new_codegen_failed` cuando
+  el servidor arrancó fuera del workspace, que es lo habitual con `--global`. Actualiza la
+  CLI, o ejecuta `builder new schematic` desde una terminal.
 
 La referencia de [`builder mcp`](/es/reference/cli-commands/#builder-mcp) lista cada
 argumento de las herramientas, los archivos de los clientes y el resto de los límites.

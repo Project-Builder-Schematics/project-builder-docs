@@ -161,6 +161,14 @@ Complete registry of error codes, grouped by area. Where one code covers several
 
 A failed `init` leaves the outputs written before the failure on disk. Once fixed, re-run with `--force`.
 
+### `builder mcp install`
+
+| Code | Exit | Message | Remedy |
+|---|---|---|---|
+| `mcp_install_no_client` | 2 | no supported AI client was found | Fix: name the client with `--agent`; or run `builder mcp install --print` and paste the block into the client's configuration |
+| `mcp_install_config_invalid` | 3 | a client's configuration file cannot be parsed | Fix: fix the file the error names and run install again; or run `builder mcp install --print` and add the entry by hand. The file is left as it was |
+| `mcp_install_write_failed` | 3 | a client's configuration file cannot be read or written | Fix: check the permissions of the file the error names |
+
 ### `builder new`
 
 | Code | Exit | Message | Remedy |
