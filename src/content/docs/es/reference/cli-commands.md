@@ -24,7 +24,6 @@ Ejecuta `builder --help` para ver el listado de nivel superior, o `builder <comm
 | [`builder remove`](#comandos-aún-no-implementados) | — | No implementado | Eliminar un artefacto generado del workspace del proyecto |
 | [`builder sync`](#builder-sync) | — | Disponible | Resolver lo que declara el Manifest y escribir el Lock |
 | [`builder validate`](#builder-validate) | — | Disponible | Comprobar que el workspace está alineado con sus schematics |
-| [`builder skill update`](#comandos-aún-no-implementados) | — | No implementado | Actualizar las skills y extensiones registradas a sus últimas versiones |
 
 ## Flags globales
 
@@ -62,11 +61,13 @@ Un `init` exitoso produce:
 
 1. **`project-builder.json`** en la raíz del proyecto, el archivo ancla del workspace (schema v1, con `$schema` apuntando al paquete del SDK instalado localmente).
 2. **`schematics/.gitkeep`**, una carpeta esqueleto para la autoría de schematics locales (que luego completa `builder new schematic`).
-3. **`.claude/skills/pbuilder/`**, el conjunto de artefactos de skill de IA incluido: `SKILL.md` (router) más `use.md`, `choose.md`, `create.md`.
-4. **Un bloque de referencia delimitado en `AGENTS.md`** (preferido) o `CLAUDE.md`, idempotente y exacto línea a línea.
+3. **`.claude/skills/pbuilder/`**, el conjunto de artefactos de skill de IA incluido: `SKILL.md` (router) más `use.md`, `choose.md`, `create.md`. Se escribe solo para un workspace que usa Claude Code: uno con un directorio `.claude/` o un archivo `CLAUDE.md`, o cuando pasas `--agent claude-code`. Para cualquier otro workspace `init` no escribe archivos de skill. Un refresco con `--force` encuentra el directorio `.claude/` que escribió antes y conserva la skill.
+4. **Un bloque de referencia delimitado en `AGENTS.md`** (preferido) o `CLAUDE.md`, idempotente y exacto línea a línea. `init` lo escribe en `AGENTS.md` cuando ese archivo existe, en `CLAUDE.md` cuando solo existe ese, y en un `AGENTS.md` nuevo cuando no existe ninguno. El bloque nombra `.claude/skills/pbuilder/SKILL.md` cuando `init` escribió la skill, y el comando de instalación de abajo cuando no la escribió.
 5. **Configuración de `package.json`**: `devDependencies["@pbuilder/sdk"]` y una entrada `scripts["generate:types"]`, cada una agregada solo cuando falta su clave. Ver [Ediciones de `package.json`](#ediciones-de-packagejson).
 
-Después de las escrituras, `init` invoca el gestor de paquetes detectado para instalar el SDK (con un timeout de 120 segundos), salvo que se indique `--no-install`, `--no-sdk-dependency` o `--no-skill`. `init` nunca hace preguntas salvo que pases `--interactive`: con él, en una terminal y sin `--mcp`, pregunta por la configuración del servidor MCP, y una respuesta afirmativa imprime las instrucciones de configuración.
+Todo `init` que da guía (es decir, sin `--no-skill`) también informa `npx skills add Project-Builder-Schematics/project-builder-skills@v<version>`, donde `<version>` es la versión de la CLI que se ejecuta, en su salida de texto y como `install_command` en el resultado JSON. El comando instala la misma skill para cualquier agente, y `init` lo informa haya escrito o no la skill de Claude Code. El repositorio `project-builder-skills` aún no está publicado, así que el comando no funciona hoy. Ver [Usar Project Builder con agentes de IA](/es/guides/ai-agents/#instalar-la-skill-para-otro-agente).
+
+Después de las escrituras, `init` invoca el gestor de paquetes detectado para instalar el SDK (con un timeout de 120 segundos), salvo que se indique `--no-install` o `--no-sdk-dependency`. `init` nunca hace preguntas salvo que pases `--interactive`: con él, en una terminal y sin `--mcp`, pregunta por la configuración del servidor MCP, y una respuesta afirmativa imprime las instrucciones de configuración.
 
 Las salidas se escriben en el orden anterior. Si un paso posterior falla, las salidas anteriores quedan en disco, porque no hay rollback de todo el `init`. Corrige la causa y vuelve a ejecutar con `--force`.
 
@@ -84,7 +85,7 @@ La edición es aditiva y sin pérdidas:
 - **Solo se agregan las claves que faltan.** Una versión del SDK que ya fijaste, o tu propio script `generate:types`, nunca se sobrescribe.
 - **Los bytes existentes se conservan.** Las entradas nuevas se insertan en el archivo tal como está: la indentación, los tabs, los finales de línea CRLF y el orden de claves en el resto del archivo no cambian, y las líneas insertadas siguen el estilo circundante. Si `package.json` no existe, `init` crea uno mínimo.
 - **Si no hay nada que agregar, el contenido queda idéntico.** Cuando ambas entradas ya existen, el contenido del archivo queda idéntico byte a byte. `init` igualmente escribe el archivo, así que no asumas que queda intacto en disco (por ejemplo, su fecha de modificación).
-- **Si no se solicita ninguna entrada, `package.json` no se toca.** Con `--no-sdk-dependency` (y su `--skip-types-script` heredado) o con `--no-skill`, `init` no lo lee, no lo crea y no lo escribe.
+- **Si no se solicita ninguna entrada, `package.json` no se toca.** Con `--no-sdk-dependency` (y su `--skip-types-script` heredado), `init` no lo lee, no lo crea y no lo escribe. `--no-skill` no cambia esto.
 
 `init` valida los campos que va a editar:
 
@@ -107,13 +108,14 @@ Estas garantías cubren la edición de la propia CLI. El paso de instalación po
 | `--no-install` | Omitir únicamente el paso de instalación del gestor de paquetes. Las entradas solicitadas de `package.json` igual se agregan; ejecuta la instalación manualmente más tarde. |
 | `--no-sdk-dependency` | No agregar `@pbuilder/sdk` a `devDependencies` y no ejecutar la instalación. Las entradas existentes se preservan, nunca se eliminan. Su valor también es el valor por defecto de `--skip-types-script`. Ver [Evaluar sin adoptar el SDK](/es/guides/evaluate-without-sdk/). |
 | `--skip-types-script` | No agregar el script `generate:types`. Si se omite, toma el valor de `--no-sdk-dependency`; un valor explícito, como `--skip-types-script=false`, siempre prevalece. |
-| `--no-skill` | Omitir el conjunto de artefactos de skill, el bloque de referencia en AGENTS/CLAUDE, toda la configuración de `package.json`, la instalación y la configuración de MCP. Úsalo cuando solo quieres `project-builder.json` + `schematics/`. |
+| `--agent=claude-code` | Escribe la skill de Claude Code aunque el workspace no tenga un directorio `.claude/` ni un `CLAUDE.md`. `claude-code` es el único valor aceptado: cualquier otro falla con `init_agent_unsupported` antes de escribir nada, y la sugerencia nombra `npx skills add Project-Builder-Schematics/project-builder-skills`. Combinado con `--no-skill` falla con `invalid_input`, porque ambos se contradicen. |
+| `--no-skill` | Omite solo la guía para agentes: el conjunto de artefactos de skill, el comando de instalación del reporte y el bloque de referencia en AGENTS/CLAUDE. La dev-dependency del SDK y `generate:types` siguen a `--no-sdk-dependency`, la instalación sigue a `--no-install` y MCP sigue a `--mcp`. Las versiones anteriores también omitían la dev-dependency del SDK con `--no-skill`, así que un script que ejecutaba `builder init --no-skill` para dejar `package.json` intacto ahora debe agregar `--no-sdk-dependency`. |
 | `--mcp=<yes\|no\|prompt>` | Controlar el prompt de configuración de MCP. Por defecto: `prompt` con `--interactive` en una terminal; si no, `no`. `--mcp=prompt` pregunta por sí solo y necesita una terminal: sin ella, `init` falla con `init_prompt_needs_terminal`. |
 | `--publishable` | Reservado. Actualmente devuelve el error `init_not_implemented`. |
 
 ### Flags de `package.json`
 
-`--no-sdk-dependency` y `--skip-types-script` deciden qué le pide `init` a `package.json`. La tabla asume una ejecución real sin `--no-install` ni `--no-skill`; "agregar" significa agregar cuando la clave falta.
+`--no-sdk-dependency` y `--skip-types-script` deciden qué le pide `init` a `package.json`. La tabla asume una ejecución real sin `--no-install`; "agregar" significa agregar cuando la clave falta.
 
 | `--no-sdk-dependency` | `--skip-types-script` | Agregar `@pbuilder/sdk` | Agregar `generate:types` | Ejecutar instalación |
 |---|---|---|---|---|
@@ -122,14 +124,14 @@ Estas garantías cubren la edición de la propia CLI. El paso de instalación po
 | `true` | omitido / `true` | No | No | No |
 | `true` | `false` | No | Sí | No |
 
-`--no-sdk-dependency=false` mantiene la configuración normal del SDK, y `--skip-types-script=false` anula el valor heredado. Esto aplica solo a estos dos flags de `init`. No es una regla general por la que un flag `--no-` niega a otro. `--no-install` quita solo la instalación de cualquier fila, y `--no-skill` omite todas las columnas.
+`--no-sdk-dependency=false` mantiene la configuración normal del SDK, y `--skip-types-script=false` anula el valor heredado. Esto aplica solo a estos dos flags de `init`. No es una regla general por la que un flag `--no-` niega a otro. `--no-install` quita solo la instalación de cualquier fila.
 
 Con `--no-sdk-dependency`, `init` imprime una advertencia con las formas de proveer un SDK: usar uno que ya esté en `node_modules/@pbuilder/sdk`, o instalarlo localmente con tu gestor de paquetes.
 
 Con `--dry-run`, `init` no escribe ni instala nada:
 
 - Lee el `package.json` real solo cuando se solicita alguna entrada, y lista únicamente las entradas que realmente faltan (por ejemplo `Would modify: package.json (generate:types)`), más la instalación cuando se ejecutaría. Los campos inválidos hacen fallar la previsualización igual que una ejecución real.
-- El conjunto de artefactos de skill y el marcador del archivo de agente siempre aparecen como creaciones/anexos planificados, sin importar lo que ya exista en disco. Tómalos como un plan: la ejecución real puede diferir.
+- El conjunto de artefactos de skill y el marcador del archivo de agente aparecen como creaciones/anexos planificados según las mismas reglas que una ejecución real: la skill solo para un workspace que usa Claude Code, el marcador sin importar lo que ya exista en disco. Tómalos como un plan: la ejecución real puede diferir.
 
 ### Ejemplos
 
@@ -153,8 +155,11 @@ builder init --interactive
 # Skip install (you'll run it manually later)
 builder init --no-install
 
-# Minimal init — only project-builder.json + schematics/ (no SKILL, no SDK)
-builder init --no-skill
+# Write the Claude Code skill in a workspace that has no .claude/ or CLAUDE.md yet
+builder init --agent claude-code
+
+# Minimal init — only project-builder.json + schematics/ (no skill, no marker, no SDK)
+builder init --no-skill --no-sdk-dependency
 
 # Evaluate without declaring the SDK — no SDK entry, no generate:types, no install
 builder init --no-sdk-dependency
@@ -637,6 +642,3 @@ Los siguientes comandos están registrados en el binario y aparecen en `builder 
 | `builder add` | Generar un nuevo artefacto (componente, módulo, servicio) dentro de un workspace de proyecto existente ejecutando un schematic. Las entradas se validan contra su JSON schema antes de que ocurra cualquier cambio en archivos. |
 | `builder remove` | Eliminar un artefacto generado del workspace del proyecto revirtiendo los cambios de archivos producidos por un `add` previo. Solo pueden eliminarse los artefactos rastreados en el manifiesto del workspace. |
 | `builder validate` | Verificar que el workspace de proyecto actual cumpla con las restricciones, reglas de estructura de archivos y definiciones de schema de su colección de schematics; termina con código distinto de cero si se encuentran violaciones. |
-| `builder skill update` | Actualizar las skills de schematics y extensiones registradas en el workspace de proyecto actual a sus últimas versiones publicadas. |
-
-`builder skill` en sí es un grupo de comandos: invocado sin subcomando imprime su ayuda y termina con código 0.

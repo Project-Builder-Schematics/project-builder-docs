@@ -21,8 +21,10 @@ you haven't.
    ```
 
    This creates `project-builder.json` (the workspace config), a `schematics/` folder, and
-   an AI skill under `.claude/skills/pbuilder/`: a command reference your coding agent
-   picks up automatically. It also installs `@pbuilder/sdk` as a dev
+   agent guidance: in a Claude Code workspace (one with a `.claude/` directory or a
+   `CLAUDE.md` file), an AI skill under `.claude/skills/pbuilder/` that is a command
+   reference your coding agent picks up automatically. For other agents, `init` prints an
+   install command instead. It also installs `@pbuilder/sdk` as a dev
    dependency, creating a `package.json` first if the folder doesn't have one.
 
 2. **Scaffold a schematic:**

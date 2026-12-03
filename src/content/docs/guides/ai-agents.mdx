@@ -42,12 +42,21 @@ let the agent run them.
 ## Set up your project for an agent
 
 Run `builder init` in your repository. Besides `project-builder.json` and the `schematics/`
-folder, it writes two things for agents:
+folder, it gives the agent guidance, and what it writes depends on the agent your workspace
+uses.
+
+In a Claude Code workspace, `init` writes two things:
 
 - A skill in `.claude/skills/pbuilder/`: `SKILL.md` routes the agent to `use.md`
   (run a schematic), `choose.md` (pick one) and `create.md` (author one).
-- A reference block in `AGENTS.md`, or in `CLAUDE.md` when that is the file your project
-  uses, so the agent knows the skill exists.
+- A reference block in `AGENTS.md`, so the agent knows the skill exists. When `AGENTS.md`
+  does not exist and `CLAUDE.md` does, the block goes into `CLAUDE.md`. When neither exists,
+  `init` creates `AGENTS.md`.
+
+A workspace counts as a Claude Code workspace when its root has a `.claude/` directory or a
+`CLAUDE.md` file, or when you pass `--agent claude-code`. In any other workspace `init`
+writes no skill files. It still writes the reference block, and the block names the install
+command from the next section instead of a skill file.
 
 When the agent runs `init` itself, ask for JSON. `init` never prompts unless you pass
 `--interactive`:
@@ -60,6 +69,66 @@ Add `--dry-run` to preview every planned write without touching the disk. See
 [`builder init`](/reference/cli-commands/#builder-init) for every flag, and
 [Evaluate without adopting the SDK](/guides/evaluate-without-sdk/) to try it without
 changing `package.json`.
+
+### Install the skill for another agent
+
+Every `init` run reports the command that installs the same skill for any agent, whether or
+not it wrote the Claude Code skill:
+
+```sh
+npx skills add Project-Builder-Schematics/project-builder-skills@v<version>
+```
+
+`<version>` is the version of the CLI that runs. The text output prints the command after
+`To install the skill for any agent:`, and the JSON result carries it as `install_command`.
+`npx skills` asks which agents to install to. For an agent it does not list, pass
+`--agent universal`, which installs to `.agents/skills/pbuilder`.
+
+<Aside type="caution" title="Not published yet">
+The `project-builder-skills` repository is not published yet, so this command does not work today.
+</Aside>
+
+### Choose what `init` writes
+
+| Flag | Effect |
+|---|---|
+| `--agent claude-code` | Write the Claude Code skill even when the workspace has no `.claude/` directory and no `CLAUDE.md`. It is the only accepted value. |
+| `--no-skill` | Leave out the skill files, the install command in the report and the reference block. |
+
+`--no-skill` leaves out only the agent guidance. The `@pbuilder/sdk` dev-dependency and the
+`generate:types` script follow `--no-sdk-dependency`, the install follows `--no-install`, and
+MCP setup follows `--mcp`. Earlier releases also skipped the SDK dev-dependency with
+`--no-skill`, so a script that ran `builder init --no-skill` to leave `package.json`
+untouched must now add `--no-sdk-dependency`.
+
+```sh
+# Write the Claude Code skill in a workspace that has no .claude/ or CLAUDE.md yet
+builder init --agent claude-code
+
+# No agent guidance and no package.json changes
+builder init --no-skill --no-sdk-dependency
+```
+
+A success report lists what `init` wrote. `init --dry-run` plans the skill files only when a
+real run would write them.
+
+To refresh the skill after upgrading the CLI, run `builder init --force`: it rewrites the
+skill and the reference block when the workspace has a `.claude/` directory.
+`builder skill update` no longer exists.
+
+### Errors
+
+| Code | Exit | When |
+|---|---|---|
+| `init_agent_unsupported` | 2 | `--agent` has a value other than `claude-code`. Nothing is written, and the suggestion names `npx skills add Project-Builder-Schematics/project-builder-skills`. |
+| `invalid_input` | 2 | `--agent` is combined with `--no-skill`, which contradict each other. |
+
+### Limits
+
+- `init` detects Claude Code only from `.claude/` or `CLAUDE.md` in the workspace root. If
+  you configure Claude Code only outside the workspace, pass `--agent claude-code` or use the
+  install command.
+- `--agent` accepts only `claude-code`. Every other agent uses the install command.
 
 ## How an agent runs a schematic
 

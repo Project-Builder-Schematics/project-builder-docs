@@ -21,8 +21,10 @@ escribirás el factory y lo ejecutarás dos veces para ver la idempotencia en ac
    ```
 
    Esto crea `project-builder.json` (la configuración del workspace), una carpeta
-   `schematics/` y una skill de IA en `.claude/skills/pbuilder/`: una referencia de
-   comandos que tu agente de código detecta automáticamente.
+   `schematics/` y guía para agentes: en un workspace de Claude Code (uno con un directorio `.claude/` o un
+   archivo `CLAUDE.md`), una skill de IA en `.claude/skills/pbuilder/` que es una referencia
+   de comandos que tu agente de código detecta automáticamente. Para otros agentes, `init`
+   imprime un comando de instalación.
    También instala `@pbuilder/sdk` como dependencia de desarrollo, creando primero un
    `package.json` si la carpeta no tiene uno.
 

@@ -18,7 +18,9 @@ install, and `builder execute` runs against an SDK that is already present in
 
 - creates or merges `project-builder.json`,
 - creates `schematics/.gitkeep`,
-- writes `.claude/skills/pbuilder/` (`SKILL.md`, `use.md`, `choose.md`, `create.md`),
+- writes `.claude/skills/pbuilder/` (`SKILL.md`, `use.md`, `choose.md`, `create.md`) when the
+  workspace uses Claude Code (a `.claude/` directory or a `CLAUDE.md` file) or you pass
+  `--agent claude-code`,
 - adds or updates a marker block in `AGENTS.md` or `CLAUDE.md`, so **a tracked agent file can
   change** while `package.json` stays untouched.
 
