@@ -1,0 +1,64 @@
+---
+title: Report a problem
+description: Report a bug, an improvement or a proposal for Project Builder as a GitHub issue, by hand or through your coding agent.
+sidebar:
+  order: 30
+---
+
+Reports about the `builder` CLI, the SDK and this documentation go to GitHub Issues in the public
+repository [project-builder-feedback](https://github.com/Project-Builder-Schematics/project-builder-feedback).
+Anyone with a GitHub account can open one. There is no sign-up.
+
+## Choose the kind of report
+
+Open the [new issue page](https://github.com/Project-Builder-Schematics/project-builder-feedback/issues/new/choose)
+and pick one of three forms:
+
+| Form | Use it when |
+| --- | --- |
+| Bug | Something fails or behaves differently than documented. |
+| Improvement | Something that already exists could work better. |
+| Proposal | You want a new capability or design, to discuss before anyone builds it. |
+
+## What a bug report needs
+
+The bug form asks for what a maintainer needs to reproduce the problem:
+
+- the exact command, with its flags;
+- the full error output, including the error code, for example `execute_sdk_root_invalid`;
+- the steps that reproduce it from a clean state, and what you expected to happen;
+- the output of `builder --version`, the `@pbuilder/sdk` version, the operating system with its
+  version and architecture, and the Node and Bun versions.
+
+The repository is public. Remove private paths, source code and company or project names before
+you submit.
+
+## Let your agent file it
+
+The pbuilder skill that `builder init` installs tells a coding agent how to report a Project
+Builder bug. It applies when a `builder` command exits with code 1, when the same error comes back
+twice for a correct invocation, or when a message or this documentation contradicts what happens.
+A wrong input or a fault in your own schematic is not a Project Builder bug.
+
+Ask the agent to report the problem. It collects the versions, the command and the output, removes
+what is private, and shows you the draft. Nothing is sent until you approve it. Then it runs:
+
+```sh
+gh issue create -R Project-Builder-Schematics/project-builder-feedback \
+  --type Bug --label triage --title "<error code>: <one line>" --body-file <draft>
+```
+
+The issue is opened with your own GitHub account through the [GitHub CLI](https://cli.github.com/).
+Without `gh`, or when `gh auth status` fails, the agent gives you the draft and the link to the
+form, and you submit it yourself.
+
+The skill reaches your workspace with the CLI. After you upgrade `builder`, refresh it with
+`builder init --force`.
+
+## Follow a report
+
+The [feedback dashboard](https://project-builder-schematics.github.io/project-builder-feedback/)
+lists the open and closed reports of the feedback repository and of the SDK repository, by kind.
+GitHub also notifies you of every comment on a report you opened. When a fix needs work in a
+repository that is not public, a maintainer links that work in a comment and closes the report
+when the fix is released.

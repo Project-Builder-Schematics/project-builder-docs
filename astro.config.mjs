@@ -150,6 +150,7 @@ export default defineConfig({
 						'guides/external-sdk-root',
 						'guides/sync-and-the-lock',
 						'guides/validate',
+						'guides/report-a-problem',
 					],
 				},
 				{
