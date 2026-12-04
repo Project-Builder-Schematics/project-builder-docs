@@ -201,7 +201,7 @@ export default defineConfig({
 				{
 					label: 'Experiments ↗',
 					translations: { es: 'Experimentos ↗' },
-					link: 'https://hyperxq.github.io/Project-Builder-workbenches-/',
+					link: 'https://project-builder-schematics.github.io/project-builder-experiments/',
 					attrs: { target: '_blank' },
 				},
 			],
