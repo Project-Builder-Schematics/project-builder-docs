@@ -201,7 +201,7 @@ export default defineConfig({
 				{
 					label: 'Experiments ↗',
 					translations: { es: 'Experimentos ↗' },
-					link: 'https://project-builder-schematics.github.io/project-builder-experiments/',
+					link: 'https://experiments.pbuilder.dev/',
 					attrs: { target: '_blank' },
 				},
 			],
