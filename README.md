@@ -47,4 +47,4 @@ Found an issue or want to improve a page? [Open an issue](https://github.com/Pro
 
 - [`project-builder-sdk`](https://github.com/Project-Builder-Schematics/project-builder-sdk) — the TypeScript authoring SDK
 - [`project-builder-cli`](https://github.com/Project-Builder-Schematics/project-builder-cli) — the `builder` CLI and engine
-- [Workbenches](https://hyperxq.github.io/Project-Builder-workbenches-/) — real projects proving schematics in the field
+- [Experiments](https://project-builder-schematics.github.io/project-builder-experiments/) — real projects proving schematics in the field
