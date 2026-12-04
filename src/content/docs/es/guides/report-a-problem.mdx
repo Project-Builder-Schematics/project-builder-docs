@@ -1,0 +1,66 @@
+---
+title: Reportar un problema
+description: Reporta un bug, una mejora o una propuesta para Project Builder como issue de GitHub, a mano o a través de tu agente de código.
+sidebar:
+  order: 30
+---
+
+Los reportes sobre el CLI `builder`, el SDK y esta documentación van a GitHub Issues en el
+repositorio público
+[project-builder-feedback](https://github.com/Project-Builder-Schematics/project-builder-feedback).
+Cualquier persona con una cuenta de GitHub puede abrir uno. No hace falta registrarse.
+
+## Elige el tipo de reporte
+
+Abre la [página de nuevo issue](https://github.com/Project-Builder-Schematics/project-builder-feedback/issues/new/choose)
+y elige uno de los tres formularios:
+
+| Formulario | Úsalo cuando |
+| --- | --- |
+| Bug | Algo falla o se comporta distinto de lo documentado. |
+| Improvement | Algo que ya existe podría funcionar mejor. |
+| Proposal | Quieres una capacidad o un diseño nuevo, para discutirlo antes de construirlo. |
+
+## Qué necesita un reporte de bug
+
+El formulario de bug pide lo que un maintainer necesita para reproducir el problema:
+
+- el comando exacto, con sus flags;
+- la salida completa del error, incluido el código de error, por ejemplo `execute_sdk_root_invalid`;
+- los pasos que lo reproducen desde un estado limpio, y lo que esperabas que pasara;
+- la salida de `builder --version`, la versión de `@pbuilder/sdk`, el sistema operativo con su
+  versión y arquitectura, y las versiones de Node y Bun.
+
+El repositorio es público. Quita rutas privadas, código fuente y nombres de empresa o de proyecto
+antes de enviarlo.
+
+## Deja que tu agente lo cree
+
+La skill pbuilder que instala `builder init` le indica a un agente de código cómo reportar un bug
+de Project Builder. Aplica cuando un comando `builder` termina con el código 1, cuando el mismo
+error vuelve dos veces con una invocación correcta, o cuando un mensaje o esta documentación
+contradice lo que pasa. Un input incorrecto o un fallo en tu propio schematic no es un bug de
+Project Builder.
+
+Pídele al agente que reporte el problema. Reúne las versiones, el comando y la salida, quita lo
+privado y te muestra el borrador. No se envía nada hasta que lo apruebes. Después ejecuta:
+
+```sh
+gh issue create -R Project-Builder-Schematics/project-builder-feedback \
+  --type Bug --label triage --title "<error code>: <one line>" --body-file <draft>
+```
+
+El issue se abre con tu propia cuenta de GitHub a través del [GitHub CLI](https://cli.github.com/).
+Sin `gh`, o cuando `gh auth status` falla, el agente te da el borrador y el enlace al formulario, y
+lo envías tú.
+
+La skill llega a tu workspace con el CLI. Después de actualizar `builder`, refréscala con
+`builder init --force`.
+
+## Seguir un reporte
+
+El [panel de feedback](https://project-builder-schematics.github.io/project-builder-feedback/)
+lista los reportes abiertos y cerrados del repositorio de feedback y del repositorio del SDK, por
+tipo. GitHub también te notifica cada comentario en un reporte que abriste. Cuando un arreglo
+requiere trabajo en un repositorio que no es público, un maintainer enlaza ese trabajo en un
+comentario y cierra el reporte cuando el arreglo se publica.
