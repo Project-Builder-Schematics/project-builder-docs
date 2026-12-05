@@ -86,7 +86,7 @@ Los [schematics de evaluación](/es/guides/evaluations/) necesitan entender el a
 misma forma, pero sin editarlo. Una evaluación lee el workspace y devuelve Findings, los
 lugares donde el código rompe una regla. Cuando la regla depende de la estructura, como qué
 namespaces importa un archivo C#, la evaluación abre el archivo con el mismo dialecto y llama a
-`.inspect()`, que lee el documento parseado sin cambiar nada. Los dialectos que sirven a
+`.inspect()`, que lee el documento a través del dialecto sin cambiar nada. Los dialectos que sirven a
 `modify` sirven también a las evaluaciones, así que una regla no necesita un parser propio.
 
 La frontera se mantiene limpia: **los AST pertenecen al SDK.** Para cuando una edición de

@@ -78,7 +78,7 @@ exports it as `astLibrary` (see [AST libraries](/reference/ast-libraries/)).
 An evaluation reads the workspace and returns Findings, the places where the code breaks a
 rule. When the rule depends on structure, such as which namespaces a C# file imports, the
 evaluation opens the file through the same dialect and calls `.inspect()`, which reads the
-parsed document and changes nothing. The dialects that serve `modify` serve evaluations too,
+document through the dialect and changes nothing. The dialects that serve `modify` serve evaluations too,
 so a rule needs no parser of its own.
 
 The boundary stays clean: **ASTs belong to the SDK.** By the time an AST edit reaches the
