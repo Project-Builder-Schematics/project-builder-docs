@@ -82,9 +82,17 @@ Angular sobre TypeScript y ASP.NET sobre C#. HTML y los dialectos para Vue y Sve
 forman parte del SDK. Cuando una edición personalizada necesita la librería en sí, cada
 dialecto la exporta como `astLibrary` (ver [Librerías AST](/es/reference/ast-libraries/)).
 
+Los [schematics de evaluación](/es/guides/evaluations/) necesitan entender el archivo de la
+misma forma, pero sin editarlo. Una evaluación lee el workspace y devuelve Findings, los
+lugares donde el código rompe una regla. Cuando la regla depende de la estructura, como qué
+namespaces importa un archivo C#, la evaluación abre el archivo con el mismo dialecto y llama a
+`.inspect()`, que lee el documento parseado sin cambiar nada. Los dialectos que sirven a
+`modify` sirven también a las evaluaciones, así que una regla no necesita un parser propio.
+
 La frontera se mantiene limpia: **los AST pertenecen al SDK.** Para cuando una edición de
-AST llega al engine, ya fue reducida a un registro plano y listo para aplicar; el engine
-nunca parsea código.
+AST llega al engine, ya fue reducida a un registro plano y listo para aplicar, y las consultas
+de una evaluación corren dentro del SDK sobre el texto que devuelve el engine. El engine nunca
+parsea código.
 
 ## Bajo el capó: un engine que habla el protocolo, no el lenguaje
 
