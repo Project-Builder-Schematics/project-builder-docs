@@ -215,7 +215,7 @@ A failed `init` leaves the outputs written before the failure on disk. Once fixe
 | `execute_prompt_failed` (`terminal_unreadable`) | 1 | the answer to an --interactive prompt could not be read | Fix: pass the inputs as flags: `builder execute <collection>:<schematic> --<name>=<value>` |
 | `execute_read_ceiling_exceeded` | 5 | the schematic read a file over the read ceiling and did not catch the refusal | Fix: catch the read refusal in the schematic and skip the file, or read a smaller file. CLI v0.26.0 with `@pbuilder/sdk` 0.26.0 or later; also returned by `builder validate`. See [A read over the read cap](#a-read-over-the-read-cap) |
 | `execute_schema_invalid` | 3 | schema.json is present but could not be parsed | Note: edit `schema.json` to fix the JSON syntax error |
-| `execute_schematic_not_executable` (`schematic_role_evaluation`) | 2 | an evaluation schematic cannot be executed | Note: an evaluation schematic reads the workspace and reports findings; it never changes it. Run it with `builder validate` |
+| `execute_schematic_not_executable` (`schematic_role_evaluation`) | 2 | an evaluation schematic cannot be executed | Note: an evaluator reads the workspace and reports findings; it never changes it. Run it with `builder validate` |
 | `execute_schematic_not_executable` (`schematic_role_lifecycle`) | 2 | a lifecycle schematic cannot be executed directly | Note: a setup or teardown schematic runs only at its lifecycle moment |
 | `execute_schematic_not_found` | 2 | schematic not found in collection | Note: check the collection definition for the registered schematic name |
 | `execute_sdk_link_failed` | 4 | varies by reason | See [SDK diagnostics](#sdk-diagnostics) |

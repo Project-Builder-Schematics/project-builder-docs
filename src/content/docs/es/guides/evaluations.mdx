@@ -1,5 +1,5 @@
 ---
-title: Escribir un schematic de evaluación
+title: Escribir un evaluador
 description: Escribe un schematic que lee el workspace y devuelve Findings, ejecútalo con builder validate, invócalo desde otro schematic y conoce los límites que tiene hoy.
 sidebar:
   order: 4
@@ -7,15 +7,15 @@ sidebar:
 
 import { Aside } from '@astrojs/starlight/components';
 
-Un schematic de evaluación lee el workspace y devuelve **Findings**: una lista de lugares donde el
+Un evaluador lee el workspace y devuelve **Findings**: una lista de lugares donde el
 código no cumple una regla. Nunca cambia el workspace. Úsalo para comprobar que el código mantiene
 un patrón, por ejemplo que cada ruta tiene un guard o que no queda ningún `TODO`. Lo ejecutas con
 [`builder validate`](/es/guides/validate/), que convierte sus hallazgos en un código de salida para
 CI, y otros schematics pueden [invocarlo](#invocar-una-evaluación-desde-otro-schematic) y actuar
 según lo que encontró.
 
-Un generador escribe código; una evaluación informa sobre él. Los dos son schematics, y el `role`
-del Manifest los distingue.
+Los schematics son de dos tipos: los generadores escriben código y los evaluadores lo leen e informan hallazgos.
+Un evaluador es un schematic con el rol `evaluation`; el `role` del Manifest distingue los dos tipos.
 
 ## Requisitos
 

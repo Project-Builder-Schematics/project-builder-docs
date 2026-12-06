@@ -1,5 +1,5 @@
 ---
-title: Write an evaluation schematic
+title: Write an evaluator
 description: Write a schematic that reads the workspace and returns Findings, run it with builder validate, invoke it from another schematic, and know the limits it has today.
 sidebar:
   order: 4
@@ -7,15 +7,15 @@ sidebar:
 
 import { Aside } from '@astrojs/starlight/components';
 
-An evaluation schematic reads the workspace and returns **Findings**: a list of places where the
+An evaluator reads the workspace and returns **Findings**: a list of places where the
 code does not follow a rule. It never changes the workspace. Use one to check that the codebase
 keeps a pattern, for example that every route has a guard or that no `TODO` is left. You run it
 with [`builder validate`](/guides/validate/), which turns its findings into an exit code for CI,
 and other schematics can [invoke it](#invoke-an-evaluation-from-another-schematic) and act on
 what it found.
 
-A generator writes code; an evaluation reports on it. Both are schematics, and the `role` in the
-Manifest tells them apart.
+Schematics come in two kinds: generators write code, and evaluators read it and report findings.
+An evaluator is a schematic with the role `evaluation`; the `role` in the Manifest tells the two apart.
 
 ## Requirements
 

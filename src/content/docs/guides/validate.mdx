@@ -1,6 +1,6 @@
 ---
 title: Check code with builder validate
-description: Run an evaluation schematic with builder validate, read its findings and exit codes, narrow what it checks, and use the command as a CI gate.
+description: Run an evaluator with builder validate, read its findings and exit codes, narrow what it checks, and use the command as a CI gate.
 sidebar:
   order: 20
 ---
@@ -11,7 +11,7 @@ as an exit code. That makes it a check you can put in CI.
 
 It works with two kinds of schematic:
 
-- An **evaluation schematic** reads the workspace and returns findings. `builder validate` prints
+- An **evaluator** reads the workspace and returns findings. `builder validate` prints
   each one. This page is mostly about this kind.
 - A **generator** gets a drift check: `builder validate` reports what the generator would change.
   An empty Plan means the code is aligned.
@@ -22,9 +22,9 @@ You need the `builder` CLI v0.19.12 and `@pbuilder/sdk` 0.22.0. Every output bel
 run with exactly those two versions in a workspace created with
 `builder init --package-manager npm`.
 
-## Write an evaluation schematic
+## Write an evaluator
 
-This section is the short version. [Write an evaluation schematic](/guides/evaluations/) covers
+This section is the short version. [Write an evaluator](/guides/evaluations/) covers
 the generated types, every field of a finding, invoking an evaluation from another schematic and
 the current limits.
 
@@ -106,7 +106,7 @@ The exit code is still 6. Once the Manifest has a `greet` schematic in `default`
 The role also gives the factory two inputs it does not declare in `schema.json`: `include` and
 `exclude`. See [Narrow what is checked](#narrow-what-is-checked).
 
-An evaluation schematic never changes the workspace, and `builder execute` refuses it:
+An evaluator never changes the workspace, and `builder execute` refuses it:
 
 ```sh
 builder execute default:check-hello
@@ -195,7 +195,7 @@ JSON document.
 
 ## Run every evaluation
 
-Without a positional, `builder validate` runs every evaluation schematic of the Manifest and
+Without a positional, `builder validate` runs every evaluator of the Manifest and
 reports their findings together. Generators in the Manifest are not run:
 
 ```sh
@@ -203,7 +203,7 @@ builder validate
 ```
 
 On the workspace above, it prints the same findings and exits with code 6. In a workspace with no
-evaluation schematic, it exits with code 0 and `{"result":{"role":"evaluation","findings":[]},"warnings":[]}`.
+evaluator, it exits with code 0 and `{"result":{"role":"evaluation","findings":[]},"warnings":[]}`.
 
 From CLI v0.20.1, an evaluation that fails while running, for example because it returns
 nothing, does not hide the others. `result` holds the findings of every evaluation that ran, and
@@ -222,7 +222,7 @@ v0.20.0 and earlier, the failure hid the other findings and `result` was empty.
 
 ## Narrow what is checked
 
-Every evaluation schematic takes `--include` and `--exclude`, each a glob. The scope is what
+Every evaluator takes `--include` and `--exclude`, each a glob. The scope is what
 `include` names, less what `exclude` names. A finding whose `path` falls outside the scope is
 dropped from the report. With `--include='docs/**'`, only the `docs/notes.txt` warning remains and
 the command exits with code 0:
@@ -287,7 +287,7 @@ holds the findings of the evaluations that ran (see [Run every evaluation](#run-
 | `execute_schematic_not_found` | 2 | The schematic is not in the collection: `schematic "nope" not found in collection "default"` | Use a name from `suggestions` |
 | `execute_collection_not_found` | 2 | The collection is not in `project-builder.json`: `collection "nocoll" not found in project-builder.json` | Use a collection the Manifest lists |
 | `invalid_input` | 2 | `--commit=always`: `builder validate never commits: --commit accepts only never` | Drop the flag. `builder validate` never commits |
-| `execute_schematic_not_executable` | 2 | `builder execute` on an evaluation schematic: `an evaluation schematic cannot be executed` | Run it with `builder validate` |
+| `execute_schematic_not_executable` | 2 | `builder execute` on an evaluator: `an evaluation schematic cannot be executed` | Run it with `builder validate` |
 | `engine_native_developer_fault` | 5 | The factory returned a finding the Findings shape rejects, for example `invalid Result: Result.items[0].path is undefined` | Omit `path` when a finding has none, rather than setting it to `undefined` |
 | `execute_read_ceiling_exceeded` | 5 | CLI v0.26.0 with `@pbuilder/sdk` 0.26.0 or later. The factory read a file over the 8 MiB read cap and did not catch `ReadTooLargeError`: `the schematic read the file "big.txt", 9000051 bytes, over the read ceiling of 8388608 bytes, and did not catch the refusal`. Older pairs report `engine_native_developer_fault` | Catch `ReadTooLargeError` and skip or report the file; see [When nothing catches the read](/guides/evaluations/#when-nothing-catches-the-read) |
 

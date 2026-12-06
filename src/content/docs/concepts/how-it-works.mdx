@@ -74,7 +74,7 @@ NestJS and Angular on top of TypeScript and ASP.NET on top of C#. HTML and diale
 they're already part of the SDK. When a custom edit needs the library itself, each dialect
 exports it as `astLibrary` (see [AST libraries](/reference/ast-libraries/)).
 
-[Evaluation schematics](/guides/evaluations/) need the same understanding without the edit.
+[Evaluators](/guides/evaluations/) need the same understanding without the edit.
 An evaluation reads the workspace and returns Findings, the places where the code breaks a
 rule. When the rule depends on structure, such as which namespaces a C# file imports, the
 evaluation opens the file through the same dialect and calls `.inspect()`, which reads the

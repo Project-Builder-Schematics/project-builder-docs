@@ -9,7 +9,7 @@ Project Builder is being built in **stages**, and the order is deliberate: each 
 builds on the guarantees of the one before it. Determinism comes first; composition,
 evaluation, selection, distribution, and orchestration only make sense once the foundation is proven.
 
-![Roadmap diagram with six ascending stages: stage 1, local schematics, shipped and being proven in the field by experiments; stage 2, interconnected schematics, shipped; stage 3, evaluation schematics, shipped; stage 4, selection, in progress and marked with a "we are here" pin; stage 5, external schematics from private or public sources, planned; and stage 6, Project Builder as an orchestrator of schematics, the vision.](../../assets/roadmap.svg)
+![Roadmap diagram with six ascending stages: stage 1, local schematics, shipped and being proven in the field by experiments; stage 2, interconnected schematics, shipped; stage 3, evaluators, shipped; stage 4, selection, in progress and marked with a "we are here" pin; stage 5, external schematics from private or public sources, planned; and stage 6, Project Builder as an orchestrator of schematics, the vision.](../../assets/roadmap.svg)
 
 ## Stage 1: Local schematics (shipped)
 
@@ -32,14 +32,14 @@ This stage shipped with CLI v0.20.0 and `@pbuilder/sdk` 0.22.0. A schematic can
 as well as in tests, and `@pbuilder/sdk` 0.24.0 types the call. Schematics of external libraries
 cannot be invoked yet.
 
-## Stage 3: Evaluation schematics (shipped)
+## Stage 3: Evaluators (shipped)
 
 A schematic with the `evaluation` role reads the workspace and returns findings instead of writing.
 `builder validate` runs it in a Dry Run and reports the findings through its exit code, so it works
 as a CI gate. For a generator, `builder validate` reports drift.
 
 This stage shipped with CLI v0.18.0 and `@pbuilder/sdk` 0.20.0, and an evaluation can be invoked by
-another schematic since CLI v0.20.0. See [Write an evaluation schematic](/guides/evaluations/) and
+another schematic since CLI v0.20.0. See [Write an evaluator](/guides/evaluations/) and
 [Check code with builder validate](/guides/validate/).
 
 ## Stage 4: Selection (in progress)
@@ -63,7 +63,7 @@ turns a Coverage into a Verdict and Recommendations.
   schematic of the Manifest's collections, so a schematic can run another one, also across
   collections. See [Invoke another schematic](/guides/invoke/).
 - Invoking an evaluation returns its Findings to the caller, and its edits are discarded. See
-  [Write an evaluation schematic](/guides/evaluations/#invoke-an-evaluation-from-another-schematic).
+  [Write an evaluator](/guides/evaluations/#invoke-an-evaluation-from-another-schematic).
 - When several schematics of one Run write a path the Run created, the last write wins instead
   of failing with `path-collision`. A file that was already in the workspace is still protected.
 - Every runner starts in its own temporary directory, so a relative write with Node's `fs` no

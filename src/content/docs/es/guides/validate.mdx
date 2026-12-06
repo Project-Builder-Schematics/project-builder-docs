@@ -1,6 +1,6 @@
 ---
 title: Comprobar el código con builder validate
-description: Ejecuta un schematic de evaluación con builder validate, lee sus hallazgos y códigos de salida, acota lo que se comprueba y usa el comando como control en CI.
+description: Ejecuta un evaluador con builder validate, lee sus hallazgos y códigos de salida, acota lo que se comprueba y usa el comando como control en CI.
 sidebar:
   order: 20
 ---
@@ -11,7 +11,7 @@ del resultado con un código de salida. Por eso sirve como comprobación en CI.
 
 Funciona con dos tipos de schematic:
 
-- Un **schematic de evaluación** lee el workspace y devuelve hallazgos. `builder validate` imprime
+- Un **evaluador** lee el workspace y devuelve hallazgos. `builder validate` imprime
   cada uno. Esta página trata sobre todo de este tipo.
 - Un **generador** recibe una comprobación de deriva: `builder validate` informa de lo que el
   generador cambiaría. Un Plan vacío significa que el código está alineado.
@@ -22,9 +22,9 @@ Necesitas la CLI `builder` v0.19.12 y `@pbuilder/sdk` 0.22.0. Cada salida de aba
 ejecución con exactamente esas dos versiones, en un workspace creado con
 `builder init --package-manager npm`.
 
-## Escribe un schematic de evaluación
+## Escribe un evaluador
 
-Esta sección es la versión corta. [Escribir un schematic de evaluación](/es/guides/evaluations/)
+Esta sección es la versión corta. [Escribir un evaluador](/es/guides/evaluations/)
 explica los tipos generados, cada campo de un hallazgo, cómo invocar una evaluación desde otro
 schematic y los límites actuales.
 
@@ -106,7 +106,7 @@ El código de salida sigue siendo 6. Cuando el Manifest tiene un schematic `gree
 El rol también da a la factory dos inputs que no se declaran en `schema.json`: `include` y
 `exclude`. Consulta [Acota lo que se comprueba](#acota-lo-que-se-comprueba).
 
-Un schematic de evaluación nunca cambia el workspace, y `builder execute` lo rechaza:
+Un evaluador nunca cambia el workspace, y `builder execute` lo rechaza:
 
 ```sh
 builder execute default:check-hello
@@ -196,7 +196,7 @@ sigue siendo un solo documento JSON.
 
 ## Ejecuta todas las evaluaciones
 
-Sin posicional, `builder validate` ejecuta cada schematic de evaluación del Manifest e informa de
+Sin posicional, `builder validate` ejecuta cada evaluador del Manifest e informa de
 sus hallazgos juntos. Los generadores del Manifest no se ejecutan:
 
 ```sh
@@ -204,7 +204,7 @@ builder validate
 ```
 
 En el workspace de arriba imprime los mismos hallazgos y sale con el código 6. En un workspace sin
-schematics de evaluación, sale con el código 0 y
+evaluadores, sale con el código 0 y
 `{"result":{"role":"evaluation","findings":[]},"warnings":[]}`.
 
 Desde la CLI v0.20.1, una evaluación que falla al ejecutarse, por ejemplo porque no devuelve
@@ -225,7 +225,7 @@ vacío.
 
 ## Acota lo que se comprueba
 
-Todo schematic de evaluación acepta `--include` y `--exclude`, cada uno un glob. El alcance es lo
+Todo evaluador acepta `--include` y `--exclude`, cada uno un glob. El alcance es lo
 que nombra `include`, menos lo que nombra `exclude`. Un hallazgo cuyo `path` queda fuera del
 alcance se descarta del informe. Con `--include='docs/**'` solo queda el aviso de
 `docs/notes.txt` y el comando sale con el código 0:
@@ -291,7 +291,7 @@ deja `result` vacío. La excepción es `builder validate` sin posicional en la C
 | `execute_schematic_not_found` | 2 | El schematic no está en la colección: `schematic "nope" not found in collection "default"` | Usa un nombre de `suggestions` |
 | `execute_collection_not_found` | 2 | La colección no está en `project-builder.json`: `collection "nocoll" not found in project-builder.json` | Usa una colección que el Manifest liste |
 | `invalid_input` | 2 | `--commit=always`: `builder validate never commits: --commit accepts only never` | Quita la opción. `builder validate` nunca hace commit |
-| `execute_schematic_not_executable` | 2 | `builder execute` sobre un schematic de evaluación: `an evaluation schematic cannot be executed` | Ejecútalo con `builder validate` |
+| `execute_schematic_not_executable` | 2 | `builder execute` sobre un evaluador: `an evaluation schematic cannot be executed` | Ejecútalo con `builder validate` |
 | `engine_native_developer_fault` | 5 | La factory devolvió un hallazgo que la forma Findings rechaza, por ejemplo `invalid Result: Result.items[0].path is undefined` | Omite `path` cuando un hallazgo no lo tiene, en vez de ponerlo a `undefined` |
 | `execute_read_ceiling_exceeded` | 5 | CLI v0.26.0 con `@pbuilder/sdk` 0.26.0 o posterior. La factory leyó un archivo de más de 8 MiB, el límite de lectura, y no capturó `ReadTooLargeError`: `the schematic read the file "big.txt", 9000051 bytes, over the read ceiling of 8388608 bytes, and did not catch the refusal`. Las combinaciones anteriores informan `engine_native_developer_fault` | Captura `ReadTooLargeError` y salta o informa el archivo; consulta [Cuando nada captura la lectura](/es/guides/evaluations/#cuando-nada-captura-la-lectura) |
 

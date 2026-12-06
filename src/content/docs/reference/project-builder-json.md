@@ -95,7 +95,7 @@ All paths are relative to the workspace and must stay inside it.
 
 ### Roles
 
-A schematic entry the Manifest defines itself may declare a `role`. This applies to a path entry in a schematic container (`{ "path": ... }`) and to an inline registration under the reserved `schematics` key (for example `{ "inputs": {} }`). The field means the same as `role` in a `collection.json` entry. It needs CLI v0.19.9 or later: earlier versions ignored a `role` in `project-builder.json` and treated every such schematic as a generator, so `builder execute` ran an evaluation schematic and `builder info` listed it as selectable.
+A schematic entry the Manifest defines itself may declare a `role`. This applies to a path entry in a schematic container (`{ "path": ... }`) and to an inline registration under the reserved `schematics` key (for example `{ "inputs": {} }`). The field means the same as `role` in a `collection.json` entry. It needs CLI v0.19.9 or later: earlier versions ignored a `role` in `project-builder.json` and treated every such schematic as a generator, so `builder execute` ran an evaluator and `builder info` listed it as selectable.
 
 | Value | What the CLI does with the schematic |
 |---|---|
@@ -105,7 +105,7 @@ A schematic entry the Manifest defines itself may declare a `role`. This applies
 
 An entry without `role`, or with `"role": null`, is a generator. `builder info <collection>` lists every schematic with its role, and only generators are selectable.
 
-The role also decides what an [`invoke`](/guides/invoke/) of the schematic returns (CLI v0.20.0 or later). An invoked evaluation runs read-only, its edits are discarded, and it returns its Findings to the caller. Any other role runs as a generator child. `builder new schematic` has no `--role` flag yet, so add the role here by hand and run codegen again; see [Write an evaluation schematic](/guides/evaluations/#create-the-schematic).
+The role also decides what an [`invoke`](/guides/invoke/) of the schematic returns (CLI v0.20.0 or later). An invoked evaluation runs read-only, its edits are discarded, and it returns its Findings to the caller. Any other role runs as a generator child. `builder new schematic` has no `--role` flag yet, so add the role here by hand and run codegen again; see [Write an evaluator](/guides/evaluations/#create-the-schematic).
 
 Every path entry and every `collection.json` schematic can be invoked by another schematic of the workspace. An inline registration cannot: invoking it fails as an unknown schematic of its collection.
 
@@ -130,7 +130,7 @@ schematic "hex-boundaries" declares the role "linter"; a role is generator, setu
 
 To fix it, set the role to `generator`, `setup`, `teardown` or `evaluation`, or remove it for a generator.
 
-`builder execute` and `builder validate` do not run a schematic registered only inline. An inline registration declared as an evaluation therefore makes `builder validate` with no argument fail with `execute_unsupported_registration`, exit code 2, the same error `builder execute` gives for it. Register an evaluation schematic as a path entry or in a `collection.json` instead.
+`builder execute` and `builder validate` do not run a schematic registered only inline. An inline registration declared as an evaluation therefore makes `builder validate` with no argument fail with `execute_unsupported_registration`, exit code 2, the same error `builder execute` gives for it. Register an evaluator as a path entry or in a `collection.json` instead.
 
 ### Selection metadata
 

@@ -9,7 +9,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 Este tutorial lleva un schematic desde una carpeta vacía hasta una comprobación en CI. Crearás
 un generador que escribe una clase de servicio, lo probarás, lo previsualizarás y lo
-ejecutarás, y después añadirás un schematic de evaluación que `builder validate` ejecuta como
+ejecutarás, y después añadirás un evaluador que `builder validate` ejecuta como
 control. Continúa desde [Tu primer schematic](/es/getting-started/your-first-schematic/) con un
 ejemplo nuevo, un generador que usa una plantilla y una entrada numérica, así que los pasos 1 y
 2 son breves. Cada paso enlaza la página que cubre el tema con más detalle.
@@ -166,7 +166,7 @@ con `execute_missing_required_inputs` y código de salida 2.
 
 ## 8. Comprueba el resultado con `builder validate`
 
-Un generador crea código una vez. Un schematic de evaluación sigue comprobándolo después.
+Un generador crea código una vez. Un evaluador sigue comprobándolo después.
 Genera el esqueleto de uno:
 
 ```sh

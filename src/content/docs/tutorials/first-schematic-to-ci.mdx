@@ -8,7 +8,7 @@ sidebar:
 import { Aside } from '@astrojs/starlight/components';
 
 This tutorial takes one schematic from an empty folder to a CI check. You build a generator
-that writes a service class, test it, preview and run it, then add an evaluation schematic
+that writes a service class, test it, preview and run it, then add an evaluator
 that `builder validate` runs as a gate. It continues from
 [Your first schematic](/getting-started/your-first-schematic/) with a new example, a generator
 that uses a template and a numeric input, so steps 1 and 2 are short. Each step links the page
@@ -166,7 +166,7 @@ and exit code 5, and writes nothing. Leaving out `--name` fails before the facto
 
 ## 8. Check the result with `builder validate`
 
-A generator makes code once. An evaluation schematic keeps checking it afterwards. Scaffold one:
+A generator makes code once. An evaluator keeps checking it afterwards. Scaffold one:
 
 ```sh
 builder new schematic check-service --title "Check the service" --job "check a service module"
