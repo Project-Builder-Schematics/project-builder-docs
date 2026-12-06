@@ -196,7 +196,7 @@ Indica el schematic como `<collection>:<schematic>` (por ejemplo `@schematics/an
 
 `execute` valida el workspace (`project-builder.json` debe existir en el directorio de trabajo, o en el directorio indicado por `--manifest`), resuelve la colección y el schematic a través de todas las formas de registro, valida tus entradas contra el `schema.json` del schematic, y luego ejecuta el schematic a través del motor, transmitiendo sus eventos a la terminal. Al terminar, reporta cada operación agrupada por clase, seguida de un resumen que cuenta cada clase; consulta [Formatos de salida](/es/reference/cli-output-and-errors/#formatos-de-salida) para el formato de texto y los arrays JSON `plan` y `changes`.
 
-Desde v0.20.0, `execute` también le pasa al motor cada schematic de cada colección que define el Manifest, como entradas de ruta o mediante un `collection.json`, para que un schematic pueda ejecutar otro con `invoke`. Las entradas inline y los schematics que la CLI no puede resolver quedan fuera, e invocar uno falla como schematic desconocido de su colección. Los externos no se pueden invocar. Un schematic de evaluación invocado corre en solo lectura. Consulta [Invocar otro schematic](/es/guides/invoke/).
+Desde v0.20.0, `execute` también le pasa al motor cada schematic de cada colección que define el Manifest, como entradas de ruta o mediante un `collection.json`, para que un schematic pueda ejecutar otro con `invoke`. Las entradas inline y los schematics que la CLI no puede resolver quedan fuera, e invocar uno falla como schematic desconocido de su colección. Los externos no se pueden invocar. Un evaluador invocado corre en solo lectura. Consulta [Invocar otro schematic](/es/guides/invoke/).
 
 ### Requisito del SDK
 
@@ -397,7 +397,7 @@ La generación de tipos se delega a `pbuilder-codegen`, que viene dentro de `@pb
 
 Los fallos son estrictos. Una raíz indicada pero rechazada, o que no declara `bin.pbuilder-codegen` (un archivo bajo la raíz) y `engines.node`, falla con `new_sdk_codegen_undeclared`; un Node.js fuera del rango de `engines.node` falla con `new_node_unsupported`. Ambos fallan antes de escribir ningún archivo. Solo cuando no hay ninguna raíz del SDK el paso de codegen se omite con una advertencia (`warn_codegen_sdk_missing`) y deja `schema.generated.ts` desactualizado o ausente. Para regenerar los tipos más tarde, para un schematic o para todas las colecciones registradas, ver [Generación de tipos](/es/guides/type-generation/).
 
-`new schematic` todavía no tiene la opción `--role` (`cli_unknown_flag`). Para crear un schematic de evaluación, añade `"role": "evaluation"` a su entrada en `project-builder.json` y vuelve a ejecutar codegen; consulta [Escribir un schematic de evaluación](/es/guides/evaluations/#crear-el-schematic).
+`new schematic` todavía no tiene la opción `--role` (`cli_unknown_flag`). Para crear un evaluador, añade `"role": "evaluation"` a su entrada en `project-builder.json` y vuelve a ejecutar codegen; consulta [Escribir un evaluador](/es/guides/evaluations/#crear-el-schematic).
 
 ### Flags
 
@@ -547,7 +547,7 @@ builder describe <collection>:<schematic> [--title <title>] [--job <job>]... [--
 
 - Cada flag indicada reemplaza su campo entero, y un campo no indicado se mantiene. `--job "list users" --job "delete users"` deja exactamente esos dos jobs y conserva el título y las keywords. `--job` y `--keyword` se repiten, una flag por elemento.
 - Un valor vacío, dos jobs o dos keywords iguales tras pasar a minúsculas, recortar y colapsar espacios, o un resultado sin título y job a la vez se rechaza con `describe_selection_metadata_invalid`. `describe` nunca vacía un campo, así que un generador sin metadatos de selección necesita `--title` y `--job` juntos.
-- Solo un generador lleva metadatos de selección. Un schematic de evaluación, setup o teardown, y un schematic de una librería instalada, se rechazan con `describe_schematic_refused`.
+- Solo un generador lleva metadatos de selección. Un evaluador, setup o teardown, y un schematic de una librería instalada, se rechazan con `describe_schematic_refused`.
 - Un `describe` rechazado no cambia nada en disco. Sin ninguna flag se niega con `invalid_input`.
 - Como `new schematic`, `describe` solo escribe la definición de colección del directorio de trabajo. Una raíz de manifiesto indicada con `--manifest` o `BUILDER_MANIFEST` que no sea el directorio de trabajo se rechaza con `manifest_scoped_authoring_refused`. Un `--manifest` que indica el directorio de trabajo tiene prioridad sobre `BUILDER_MANIFEST`, así que `builder describe --manifest . app:add-route ...` funciona en una shell donde esa variable apunta a otro lugar.
 - `--dry-run` informa del archivo que actualizaría sin escribirlo. Con `--output=json` el resultado lleva `name`, `title`, `jobs`, `keywords`, `description`, `file` y `dryRun`.
@@ -567,7 +567,7 @@ builder selection shortlist --job "expose an endpoint" --job "validate input"
 
 - Un job declarado cubre un Goal Job cuando ambos son la misma frase, sin importar mayúsculas ni espacios. Una keyword lo cubre cuando aparece en el Goal Job como palabra completa, o como frase completa si la keyword tiene varias palabras. No hay coincidencia parcial de palabras ni por solapamiento: la keyword `user` no coincide con `users`, y el job `list users` no cubre `delete users`. El título y la descripción nunca se comparan.
 - La lista se ordena por cuántos Goal Jobs cubre cada schematic, de más a menos, y luego por nombre calificado. Nunca se recorta, y una lista vacía es un éxito.
-- Un generador sin metadatos de selección nunca aparece. Un único `warn_schematic_unselectable` los nombra a todos, cada uno con su comando `builder describe`. Los schematics de evaluación, setup y teardown ni aparecen ni se nombran.
+- Un generador sin metadatos de selección nunca aparece. Un único `warn_schematic_unselectable` los nombra a todos, cada uno con su comando `builder describe`. Los evaluadores, setup y teardown ni aparecen ni se nombran.
 - Con `--output=json` el resultado es `{"candidates": [{"name", "title", "description", "jobs", "keywords", "covers"}]}`, donde `covers` contiene los Goal Jobs que cubre el candidato. El modo texto imprime una línea por candidato y el aviso en stderr.
 - Sin `--job`, o con uno vacío, se rechaza con `selection_goal_job_invalid`. Un workspace sin `project-builder.json` se rechaza con `selection_project_not_initialized`.
 
@@ -607,7 +607,7 @@ Para un generador, validate es una comprobación de deriva. Informa el Plan del 
   the Plan is the fix: run the generator with builder execute and the same inputs to apply it
 ```
 
-Para un schematic de evaluación, es decir, uno cuya entrada declara `"role": "evaluation"`, validate informa cada hallazgo que devolvió el schematic, con su regla, severidad, mensaje, ruta y corrección. La comprobación falla cuando al menos un hallazgo tiene la severidad `error`, y pasa cuando todos los hallazgos son advertencias. Los schematics de evaluación necesitan `@pbuilder/sdk` 0.20.0 o posterior. La entrada puede estar en un `collection.json` o en `project-builder.json`, como entrada de ruta o como registro inline (CLI v0.19.9 o posterior); ver [Roles](/es/reference/project-builder-json/#roles). Una evaluación registrada solo inline no puede ejecutarse: `builder validate` falla con `execute_unsupported_registration`.
+Para un evaluador, es decir, uno cuya entrada declara `"role": "evaluation"`, validate informa cada hallazgo que devolvió el schematic, con su regla, severidad, mensaje, ruta y corrección. La comprobación falla cuando al menos un hallazgo tiene la severidad `error`, y pasa cuando todos los hallazgos son advertencias. Los evaluadores necesitan `@pbuilder/sdk` 0.20.0 o posterior. La entrada puede estar en un `collection.json` o en `project-builder.json`, como entrada de ruta o como registro inline (CLI v0.19.9 o posterior); ver [Roles](/es/reference/project-builder-json/#roles). Una evaluación registrada solo inline no puede ejecutarse: `builder validate` falla con `execute_unsupported_registration`.
 
 ```text
 error hello-content hello.txt — hello.txt must say hello (fix: default:greet) [evals:check]
@@ -615,7 +615,7 @@ error hello-content hello.txt — hello.txt must say hello (fix: default:greet) 
   validate_findings
 ```
 
-Sin posicional, `builder validate` ejecuta todos los schematics de evaluación del Manifest e informa sus hallazgos juntos.
+Sin posicional, `builder validate` ejecuta todos los evaluadores del Manifest e informa sus hallazgos juntos.
 
 ```sh
 builder validate

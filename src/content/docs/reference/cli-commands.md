@@ -196,7 +196,7 @@ Provide the schematic as `<collection>:<schematic>` (for example `@schematics/an
 
 `execute` validates the workspace (`project-builder.json` must exist in the working directory, or in the directory named by `--manifest`), resolves the collection and schematic across all registration shapes, validates your inputs against the schematic's `schema.json`, and then runs the schematic through the engine, streaming its events to the terminal. When the run ends, it reports every operation grouped by class, followed by a summary that counts each class; see [Output formats](/reference/cli-output-and-errors/#output-formats) for the text layout and the JSON `plan` and `changes` arrays.
 
-From v0.20.0, `execute` also hands the engine every schematic of every collection the Manifest defines, as path entries or through a `collection.json`, so a schematic can run another one with `invoke`. Inline entries and schematics the CLI cannot resolve are left out, and invoking one fails as an unknown schematic of its collection. Externals are not invocable. An invoked evaluation schematic runs read-only. See [Invoke another schematic](/guides/invoke/).
+From v0.20.0, `execute` also hands the engine every schematic of every collection the Manifest defines, as path entries or through a `collection.json`, so a schematic can run another one with `invoke`. Inline entries and schematics the CLI cannot resolve are left out, and invoking one fails as an unknown schematic of its collection. Externals are not invocable. An invoked evaluator runs read-only. See [Invoke another schematic](/guides/invoke/).
 
 ### SDK requirement
 
@@ -397,7 +397,7 @@ Type generation is delegated to `pbuilder-codegen`, which ships inside `@pbuilde
 
 Failures are strict. A root that is given but refused, or that does not declare `bin.pbuilder-codegen` (a file under the root) and `engines.node`, fails with `new_sdk_codegen_undeclared`; a Node.js outside the `engines.node` range fails with `new_node_unsupported`. Both fail before any file is written. Only when no SDK root is present at all does the codegen step skip with a warning (`warn_codegen_sdk_missing`) and leave `schema.generated.ts` stale or absent. To regenerate types later, for one schematic or every registered collection, see [Type generation](/guides/type-generation/).
 
-`new schematic` has no `--role` flag yet (`cli_unknown_flag`). To create an evaluation schematic, add `"role": "evaluation"` to its entry in `project-builder.json` and run codegen again; see [Write an evaluation schematic](/guides/evaluations/#create-the-schematic).
+`new schematic` has no `--role` flag yet (`cli_unknown_flag`). To create an evaluator, add `"role": "evaluation"` to its entry in `project-builder.json` and run codegen again; see [Write an evaluator](/guides/evaluations/#create-the-schematic).
 
 ### Flags
 
@@ -607,7 +607,7 @@ For a generator, validate is a drift check. It reports the generator's Plan as `
   the Plan is the fix: run the generator with builder execute and the same inputs to apply it
 ```
 
-For an evaluation schematic, one whose entry declares `"role": "evaluation"`, validate reports every finding the schematic returned, with its rule, severity, message, path and fix. The check fails when at least one finding has the severity `error`, and passes when every finding is a warning. Evaluation schematics need `@pbuilder/sdk` 0.20.0 or later. The entry can be in a `collection.json` or in `project-builder.json`, as a path entry or an inline registration (CLI v0.19.9 or later); see [Roles](/reference/project-builder-json/#roles). An evaluation registered only inline cannot run: `builder validate` fails with `execute_unsupported_registration`.
+For an evaluator, one whose entry declares `"role": "evaluation"`, validate reports every finding the schematic returned, with its rule, severity, message, path and fix. The check fails when at least one finding has the severity `error`, and passes when every finding is a warning. Evaluators need `@pbuilder/sdk` 0.20.0 or later. The entry can be in a `collection.json` or in `project-builder.json`, as a path entry or an inline registration (CLI v0.19.9 or later); see [Roles](/reference/project-builder-json/#roles). An evaluation registered only inline cannot run: `builder validate` fails with `execute_unsupported_registration`.
 
 ```text
 error hello-content hello.txt — hello.txt must say hello (fix: default:greet) [evals:check]
@@ -615,7 +615,7 @@ error hello-content hello.txt — hello.txt must say hello (fix: default:greet) 
   validate_findings
 ```
 
-Without a positional, `builder validate` runs every evaluation schematic of the Manifest and reports their findings together.
+Without a positional, `builder validate` runs every evaluator of the Manifest and reports their findings together.
 
 ```sh
 builder validate

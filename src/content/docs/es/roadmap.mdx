@@ -9,7 +9,7 @@ Project Builder se construye por **etapas**, y el orden es deliberado: cada etap
 se apoya en las garantías de la anterior. Primero el determinismo; la composición, la
 evaluación, la selección, la distribución y la orquestación solo tienen sentido cuando la base está probada.
 
-![Diagrama del roadmap con seis etapas ascendentes: etapa 1, schematics locales, publicada y probándose en el campo con experimentos; etapa 2, schematics interconectados, publicada; etapa 3, schematics de evaluación, publicada; etapa 4, selección, en curso y marcada con un pin de "estamos aquí"; etapa 5, schematics externos de fuentes privadas o públicas, planificada; y etapa 6, Project Builder como orquestador de schematics, la visión.](../../../assets/roadmap.svg)
+![Diagrama del roadmap con seis etapas ascendentes: etapa 1, schematics locales, publicada y probándose en el campo con experimentos; etapa 2, schematics interconectados, publicada; etapa 3, evaluadores, publicada; etapa 4, selección, en curso y marcada con un pin de "estamos aquí"; etapa 5, schematics externos de fuentes privadas o públicas, planificada; y etapa 6, Project Builder como orquestador de schematics, la visión.](../../../assets/roadmap.svg)
 
 ## Etapa 1: Schematics locales (publicada)
 
@@ -33,7 +33,7 @@ Esta etapa se publicó con la CLI v0.20.0 y `@pbuilder/sdk` 0.22.0. Un schematic
 en ejecuciones reales como en tests, y `@pbuilder/sdk` 0.24.0 tipa la llamada. Los schematics de
 bibliotecas externas todavía no se pueden invocar.
 
-## Etapa 3: Schematics de evaluación (publicada)
+## Etapa 3: Evaluadores (publicada)
 
 Un schematic con el rol `evaluation` lee el workspace y devuelve hallazgos en lugar de escribir.
 `builder validate` lo ejecuta en un Dry Run e informa los hallazgos mediante su código de salida,
@@ -41,7 +41,7 @@ así que sirve como control en CI. Para un generador, `builder validate` informa
 
 Esta etapa se publicó con la CLI v0.18.0 y `@pbuilder/sdk` 0.20.0, y otro schematic puede invocar
 una evaluación desde la CLI v0.20.0. Consulta
-[Escribir un schematic de evaluación](/es/guides/evaluations/) y
+[Escribir un evaluador](/es/guides/evaluations/) y
 [Comprobar el código con builder validate](/es/guides/validate/).
 
 ## Etapa 4: Selección (en curso)
@@ -67,7 +67,7 @@ convierte una Cobertura en un Veredicto y Recomendaciones.
   otra colección. Consulta [Invocar otro schematic](/es/guides/invoke/).
 - Invocar una evaluación devuelve sus Findings a quien la llama, y sus ediciones se descartan.
   Consulta
-  [Escribir un schematic de evaluación](/es/guides/evaluations/#invocar-una-evaluación-desde-otro-schematic).
+  [Escribir un evaluador](/es/guides/evaluations/#invocar-una-evaluación-desde-otro-schematic).
 - Cuando varios schematics de un Run escriben una ruta que creó el Run, gana la última escritura
   en lugar de fallar con `path-collision`. Un archivo que ya estaba en el workspace sigue
   protegido.

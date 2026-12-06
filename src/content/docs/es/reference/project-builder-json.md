@@ -95,7 +95,7 @@ Todas las rutas son relativas al workspace y deben quedar dentro de él.
 
 ### Roles
 
-Una entrada de schematic que el propio Manifest define puede declarar un `role`. Esto vale para una entrada de ruta en un contenedor de schematics (`{ "path": ... }`) y para un registro inline bajo la clave reservada `schematics` (por ejemplo `{ "inputs": {} }`). El campo significa lo mismo que `role` en una entrada de `collection.json`. Requiere la CLI v0.19.9 o posterior: las versiones anteriores ignoraban un `role` en `project-builder.json` y trataban cada uno de esos schematics como generador, así que `builder execute` ejecutaba un schematic de evaluación y `builder info` lo listaba como seleccionable.
+Una entrada de schematic que el propio Manifest define puede declarar un `role`. Esto vale para una entrada de ruta en un contenedor de schematics (`{ "path": ... }`) y para un registro inline bajo la clave reservada `schematics` (por ejemplo `{ "inputs": {} }`). El campo significa lo mismo que `role` en una entrada de `collection.json`. Requiere la CLI v0.19.9 o posterior: las versiones anteriores ignoraban un `role` en `project-builder.json` y trataban cada uno de esos schematics como generador, así que `builder execute` ejecutaba un evaluador y `builder info` lo listaba como seleccionable.
 
 | Valor | Qué hace la CLI con el schematic |
 |---|---|
@@ -105,7 +105,7 @@ Una entrada de schematic que el propio Manifest define puede declarar un `role`.
 
 Una entrada sin `role`, o con `"role": null`, es un generador. `builder info <collection>` lista cada schematic con su rol, y solo los generadores son seleccionables.
 
-El rol también decide qué devuelve un [`invoke`](/es/guides/invoke/) del schematic (CLI v0.20.0 o posterior). Una evaluación invocada corre en solo lectura, sus ediciones se descartan y devuelve sus Findings a quien la llamó. Cualquier otro rol corre como hijo generador. `builder new schematic` todavía no tiene la opción `--role`, así que añade el rol aquí a mano y vuelve a ejecutar codegen; consulta [Escribir un schematic de evaluación](/es/guides/evaluations/#crear-el-schematic).
+El rol también decide qué devuelve un [`invoke`](/es/guides/invoke/) del schematic (CLI v0.20.0 o posterior). Una evaluación invocada corre en solo lectura, sus ediciones se descartan y devuelve sus Findings a quien la llamó. Cualquier otro rol corre como hijo generador. `builder new schematic` todavía no tiene la opción `--role`, así que añade el rol aquí a mano y vuelve a ejecutar codegen; consulta [Escribir un evaluador](/es/guides/evaluations/#crear-el-schematic).
 
 Cada entrada de ruta y cada schematic de un `collection.json` puede ser invocado por otro schematic del workspace. Un registro inline no: invocarlo falla como schematic desconocido de su colección.
 
@@ -130,7 +130,7 @@ schematic "hex-boundaries" declares the role "linter"; a role is generator, setu
 
 Para corregirlo, fija el rol en `generator`, `setup`, `teardown` o `evaluation`, o quítalo para un generador.
 
-`builder execute` y `builder validate` no ejecutan un schematic registrado solo inline. Por eso, un registro inline declarado como evaluación hace que `builder validate` sin argumento falle con `execute_unsupported_registration`, código de salida 2, el mismo error que da `builder execute` para él. Registra un schematic de evaluación como entrada de ruta o en un `collection.json`.
+`builder execute` y `builder validate` no ejecutan un schematic registrado solo inline. Por eso, un registro inline declarado como evaluación hace que `builder validate` sin argumento falle con `execute_unsupported_registration`, código de salida 2, el mismo error que da `builder execute` para él. Registra un evaluador como entrada de ruta o en un `collection.json`.
 
 ### Metadatos de selección
 

@@ -138,7 +138,7 @@ The cast is needed only while the call is untyped. [Type the call](#type-the-cal
 A child that returns a value without declaring a Result fails, and the runner log holds
 `invalid Result: the factory declares no Result in schema.json but returned a value`.
 
-An evaluation schematic always returns its Findings. See
+An evaluator always returns its Findings. See
 [Invoke an evaluation](/guides/evaluations/#invoke-an-evaluation-from-another-schematic).
 
 ## Type the call
@@ -342,7 +342,7 @@ workspace. Reach the workspace through the SDK's verbs, `find` and `glob`.
 
 ## Next steps
 
-- [Write an evaluation schematic](/guides/evaluations/), including how to invoke one.
+- [Write an evaluator](/guides/evaluations/), including how to invoke one.
 - [Testing schematics](/guides/testing/#invoked-children): test a parent with its children in
   memory.
 - [The life of a Run](/concepts/life-of-a-run/): netting, the Plan and the Commit.
