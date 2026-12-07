@@ -287,7 +287,7 @@ holds the findings of the evaluations that ran (see [Run every evaluation](#run-
 | `execute_schematic_not_found` | 2 | The schematic is not in the collection: `schematic "nope" not found in collection "default"` | Use a name from `suggestions` |
 | `execute_collection_not_found` | 2 | The collection is not in `project-builder.json`: `collection "nocoll" not found in project-builder.json` | Use a collection the Manifest lists |
 | `invalid_input` | 2 | `--commit=always`: `builder validate never commits: --commit accepts only never` | Drop the flag. `builder validate` never commits |
-| `execute_schematic_not_executable` | 2 | `builder execute` on an evaluator: `an evaluation schematic cannot be executed` | Run it with `builder validate` |
+| `execute_schematic_not_executable` | 2 | `builder execute` on an evaluator: `an evaluator cannot be executed` | Run it with `builder validate` |
 | `engine_native_developer_fault` | 5 | The factory returned a finding the Findings shape rejects, for example `invalid Result: Result.items[0].path is undefined` | Omit `path` when a finding has none, rather than setting it to `undefined` |
 | `execute_read_ceiling_exceeded` | 5 | CLI v0.26.0 with `@pbuilder/sdk` 0.26.0 or later. The factory read a file over the 8 MiB read cap and did not catch `ReadTooLargeError`: `the schematic read the file "big.txt", 9000051 bytes, over the read ceiling of 8388608 bytes, and did not catch the refusal`. Older pairs report `engine_native_developer_fault` | Catch `ReadTooLargeError` and skip or report the file; see [When nothing catches the read](/guides/evaluations/#when-nothing-catches-the-read) |
 

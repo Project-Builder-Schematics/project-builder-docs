@@ -215,7 +215,7 @@ Un `init` fallido deja en disco las salidas escritas antes del fallo. Una vez co
 | `execute_prompt_failed` (`terminal_unreadable`) | 1 | the answer to an --interactive prompt could not be read | Fix: pasa las entradas como flags: `builder execute <collection>:<schematic> --<name>=<value>` |
 | `execute_read_ceiling_exceeded` | 5 | the schematic read a file over the read ceiling and did not catch the refusal | Fix: captura el rechazo de la lectura en el schematic y salta el archivo, o lee un archivo más pequeño. CLI v0.26.0 con `@pbuilder/sdk` 0.26.0 o posterior; `builder validate` también lo devuelve. Ver [Una lectura que supera el límite de lectura](#una-lectura-que-supera-el-límite-de-lectura) |
 | `execute_schema_invalid` | 3 | schema.json is present but could not be parsed | Note: edita `schema.json` para corregir el error de sintaxis JSON |
-| `execute_schematic_not_executable` (`schematic_role_evaluation`) | 2 | an evaluation schematic cannot be executed | Note: un evaluador lee el workspace e informa hallazgos; nunca lo cambia. Ejecútalo con `builder validate` |
+| `execute_schematic_not_executable` (`schematic_role_evaluation`) | 2 | an evaluator cannot be executed | Note: un evaluador lee el workspace e informa hallazgos; nunca lo cambia. Ejecútalo con `builder validate` |
 | `execute_schematic_not_executable` (`schematic_role_lifecycle`) | 2 | a lifecycle schematic cannot be executed directly | Note: un schematic de setup o teardown solo se ejecuta en su momento del ciclo de vida |
 | `execute_schematic_not_found` | 2 | schematic not found in collection | Note: verifica en la definición de la colección el nombre del schematic registrado |
 | `execute_sdk_link_failed` | 4 | varía según el reason | Ver [Errores del SDK](#errores-del-sdk) |
@@ -350,7 +350,7 @@ CLI v0.21.0 o posterior. Un `describe` rechazado no cambia nada en disco.
 | `describe_collection_not_found` | 2 | collection not found in project-builder.json | Note: verifica en `project-builder.json` el nombre de la colección registrada |
 | `describe_project_not_initialized` | 3 | project-builder.json not found | Fix: ejecuta `builder init` para crear `project-builder.json` |
 | `describe_schematic_not_found` | 2 | schematic not found in collection | Note: verifica en la definición de la colección el nombre del schematic registrado |
-| `describe_schematic_refused` (`schematic_role_evaluation`, `schematic_role_lifecycle`) | 2 | only a generator carries selection metadata, and this is an evaluation schematic (or a lifecycle schematic) | Note: un evaluador, setup o teardown nunca se elige para un job |
+| `describe_schematic_refused` (`schematic_role_evaluation`, `schematic_role_lifecycle`) | 2 | only a generator carries selection metadata, and this is an evaluator (or a lifecycle schematic) | Note: un evaluador, setup o teardown nunca se elige para un job |
 | `describe_schematic_refused` (`schematic_of_library`) | 2 | the selection metadata of an installed library's schematic is the library author's to change | Note: pide al autor de la librería que los añada |
 | `describe_selection_metadata_invalid` (`selection_metadata_incomplete`) | 2 | a generator needs both a title and Jobs | Fix: pasa `--title` y al menos un `--job`, salvo que el schematic ya los declare |
 | `describe_selection_metadata_invalid` (`selection_metadata_invalid`) | 2 | invalid selection metadata | Fix: da un `--title` de una línea, valores de `--job` no vacíos y distintos y valores de `--keyword` no vacíos y distintos; describe nunca vacía un campo |
