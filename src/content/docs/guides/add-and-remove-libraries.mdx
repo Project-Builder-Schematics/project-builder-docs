@@ -94,8 +94,8 @@ A library counts as declared by its package name, whatever alias it is declared 
 
 `builder add` is atomic. When the sync fails, for example because the registry is unreachable or no
 version satisfies every requirement, the command puts the Manifest back as it was and exits with
-the sync's own code and error. A forced add restores the previous declaration the same way. This
-matters because a Manifest that disagrees with the Lock makes `builder execute` fail with
+the sync's own code and error. A forced add restores the previous declaration the same way.
+Restoring matters because a Manifest that disagrees with the Lock makes `builder execute` fail with
 [`sync_lock_drift`](/guides/sync-and-the-lock/#lock-drift).
 
 ## Remove a library

@@ -98,7 +98,7 @@ Una biblioteca cuenta como declarada por el nombre de su paquete, con el alias q
 `builder add` es atómico. Cuando el sync falla, por ejemplo porque el registro no responde o
 ninguna versión cumple todos los requisitos, el comando devuelve el Manifest a como estaba y
 termina con el código y el error del propio sync. Un add forzado restaura la declaración anterior
-de la misma forma. Importa porque un Manifest que no coincide con el Lock hace que
+de la misma forma. La restauración importa porque un Manifest que no coincide con el Lock hace que
 `builder execute` falle con [`sync_lock_drift`](/es/guides/sync-and-the-lock/#drift-del-lock).
 
 ## Quitar una biblioteca
