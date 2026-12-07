@@ -212,10 +212,33 @@ Estos no se pueden invocar:
   como schematic desconocido de su colección.
 - Un schematic que la CLI no puede resolver, como una entrada de ruta cuyo directorio no
   existe. Falla como schematic desconocido de su colección.
-- Un schematic de una biblioteca externa. Su colección no es una de las que define el Manifest,
-  así que el invoke falla como colección no declarada.
 
 Un schematic que no se resuelve nunca detiene a una raíz que no lo invoca.
+
+## Invocar un schematic de una biblioteca
+
+Un schematic de una [biblioteca](/es/guides/library-schematics/) puede invocar un schematic de sus
+propias colecciones y de las bibliotecas que declara en `externals` su propio
+`project-builder.json`. El nombre se resuelve en la biblioteca del schematic que llama, nunca en el
+Manifest del workspace, así que una colección del workspace con el mismo nombre nunca lo captura.
+Desde la CLI v0.40.0 (motor v0.18.3), `builder execute` le pasa al motor el alcance de cada
+biblioteca que fija el Lock y tiene la caché. Resolver nunca cambia el Lock ni llega a un registro.
+
+- Califica el nombre. Un nombre sin colección como `add-route` dentro de un invoke se rechaza,
+  aunque la biblioteca tenga un schematic con ese nombre. Escribe `collection:schematic`, o
+  `<library>:<schematic>` para una biblioteca que declara la biblioteca que llama.
+- Una biblioteca que la biblioteca que llama no declara no se puede invocar, aunque la declare el
+  workspace o esté en la caché.
+- Una biblioteca declarada pero no instalada no se puede invocar. Ejecuta `builder sync`.
+
+El motor rechaza estos invokes con los códigos de wire siguientes:
+
+| Código de wire | Mensaje del motor | Causa | Solución |
+| --- | --- | --- | --- |
+| `-32002` | `undeclared collection` | La colección del nombre no está declarada por la biblioteca del schematic que llama. Los datos nombran la colección y, para una biblioteca, la declaración que falta | Declara la biblioteca en los `externals` del `project-builder.json` de la biblioteca que llama, o corrige el nombre |
+| `-32002` | `library not installed` | La biblioteca está declarada, pero la ejecución no tiene una copia instalada. Los datos nombran la solución, ``run `builder sync` to install <library>`` | Ejecuta `builder sync` |
+| `-32602` | `invalid params` | El nombre no está calificado. El motivo en los datos es `the name must be qualified as collection:schematic` | Pasa `collection:schematic` |
+| `-32008` | `private schematic` | El schematic es privado y solo su propia colección puede invocarlo. Los datos nombran la colección y el schematic | Invoca un schematic público, o invócalo desde su propia colección |
 
 ## Cuando un invoke falla
 
@@ -333,8 +356,9 @@ workspace. Accede al workspace con los verbos del SDK, `find` y `glob`.
 
 ## Límites
 
-- Solo se pueden invocar las colecciones propias del Manifest. Ni los externos ni las entradas
-  inline.
+- Un schematic invoca las colecciones de su propio Manifest y, desde una biblioteca, las
+  bibliotecas que esa biblioteca declara. Las entradas inline no se pueden invocar. El invoke
+  tipado cubre solo las colecciones propias del Manifest del workspace.
 - Un Run admite como mucho 32 schematics anidados, y ningún ajuste lo cambia.
 - Un hijo generador devuelve un Result solo cuando su `schema.json` lo declara.
 - Una evaluación invocada corre en solo lectura: sus ediciones se descartan aunque termine bien.

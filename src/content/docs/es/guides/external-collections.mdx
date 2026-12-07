@@ -7,6 +7,12 @@ sidebar:
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
+<Aside type="note" title="No son schematics de bibliotecas">
+Esta página trata de `--manifest`, que lee un Manifest de otro directorio de la misma máquina.
+Para ejecutar schematics de un paquete de un registro, decláralo en `externals` y ejecuta
+`builder sync`; consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/).
+</Aside>
+
 Por defecto, `builder execute` lee `project-builder.json`, y cada colección, factory y schema
 que registra, desde el directorio de trabajo. `--manifest` dirige esas lecturas a otro lugar
 de la misma máquina, mientras que los archivos generados siguen cayendo en el directorio de

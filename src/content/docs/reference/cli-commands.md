@@ -112,7 +112,11 @@ These guarantees cover the CLI's own edit. The install step that follows, and an
 | `--agent=claude-code` | Write the Claude Code skill even when the workspace has no `.claude/` directory and no `CLAUDE.md`. `claude-code` is the only accepted value: any other value fails with `init_agent_unsupported` before anything is written, and the suggestion names `npx skills add Project-Builder-Schematics/project-builder-skills`. Combined with `--no-skill` it fails with `invalid_input`, because the two contradict each other. |
 | `--no-skill` | Skip the agent guidance only: the skill artefact set, the install command in the report and the AGENTS/CLAUDE reference block. The SDK dev-dependency and `generate:types` follow `--no-sdk-dependency`, the install follows `--no-install`, and MCP follows `--mcp`. Earlier releases also skipped the SDK dev-dependency with `--no-skill`, so a script that ran `builder init --no-skill` to leave `package.json` untouched must now add `--no-sdk-dependency`. |
 | `--mcp=<yes\|no\|prompt>` | Set up the MCP server: `yes` runs `builder mcp install` for the project. Default: `prompt` with `--interactive` on a terminal, otherwise `no`. `--mcp=prompt` asks by itself and needs a terminal: without one, `init` fails with `init_prompt_needs_terminal`. |
-| `--publishable` | Reserved. It currently returns the `init_not_implemented` error. |
+| `--publishable` | Create a library project in an empty directory, or convert the workspace, with one Manifest at the workspace root. After everything `init` does, it declares and installs the SDK and runs the SDK's `environment` built-in schematic, which writes the library folder with its own `package.json`, `tsconfig.json`, `.gitignore` and registry configuration. With `--no-sdk-dependency` or `--no-install`, the SDK root must resolve from `--sdk-root`, `BUILDER_SDK_ROOT`, `sdk.root` or an installed SDK, or the command is refused before it writes anything. See [Use and publish library schematics](/guides/library-schematics/#write-and-publish-a-library). |
+| `--library-folder=<dir>` | With `--publishable`: the library folder, relative to the workspace root. Default: `library`. |
+| `--library-name=<name>` | With `--publishable`: the package name. Default: the workspace `package.json` name plus `-schematics`, else the workspace directory name. |
+| `--registry=<npm\|github\|codeartifact\|custom>` | With `--publishable`: where the library publishes. Default: `github`. |
+| `--registry-input=<name=value>` | With `--publishable`: an input of the registry, repeatable: `domain`, `domain-owner`, `region` and `repository` for `codeartifact`, `url` for `custom`. |
 
 ### Package setup flags
 
@@ -192,11 +196,13 @@ builder execute [CLI flags] <collection>:<schematic> [schematic flags]
 
 Provide the schematic as `<collection>:<schematic>` (for example `@schematics/angular:component`). The collection must be registered in `project-builder.json`: the one in the working directory (created by `builder init`), or the one named by [`--manifest`](#external-manifest---manifest).
 
+A library declared under `externals` and pinned by [`builder sync`](#builder-sync) is addressed by its name or its `alias`: `<library>:<schematic>` runs a schematic of its default collection, and `<library>/<collection>:<schematic>` one of its other collections. `<library>/default` is not a collection. A name with no collection is searched in the order of `settings.schematicCollections`, which may list a library; when several entries hold the name, the first wins and `warn_schematic_shadowed` is raised. A declared library the Lock does not pin, or whose cache copy is missing, fails with `execute_collection_not_found` and the suggestion to run `builder sync`. See [Use and publish library schematics](/guides/library-schematics/).
+
 ### What it does
 
 `execute` validates the workspace (`project-builder.json` must exist in the working directory, or in the directory named by `--manifest`), resolves the collection and schematic across all registration shapes, validates your inputs against the schematic's `schema.json`, and then runs the schematic through the engine, streaming its events to the terminal. When the run ends, it reports every operation grouped by class, followed by a summary that counts each class; see [Output formats](/reference/cli-output-and-errors/#output-formats) for the text layout and the JSON `plan` and `changes` arrays.
 
-From v0.20.0, `execute` also hands the engine every schematic of every collection the Manifest defines, as path entries or through a `collection.json`, so a schematic can run another one with `invoke`. Inline entries and schematics the CLI cannot resolve are left out, and invoking one fails as an unknown schematic of its collection. Externals are not invocable. An invoked evaluator runs read-only. See [Invoke another schematic](/guides/invoke/).
+From v0.20.0, `execute` also hands the engine every schematic of every collection the Manifest defines, as path entries or through a `collection.json`, so a schematic can run another one with `invoke`. Inline entries and schematics the CLI cannot resolve are left out, and invoking one fails as an unknown schematic of its collection. A schematic of a library invokes the collections of its own library; see [Invoke a library schematic](/guides/invoke/#invoke-a-library-schematic). An invoked evaluator runs read-only. See [Invoke another schematic](/guides/invoke/).
 
 ### SDK requirement
 
@@ -239,6 +245,8 @@ From v0.22.0, when the installed SDK is 0.20.0 or later, `execute` and `validate
 4. The workspace's installed `node_modules/@pbuilder/sdk`
 
 A source that is set but names an unusable directory fails the run: `execute` never falls back to a lower source. The first three name an SDK outside the project and share the same validation, the same link and the same diagnostics, described under `sdk.root` below. The version requirement applies to all four.
+
+A schematic of an installed library is the exception: it runs on the SDK the Lock pins for it, from its copy in the builder cache. When `--sdk-root` or `BUILDER_SDK_ROOT` names a different root, the run uses the pinned SDK and warns with `warn_sdk_root_library_pinned`. A root found by default, such as the workspace's install, is replaced without a warning.
 
 ### External SDK root (`sdk.root`)
 
@@ -573,7 +581,7 @@ builder selection shortlist --job "expose an endpoint" --job "validate input"
 
 ## `builder sync`
 
-`builder sync` resolves what `project-builder.json` declares and writes the result to `project-builder-lock.json`. It also runs the conformance fixture on each local dialect that is new or has changed since the Lock was written; see [Write a local dialect](/guides/local-dialect/).
+`builder sync` resolves what `project-builder.json` declares and writes the result to `project-builder-lock.json`. It resolves the external libraries, the dialects the workspace and each library declare, and the SDK every library and dialect requires, picking one version of each by Minimal Version Selection. Each chosen version is fetched from its registry into the builder cache (`BUILDER_CACHE_DIR`, or a `project-builder` folder under the user cache directory), and its runtime dependencies are installed there with npm, never into the workspace. Sync also links the SDK the Lock pins next to each cached library, so the library's schematics run on it. A library that declares or brings its own `@pbuilder/sdk` fails with `sync_library_own_sdk`. Lifecycle setup schematics are not run yet. See [Use and publish library schematics](/guides/library-schematics/) and [Sync and the Lock](/guides/sync-and-the-lock/). Sync also runs the conformance fixture on each local dialect that is new or has changed since the Lock was written; see [Write a local dialect](/guides/local-dialect/).
 
 ```sh
 builder sync

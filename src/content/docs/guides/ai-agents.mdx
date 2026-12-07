@@ -228,6 +228,11 @@ argument, the client files and the remaining limits.
    `{result, error, warnings[]}`, so an agent's shell gets machine-readable output without
    extra flags. Every error carries a structured code and a suggested fix.
 
+A schematic of a library declared under `externals` is addressed as `<library>:<schematic>`. Run
+`builder sync` first, so the Lock pins the library and the cache holds it. Without it, the run
+fails with `execute_collection_not_found` and the suggestion to run `builder sync`. See
+[Use and publish library schematics](/guides/library-schematics/).
+
 <Aside type="caution" title="Put CLI flags before the schematic name">
 Everything after `<collection>:<schematic>` is passed to the schematic as an input.
 `builder execute default:my-component --output=json` sends `--output` to the schematic, not
@@ -266,6 +271,6 @@ Do not ask the agent to invent a schematic for something you have done once. See
 - `builder execute --dry-run` prints the plan and writes nothing, but it does not yet name
   the SDK version or where it came from. Review the agent's changes with `git diff` after
   the real run.
-- `builder add` and `builder remove` are not implemented yet. `builder sync` and `builder validate` are available.
+- `builder add` and `builder remove` are not implemented yet. Declare a library by editing `externals`, then run `builder sync`; `builder sync` and `builder validate` are available.
 - `builder execute` never prompts unless you pass `--interactive`. `--non-interactive` is
   deprecated on `execute` and `init` and only prints a warning.

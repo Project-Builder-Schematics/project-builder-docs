@@ -51,7 +51,7 @@ Once `@pbuilder/sdk` is installed, editors with JSON schema support (VS Code, Je
 | `$schema` | string | the path above | Points editors at the schema. The CLI does not read it. |
 | `version` | string | `"1"` | Config format version. |
 | `collections` | object | `{}` | Collections by name. See [`collections`](#collections). |
-| `externals` | object | `{}` | External libraries by package name, each `{ "registry": "npm", "range": "<semver range>" }`. [`builder sync`](/reference/cli-commands/#builder-sync) resolves them and pins them in the Lock. |
+| `externals` | object | `{}` | External libraries by package name, each `{ "registry": "npm", "range": "<semver range>" }` with an optional `"alias"`. [`builder sync`](/reference/cli-commands/#builder-sync) resolves them and pins them in the Lock, and `builder execute` runs their schematics. See [`externals`](#externals). |
 | `dialects` | object | not written | Dialects by name. A local dialect is `{ "path": "<base file>", "conformance": "<fixture file>" }`; a published one, keyed by its package name, is `{ "registry": "npm", "range": "<version range>" }`. `builder sync` runs the fixture and records the dialect in the Lock. See [Write a local dialect](/guides/local-dialect/) and [Publish and use a dialect package](/guides/published-dialect/). |
 | `glob` | object | `{ "exclude": [".git/**", "node_modules/**"] }` | `exclude` lists glob patterns whose files `glob` from `@pbuilder/sdk/commons` never returns. `init` adds `node_modules/**` only when the workspace has a `package.json`. |
 | `dependencies` | object | not written | The former name of `externals`. `init --force` moves it to `externals` with its values unchanged. `builder sync` then rejects a string value (`"externals" must be an object of declarations keyed by package name`), so rewrite each entry in the `externals` shape. |
@@ -160,6 +160,29 @@ From CLI v0.21.0, a generator entry carries what it is chosen by: a `title`, a l
 | `description` | Optional. What the schematic does. `builder info` reads it here first and falls back to `schema.json`. |
 
 Jobs and keywords are compared after lowercasing, trimming and collapsing whitespace. A generator that declares none of `title`, `jobs` and `keywords` stays executable but is never selectable, and `builder info` names it in `warn_schematic_unselectable`. A generator that declares one of them without both `title` and `jobs` makes the collection definition invalid (reason `selection_metadata_incomplete`, exit code 3), and an empty or duplicate value does too (reason `selection_metadata_invalid`). `builder execute`, `builder validate` and `builder info` refuse it. Only a generator carries selection metadata: the CLI ignores these fields on an evaluation, setup or teardown entry.
+
+## `externals`
+
+`externals` lists the libraries the workspace uses, keyed by package name. A library is a package that ships collections of schematics. `builder sync` resolves each entry, installs it in the builder cache and pins it in the Lock, and `builder execute` runs its schematics.
+
+```json
+{
+  "externals": {
+    "@company/auth": { "registry": "npm", "range": "^1.0.0" },
+    "@company/ui": { "registry": "npm", "range": "^2.0.0", "alias": "ui" }
+  }
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `registry` | string | The ecosystem id. `npm` is the one `builder sync` reads. For `npm`, the registry URL and credentials come from the npm configuration: the `npm_config_*` environment variables (including `npm_config_@scope:registry`), then the project `.npmrc` next to the Manifest, then the user `.npmrc`, then the global npmrc, else `https://registry.npmjs.org`. A credential is sent only to URLs under its host and never reaches the Lock or any message |
+| `range` | string | The version range the workspace accepts. Sync takes the lowest version that satisfies it and every other requirement in the closure |
+| `alias` | string | Optional. A second name that addresses the library's default collection, and `<alias>/<collection>` its others. Only externals take an alias. An alias that equals another addressable name is refused with `invalid_input` |
+
+An external that holds `exclude` is refused. A library's name, or its alias, addresses its default collection: `@company/auth:login`, or `ui:button`. See [Use and publish library schematics](/guides/library-schematics/#run-a-library-schematic) for the addresses, and [Sync and the Lock](/guides/sync-and-the-lock/) for the Lock.
+
+Older files name this key `dependencies`. It is still read, with `warn_manifest_legacy_dependencies`, and a file with both keys is refused.
 
 ## `settings`
 

@@ -9,7 +9,7 @@ Project Builder se construye por **etapas**, y el orden es deliberado: cada etap
 se apoya en las garantías de la anterior. Primero el determinismo; la composición, la
 evaluación, la selección, la distribución y la orquestación solo tienen sentido cuando la base está probada.
 
-![Diagrama del roadmap con seis etapas ascendentes: etapa 1, schematics locales, publicada y probándose en el campo con experimentos; etapa 2, schematics interconectados, publicada; etapa 3, evaluadores, publicada; etapa 4, selección, en curso y marcada con un pin de "estamos aquí"; etapa 5, schematics externos de fuentes privadas o públicas, planificada; y etapa 6, Project Builder como orquestador de schematics, la visión.](../../../assets/roadmap.svg)
+![Diagrama del roadmap con seis etapas ascendentes: etapa 1, schematics locales, publicada y probándose en el campo con experimentos; etapa 2, schematics interconectados, publicada; etapa 3, evaluadores, publicada; etapa 4, selección, en curso y marcada con un pin de "estamos aquí"; etapa 5, schematics externos de fuentes privadas o públicas, publicada; y etapa 6, Project Builder como orquestador de schematics, la visión.](../../../assets/roadmap.svg)
 
 ## Etapa 1: Schematics locales (publicada)
 
@@ -30,8 +30,9 @@ ejecución compuesta sigue siendo todo-o-nada y sigue siendo reproducible.
 
 Esta etapa se publicó con la CLI v0.20.0 y `@pbuilder/sdk` 0.22.0. Un schematic puede
 [invocar](/es/guides/invoke/) cualquier schematic de las colecciones que define su Manifest, tanto
-en ejecuciones reales como en tests, y `@pbuilder/sdk` 0.24.0 tipa la llamada. Los schematics de
-bibliotecas externas todavía no se pueden invocar.
+en ejecuciones reales como en tests, y `@pbuilder/sdk` 0.24.0 tipa la llamada. Desde la CLI v0.40.0, un schematic de una
+biblioteca puede invocar los schematics de su propia biblioteca y de las que declara; consulta
+[Invocar otro schematic](/es/guides/invoke/#invocar-un-schematic-de-una-biblioteca).
 
 ## Etapa 3: Evaluadores (publicada)
 
@@ -131,11 +132,19 @@ Trabajo planificado o en curso que todavía no está en una versión publicada:
 - Se publica el contrato de entradas de `schema.json`, para que los editores muestren que `label`
   es obligatorio (sdk#307).
 
-## Etapa 5: Schematics externos
+## Etapa 5: Schematics externos (publicada)
 
 Consumir schematics de fuera de tu propio repositorio: registros privados para tu
 organización y paquetes públicos para el ecosistema. Los patrones probados de tu equipo se
 vuelven bloques instalables.
+
+Un workspace declara una biblioteca en `externals`, `builder sync` la fija y la instala, y
+`builder execute <library>:<schematic>` la ejecuta con el SDK que fija el Lock. Una biblioteca se
+publica con `builder init --publishable`. Esta etapa se publicó con la CLI v0.40.0 y el motor
+v0.18.3. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/).
+
+Todavía no están disponibles: `builder add` y `builder remove`, y ejecutar un schematic de
+biblioteca en un workspace sin Manifest.
 
 ## Etapa 6: Project Builder
 

@@ -9,7 +9,7 @@ Project Builder is being built in **stages**, and the order is deliberate: each 
 builds on the guarantees of the one before it. Determinism comes first; composition,
 evaluation, selection, distribution, and orchestration only make sense once the foundation is proven.
 
-![Roadmap diagram with six ascending stages: stage 1, local schematics, shipped and being proven in the field by experiments; stage 2, interconnected schematics, shipped; stage 3, evaluators, shipped; stage 4, selection, in progress and marked with a "we are here" pin; stage 5, external schematics from private or public sources, planned; and stage 6, Project Builder as an orchestrator of schematics, the vision.](../../assets/roadmap.svg)
+![Roadmap diagram with six ascending stages: stage 1, local schematics, shipped and being proven in the field by experiments; stage 2, interconnected schematics, shipped; stage 3, evaluators, shipped; stage 4, selection, in progress and marked with a "we are here" pin; stage 5, external schematics from private or public sources, shipped; and stage 6, Project Builder as an orchestrator of schematics, the vision.](../../assets/roadmap.svg)
 
 ## Stage 1: Local schematics (shipped)
 
@@ -29,8 +29,9 @@ all-or-nothing and still reproducible.
 
 This stage shipped with CLI v0.20.0 and `@pbuilder/sdk` 0.22.0. A schematic can
 [invoke](/guides/invoke/) any schematic of the collections its Manifest defines, in real runs
-as well as in tests, and `@pbuilder/sdk` 0.24.0 types the call. Schematics of external libraries
-cannot be invoked yet.
+as well as in tests, and `@pbuilder/sdk` 0.24.0 types the call. A schematic of a library can invoke
+the schematics of its own library and of the libraries it declares since CLI v0.40.0; see
+[Invoke another schematic](/guides/invoke/#invoke-a-library-schematic).
 
 ## Stage 3: Evaluators (shipped)
 
@@ -120,11 +121,19 @@ Work that is planned or under way and not in a released version yet:
 - The `schema.json` input contract is published, so editors show that `label` is required
   (sdk#307).
 
-## Stage 5: External schematics
+## Stage 5: External schematics (shipped)
 
 Consuming schematics from outside your own repository: private registries for your
 organization and public packages for the ecosystem. Your team's proven patterns become
 installable building blocks.
+
+A workspace declares a library under `externals`, `builder sync` pins and installs it, and
+`builder execute <library>:<schematic>` runs it on the SDK the Lock pins. A library publishes with
+`builder init --publishable`. This stage shipped with CLI v0.40.0 and engine v0.18.3. See
+[Use and publish library schematics](/guides/library-schematics/).
+
+Not available yet: `builder add` and `builder remove`, and running a library schematic in a
+workspace without a Manifest.
 
 ## Stage 6: Project Builder
 

@@ -18,7 +18,7 @@ por un registro local compatible con npm.
 
 El sync lee el Manifest y resuelve todo lo que declara:
 
-- **Librerías externas**, desde `externals`. Consulta [Colecciones externas](/es/guides/external-collections/).
+- **Librerías externas**, desde `externals`. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/).
 - **Dialectos publicados**, desde `dialects`, cuando la entrada tiene `registry` y `range`.
 - **Dialectos locales**, desde `dialects`, cuando la entrada tiene `path` y un archivo `conformance`.
 - **El SDK**. Cada librería y cada dialecto indica qué rango de SDK necesita, y el sync elige una
@@ -181,4 +181,5 @@ No versiones la caché de builder. Vive fuera del workspace.
 | --- | --- | --- | --- |
 | `sync_lock_drift` | 3 | `builder sync --frozen` tras un cambio en lo que resuelve el Manifest, o sin Lock | Ejecuta `builder sync` para resolver el Manifest y reescribir el Lock |
 | `sync_local_dialect_changed` | 3 | `builder sync --frozen` tras cambiar la carpeta de un dialecto local | Ejecuta `builder sync` para volver a correr el fixture y reescribir el Lock |
+| `sync_library_own_sdk` | 3 | Una biblioteca declara o trae su propia copia de `@pbuilder/sdk` | Pide al autor de la biblioteca que nombre el SDK solo como peer dependency. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/#escribir-y-publicar-una-biblioteca) |
 | `sync_dialect_fails_fixture` | 3 | Un dialecto no pasa su fixture de conformidad | Corrige el dialecto o acota el rango de uno publicado. Consulta los [errores del dialecto publicado](/es/guides/published-dialect/#errores-que-puedes-ver) |

@@ -1,0 +1,190 @@
+---
+title: Usar y publicar schematics de bibliotecas
+description: Declara una biblioteca en externals, fíjala con builder sync, ejecuta sus schematics con builder execute, direcciónalos por nombre o alias y publica tu propia biblioteca con el SDK como peer dependency.
+sidebar:
+  order: 16
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Una biblioteca es un paquete de un registro que incluye colecciones de schematics. Un workspace
+declara las bibliotecas que usa en `externals`, `builder sync` las fija y las instala, y
+`builder execute` ejecuta sus schematics por nombre. Una biblioteca se ejecuta con el SDK que fija
+su Lock, así que el workspace no instala las dependencias de la biblioteca.
+
+Esta guía no trata de [`--manifest`](/es/guides/external-collections/), que lee un Manifest de otro
+directorio de la misma máquina. Una biblioteca viene de un registro y la fija el Lock.
+
+## Cuándo usar una biblioteca
+
+- Varios repositorios necesitan los mismos schematics y quieres que cada uno elija una versión.
+- Quieres compartir schematics en un equipo mediante un registro privado.
+- Escribes schematics para que otros los ejecuten.
+
+Para schematics que viven en un solo repositorio, usa colecciones locales. Para schematics en un
+directorio junto a tus checkouts, usa [`--manifest`](/es/guides/external-collections/).
+
+## Declarar una biblioteca
+
+Añade la biblioteca a `externals`, con su nombre de paquete como clave:
+
+```json title="project-builder.json"
+{
+  "externals": {
+    "@company/auth": { "registry": "npm", "range": "^1.0.0" },
+    "@company/ui": { "registry": "npm", "range": "^2.0.0", "alias": "ui" }
+  }
+}
+```
+
+| Campo | Significado |
+| --- | --- |
+| `registry` | El id del ecosistema. `npm` es el que lee `builder sync`. La URL del registro y las credenciales salen de la configuración de npm: las variables `npm_config_*`, luego el `.npmrc` del proyecto, el del usuario y el global, y si no `https://registry.npmjs.org` |
+| `range` | El rango de versiones que acepta el workspace. `builder sync` toma la versión más baja que cumple este rango y todos los demás requisitos |
+| `alias` | Opcional. Un segundo nombre de la biblioteca para las direcciones. Solo un external puede tener alias |
+
+Un external que contiene `exclude` se rechaza. La lista completa de claves está en la
+[referencia de `project-builder.json`](/es/reference/project-builder-json/#externals).
+
+## Instalar y fijar con builder sync
+
+```sh
+builder sync
+```
+
+El sync resuelve a la vez las bibliotecas, los dialectos y el SDK, y elige una versión de cada uno
+por Minimal Version Selection. Descarga cada versión elegida en la caché de builder
+(`BUILDER_CACHE_DIR`, o una carpeta `project-builder` dentro del directorio de caché del usuario) e
+instala allí con npm las dependencias de ejecución de la biblioteca, nunca en el workspace.
+Después escribe `project-builder-lock.json` y termina con código 0:
+
+```text
+wrote project-builder-lock.json
+```
+
+El Lock guarda la versión exacta, el hash de integridad y el origen de cada biblioteca, y la
+versión del SDK que eligió el cierre. Versiona el Lock junto con el Manifest. En CI, ejecuta
+`builder sync --frozen` para instalar lo que fija el Lock. Consulta
+[Sync y el Lock](/es/guides/sync-and-the-lock/) para el Lock, el drift y `--frozen`.
+
+El sync también enlaza el SDK que fija el Lock junto a cada biblioteca en caché, en
+`node_modules/@pbuilder/sdk` de la carpeta de su versión. Con ese enlace los factories de la
+biblioteca llegan al SDK.
+
+<Aside type="caution" title="Se ejecutan scripts de instalación">
+Instalar las dependencias de una biblioteca ejecuta los scripts de instalación de cada versión
+elegida y de sus dependencias. Una versión que solo se lee al resolver no ejecuta ninguno.
+</Aside>
+
+## Ejecutar un schematic de una biblioteca
+
+El nombre de una biblioteca direcciona su colección por defecto:
+
+```sh
+builder execute @company/auth:login --dry-run
+```
+
+| Dirección | Ejecuta |
+| --- | --- |
+| `<library>:<schematic>` | Un schematic de la colección por defecto de la biblioteca |
+| `<library>/<collection>:<schematic>` | Un schematic de otra colección de la biblioteca |
+| `<alias>:<schematic>` | Lo mismo que el nombre de la biblioteca, mediante su alias |
+| `<alias>/<collection>:<schematic>` | Lo mismo que `<library>/<collection>`, mediante el alias |
+
+Con las declaraciones de arriba, `ui:button` ejecuta el schematic `button` de la colección por
+defecto de `@company/ui`, y `ui/forms:field` ejecuta `field` de su colección `forms`.
+`<library>/default` no es una dirección: falla con `execute_collection_not_found` y sugiere el
+nombre de la biblioteca. `default:<schematic>` sigue siendo un nombre normal de una colección
+local llamada `default`.
+
+Un nombre ocupado no se puede reutilizar. Un alias, una colección local, el nombre de una
+biblioteca o un nombre `<library>/<collection>` que duplica otro nombre direccionable se rechaza
+con `invalid_input`, que nombra el duplicado, en `builder execute` y en `builder new schematic`.
+
+### Nombres sin colección
+
+Un nombre sin colección, como `add-route`, se busca en el orden de `settings.schematicCollections`.
+Cada entrada puede ser una dirección de biblioteca. Si hay una sola coincidencia, se resuelve sin
+advertencia. Si varias entradas contienen el nombre, gana la primera y la ejecución emite
+`warn_schematic_shadowed`, con las colecciones que consideró. Poner una colección local antes que
+una biblioteca permite que el workspace sustituya un schematic de la biblioteca desde la línea de
+comandos.
+
+## Qué se ejecuta y dónde
+
+- La ejecución lee la biblioteca del pin del Lock y de la caché de builder. El
+  `project-builder.json` de la propia biblioteca es el alcance del schematic: sus colecciones y los
+  externals que declara.
+- Un schematic de biblioteca se ejecuta con el SDK que fija el Lock, no con el del workspace. Si
+  indicas otra raíz con `--sdk-root` o `BUILDER_SDK_ROOT`, la ejecución sigue usando el SDK fijado
+  y avisa con `warn_sdk_root_library_pinned`.
+- Los archivos que escribe el schematic quedan en el directorio de trabajo, igual que con un
+  schematic local.
+- Un schematic de biblioteca puede [invocar](/es/guides/invoke/#invocar-un-schematic-de-una-biblioteca)
+  otros schematics. Los nombres se resuelven en la biblioteca, nunca en el Manifest del workspace.
+
+## Escribir y publicar una biblioteca
+
+Crea un proyecto de biblioteca con `init --publishable`:
+
+```sh
+builder init --publishable
+```
+
+En un directorio vacío crea un proyecto de biblioteca. En un workspace existente lo convierte, con
+un solo Manifest en la raíz del workspace. Después de todo lo que hace `init`, declara e instala el
+SDK y ejecuta el schematic integrado `environment` del SDK, que escribe la carpeta de la biblioteca
+(`library/`, salvo que `--library-folder` indique otra) con su propio `package.json`,
+`tsconfig.json`, `.gitignore` y la configuración del registro. `--registry` elige dónde se publica
+la biblioteca: `npm`, `github`, `codeartifact` o `custom`, con `github` por defecto. Consulta
+[`builder init`](/es/reference/cli-commands/#builder-init) para ver las opciones.
+
+Declara `@pbuilder/sdk` en la biblioteca solo como peer dependency. El workspace que usa la
+biblioteca aporta el SDK y el Lock fija una sola copia. Una biblioteca que declara el SDK como
+dependencia normal, o cuyas dependencias traen uno, hace fallar el sync:
+
+```text
+sync_library_own_sdk
+```
+
+El mensaje dice `the library "@company/auth" at version 1.0.0 fails the sync as bringing its own
+copy of the SDK`. Se corrige en la biblioteca: nombra `@pbuilder/sdk` solo como peer dependency.
+
+## Errores que puedes ver
+
+| Error | Salida | Causa | Solución |
+| --- | --- | --- | --- |
+| `execute_collection_not_found` | 2 | La biblioteca está declarada en `project-builder.json`, pero el Lock no la fija o falta su copia en la caché. El mensaje dice `library "@company/auth" is declared in project-builder.json but not installed` | Ejecuta `builder sync` para fijar e instalar las bibliotecas declaradas |
+| `execute_collection_not_found` | 2 | La dirección es `<library>/default`, que no es una colección | Usa solo el nombre de la biblioteca, `<library>:<schematic>` |
+| `invalid_input` | 2 | Dos colecciones comparten un nombre direccionable, por ejemplo un alias igual a una colección local | Renombra el alias o la colección |
+| `sync_library_own_sdk` | 3 | Una biblioteca declara o trae su propio `@pbuilder/sdk` | Pide al autor de la biblioteca que nombre el SDK solo como peer dependency |
+| `sync_resolution_conflict` | 3 | Ninguna versión cumple todos los requisitos del cierre | Alinea los rangos que nombra el fallo |
+| `sync_lock_drift` | 3 | `builder sync --frozen` tras cambiar el Manifest | Ejecuta `builder sync` y versiona el Lock |
+| `warn_schematic_shadowed` (advertencia) | 0 | Un nombre sin colección está registrado en más de una colección de `schematicCollections` | Califica el nombre o reordena la lista |
+| `warn_sdk_root_library_pinned` (advertencia) | 0 | `--sdk-root` o `BUILDER_SDK_ROOT` indica un SDK y la biblioteca se ejecuta con el suyo fijado | No hace falta nada, o quita la opción |
+
+Un invoke dentro de una biblioteca que no puede resolver su destino falla con los errores propios
+del motor; consulta
+[Invocar un schematic de una biblioteca](/es/guides/invoke/#invocar-un-schematic-de-una-biblioteca).
+
+## Límites
+
+- `builder add` y `builder remove` no están implementados. Declara una biblioteca editando
+  `externals` y ejecuta `builder sync`.
+- `alias` pertenece a los externals. Una colección local no tiene alias.
+- `builder sync` no ejecuta los schematics de setup ni de teardown de una biblioteca.
+- `builder execute` sigue necesitando un SDK para el workspace, instalado o indicado, igual que con
+  un schematic local. Consulta [Requisito del SDK](/es/reference/cli-commands/#requisito-del-sdk).
+- No se puede ejecutar sin un Manifest. Ejecutar un schematic de biblioteca sin él está en
+  discusión y no está disponible.
+- `execute` ejecuta solo generadores. Un evaluador o un schematic de ciclo de vida de una
+  biblioteca se rechaza.
+
+## Relacionado
+
+- [`project-builder.json`](/es/reference/project-builder-json/): la clave `externals`.
+- [`builder sync`](/es/reference/cli-commands/#builder-sync) y
+  [`builder execute`](/es/reference/cli-commands/#builder-execute): referencia de opciones.
+- [Sync y el Lock](/es/guides/sync-and-the-lock/): qué registra el Lock.
+- [Publica y usa un paquete de dialecto](/es/guides/published-dialect/): el mismo flujo de sync
+  para dialectos.

@@ -146,6 +146,7 @@ export default defineConfig({
 					translations: { es: 'Ejecutar y operar' },
 					collapsed: false,
 					items: [
+						'guides/library-schematics',
 						'guides/external-collections',
 						'guides/external-sdk-root',
 						'guides/sync-and-the-lock',

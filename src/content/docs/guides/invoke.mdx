@@ -211,10 +211,32 @@ These are not invocable:
   as an unknown schematic of its collection.
 - A schematic the CLI cannot resolve, such as a path entry whose directory does not exist. It
   fails as an unknown schematic of its collection.
-- A schematic of an external library. Its collection is not one the Manifest defines, so the
-  invoke fails as an undeclared collection.
 
 A schematic that does not resolve never stops a root that does not invoke it.
+
+## Invoke a library schematic
+
+A schematic of a [library](/guides/library-schematics/) can invoke a schematic of its own
+collections and of the libraries its own `project-builder.json` declares in `externals`. The name
+resolves in the calling schematic's library, never in the workspace Manifest, so a workspace
+collection with the same name never captures it. From CLI v0.40.0 (engine v0.18.3), `builder execute` hands the engine the scope of each library the Lock pins and the cache holds. Resolving
+never changes the Lock and never reaches a registry.
+
+- Qualify the name. A bare name such as `add-route` inside an invoke is refused, even when the
+  library has a schematic of that name. Write `collection:schematic`, or `<library>:<schematic>`
+  for a library the calling library declares.
+- A library the calling library does not declare cannot be invoked, even when the workspace
+  declares it or it sits in the cache.
+- A library that is declared but not installed cannot be invoked. Run `builder sync`.
+
+The engine rejects these invokes with the wire codes below:
+
+| Wire code | Engine message | Cause | Fix |
+| --- | --- | --- | --- |
+| `-32002` | `undeclared collection` | The name's collection is not declared by the library of the calling schematic. The data names the collection and, for a library, the declaration to add | Declare the library in the `externals` of the calling library's `project-builder.json`, or fix the name |
+| `-32002` | `library not installed` | The library is declared, but the run holds no installed copy. The data names the fix, ``run `builder sync` to install <library>`` | Run `builder sync` |
+| `-32602` | `invalid params` | The name is not qualified. The data's reason is `the name must be qualified as collection:schematic` | Pass `collection:schematic` |
+| `-32008` | `private schematic` | The schematic is private, and only its own collection may invoke it. The data names the collection and the schematic | Invoke a public schematic, or invoke it from its own collection |
 
 ## When an invoke fails
 
@@ -331,7 +353,9 @@ workspace. Reach the workspace through the SDK's verbs, `find` and `glob`.
 
 ## Limits
 
-- Only the Manifest's own collections are invocable. Externals and inline entries are not.
+- A schematic invokes the collections of its own Manifest and, from a library, the libraries that
+  library declares. Inline entries are not invocable. The typed invoke covers the workspace
+  Manifest's own collections only.
 - A Run holds at most 32 nested schematics, and no setting changes it.
 - A generator child returns a Result only when its `schema.json` declares one.
 - An invoked evaluation runs read-only: its edits are discarded even when it succeeds.
