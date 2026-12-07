@@ -20,8 +20,8 @@ Run `builder --help` for the top-level listing, or `builder <command> --help` fo
 | [`builder info`](#builder-info) | — | Available | Inspect the project's registered collections and schematics |
 | [`builder describe`](#builder-describe) | — | Available | Set the title, jobs, keywords and description a generator is chosen by |
 | [`builder selection shortlist`](#builder-selection-shortlist) | — | Available | List the local generators that cover at least one of a goal's jobs |
-| [`builder add`](#not-yet-implemented-commands) | — | Not implemented | Add a new artefact to an existing project workspace |
-| [`builder remove`](#not-yet-implemented-commands) | — | Not implemented | Remove a generated artefact from the project workspace |
+| [`builder add`](#builder-add) | — | Available | Declare an external library in the Manifest and sync it |
+| [`builder remove`](#builder-remove) | — | Available | Take an external library out of the Manifest and sync |
 | [`builder sync`](#builder-sync) | — | Available | Resolve what the Manifest declares and write the Lock |
 | [`builder validate`](#builder-validate) | — | Available | Check that the workspace is aligned with its schematics |
 | [`builder mcp`](#builder-mcp) | — | Available | Serve every command as an MCP tool over stdio, and write the server's entry into AI clients |
@@ -198,6 +198,8 @@ Provide the schematic as `<collection>:<schematic>` (for example `@schematics/an
 
 A library declared under `externals` and pinned by [`builder sync`](#builder-sync) is addressed by its name or its `alias`: `<library>:<schematic>` runs a schematic of its default collection, and `<library>/<collection>:<schematic>` one of its other collections. `<library>/default` is not a collection. A name with no collection is searched in the order of `settings.schematicCollections`, which may list a library; when several entries hold the name, the first wins and `warn_schematic_shadowed` is raised. A declared library the Lock does not pin, or whose cache copy is missing, fails with `execute_collection_not_found` and the suggestion to run `builder sync`. See [Use and publish library schematics](/guides/library-schematics/).
 
+Before it resolves any name, `execute` compares the Manifest with the Lock. When a Lock exists and was resolved from other Manifest inputs, the run fails with `sync_lock_drift` (exit 3); run `builder sync`. A Manifest with no Lock is not checked. See [Drift on `builder execute`](/guides/sync-and-the-lock/#drift-on-builder-execute).
+
 ### What it does
 
 `execute` validates the workspace (`project-builder.json` must exist in the working directory, or in the directory named by `--manifest`), resolves the collection and schematic across all registration shapes, validates your inputs against the schematic's `schema.json`, and then runs the schematic through the engine, streaming its events to the terminal. When the run ends, it reports every operation grouped by class, followed by a summary that counts each class; see [Output formats](/reference/cli-output-and-errors/#output-formats) for the text layout and the JSON `plan` and `changes` arrays.
@@ -326,6 +328,17 @@ If the workspace already has a `node_modules/@pbuilder/sdk` link on the schemati
 
 The output does not yet say which SDK version or source the dry run used.
 
+### Run a library without declaring it (`--fetch`)
+
+`--fetch` runs a library the Manifest does not declare, without installing it in the project: `<library>[@<version or range>]:<schematic>` runs a schematic of its default collection and `<library>[@<version or range>]/<collection>:<schematic>` one of its other collections. See [Run a library once with `--fetch`](/guides/run-a-library-once/) for the full guide.
+
+- **Version.** With no version, the latest stable one is used, pinned exactly. An exact version or a range is used as typed, and a prerelease is never chosen on its own.
+- **What runs.** The CLI declares the library in a throwaway Manifest, runs `builder sync` on it (the registry and credentials come from npm's configuration, with the working directory as the workspace root), runs the schematic in the project and removes the throwaway directory, also when either fails.
+- **SDK.** The library runs on the SDK its Lock pins. A root named with `--sdk-root` or `BUILDER_SDK_ROOT` is replaced, with `warn_sdk_root_library_pinned`, and no `node_modules/@pbuilder/sdk` is created.
+- **Cache.** The shared cache keeps what the sync installed. `--force` does not refresh it.
+- **Refused.** An address that names a version fails without `--fetch` (`execute_fetch_required`). With `--fetch`, a bare schematic name fails with `execute_fetch_library_required`, and `--manifest` or a Manifest in the working directory fails with `execute_fetch_manifest_conflict`. All three exit with code 2.
+- **Placement.** Put it before `<collection>:<schematic>`. After the positional it is rejected, so a schematic input named `fetch` cannot be passed on the command line.
+
 ### Prompts (`--interactive`)
 
 `execute` never prompts unless you pass `--interactive` before `<collection>:<schematic>`. With it, before the run, `execute` asks for each input in the schematic's `schema.json` that no flag gave and that has no default, in alphabetical order of input name. Without a terminal it asks nothing: if an input would be asked for, it fails with `execute_interactive_needs_terminal` and names those inputs. A schematic input named `manifest`, `sdk-root` or `interactive` cannot be passed after the positional, because those names are `execute`'s own options.
@@ -338,6 +351,7 @@ The output does not yet say which SDK version or source the dry run used.
 | `--sdk-root=<dir>` | Run against the `@pbuilder/sdk` in this directory instead of the workspace's installed SDK or `sdk.root`. Also read from `BUILDER_SDK_ROOT`; the flag wins. Must precede `<collection>:<schematic>`. See [`--sdk-root` and `BUILDER_SDK_ROOT`](#--sdk-root-and-builder_sdk_root). |
 | `--commit=<never\|always>` | Write mode. Default `always`. Any other value is rejected. |
 | `--dry-run` | Alias for `--commit=never`: list the planned changes, write nothing. See [Dry run](#dry-run). Setting `--dry-run` together with a disagreeing `--commit` value is an error. |
+| `--fetch` | Run a library the Manifest does not declare, downloading it for this run only. Takes `<library>[@<version>]:<schematic>`. Must precede `<collection>:<schematic>`. See [Run a library without declaring it](#run-a-library-without-declaring-it---fetch). |
 | `--interactive` | Prompt, before the run, for the schema inputs no flag gave and that have no default. Needs a terminal. Must precede `<collection>:<schematic>`. See [Prompts](#prompts---interactive). |
 | `--non-interactive` | Deprecated. `execute` is non-interactive by default, so the flag only prints a warning. |
 | `--strict` | Reserved and not yet implemented; emits a warning if set. |
@@ -599,6 +613,50 @@ builder sync --frozen
 builder sync --manifest ../app-schematics
 ```
 
+## `builder add`
+
+Declares an external library in the Manifest, then runs [`builder sync`](#builder-sync). Available from v0.42.0. See [Add and remove libraries](/guides/add-and-remove-libraries/) for the full guide.
+
+```sh
+builder add <library>[@<version or range>] [--force] [--manifest <dir>]
+```
+
+- **Version.** The version is stored as typed: `lib@0.0.2` stores `0.0.2`, `lib@^0.0.2` stores `^0.0.2`, and `lib` stores the highest stable version, exactly. A prerelease is never chosen on its own. When the library has only prereleases, the add fails and names the newest one, which you can type as a version.
+- **Names.** The library name and its alias are checked against the names the Manifest already uses before anything is written. A name already taken fails with `invalid_input`.
+- **Already declared.** A library is recognised by its name, whatever alias it is declared under. Adding it again with the same version, or with none, does nothing. With another version it fails with `add_spec_differs`. `--force` overwrites the declaration with the version as typed and keeps its alias.
+- **Atomic.** When the sync fails, the Manifest is put back as it was.
+- **Setup.** Lifecycle setup schematics are not run yet.
+
+| Flag | Effect |
+|---|---|
+| `--force` | Overwrite the declaration of a library that is already declared, with the version as typed. |
+| `--manifest=<dir>` | Declare in the Manifest in this directory (or this `project-builder.json`) instead of the working directory's. Overrides `BUILDER_MANIFEST`. |
+
+```sh
+# Declare the highest stable version
+builder add @company/auth
+
+# Declare a range, as typed
+builder add @company/auth@^1.0.0
+
+# Replace the declared version
+builder add --force @company/auth@^2.0.0
+```
+
+## `builder remove`
+
+Takes an external library out of the Manifest, then runs [`builder sync`](#builder-sync), which drops it from the Lock. Available from v0.42.0.
+
+```sh
+builder remove <library> [--manifest <dir>]
+```
+
+It fails with `remove_not_declared` when the library is not declared. When the sync fails, the Manifest is put back as it was. Lifecycle teardown schematics are not run yet. `--manifest=<dir>` removes from the Manifest in another directory, and overrides `BUILDER_MANIFEST`.
+
+```sh
+builder remove @company/auth
+```
+
 ## `builder validate`
 
 `builder validate` tells whether the code in the workspace is aligned with its schematics. It runs the schematic in a Dry Run and writes nothing to the workspace. The schematic's inputs follow the positional as flags, as on `builder execute`. `--manifest` and `--sdk-root` work as they do on `execute` and must precede the positional.
@@ -736,12 +794,3 @@ With `--output=json`, the result is `{"scope": "project" | "global", "entries": 
 - A committed project file of Gemini CLI, Antigravity, Codex or OpenCode holds the absolute `cwd` of the machine that ran install. A relative `cwd` would not help: Codex, for example, resolves it against the directory Codex started in.
 - The server inherits the environment the client starts it with. When `BUILDER_MANIFEST` or `BUILDER_SDK_ROOT` is set in that environment, every tool call uses it, as the CLI does in that shell. A tool that takes `manifest` overrides `BUILDER_MANIFEST` on each call: `describe` and `new_schematic` accept only the workspace itself, and `execute`, `validate`, `selection_dry_run`, `info` and `sync` read the directory it names.
 - Before v0.35.2, the `new_schematic` tool fails with `new_codegen_failed` when the server started outside the workspace, which is the usual case with `--global`. Upgrade, or run `builder new schematic` in a terminal from the workspace.
-
-## Not-yet-implemented commands
-
-The following commands are registered in the binary and appear in `builder --help`, but their handlers are stubs: invoking them exits with code 1 and the `not_implemented` error, whose message names the command, for example `add not yet implemented (planned for a future /plan phase)`.
-
-| Command | Planned purpose |
-|---|---|
-| `builder add` | Generate a new artefact (component, module, service) within an existing project workspace by running a schematic. Inputs are validated against its JSON schema before any file changes occur. |
-| `builder remove` | Delete a generated artefact from the project workspace by reversing the file changes produced by a prior `add`. Only artefacts tracked in the workspace manifest can be removed. |

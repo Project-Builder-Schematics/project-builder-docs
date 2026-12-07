@@ -144,6 +144,18 @@ to 1.1.0 with its new integrity hash. The old 1.0.0 stays in the builder cache. 
 `the Manifest and the Lock disagree: there is no project-builder-lock.json to install from`, and
 the command writes no Lock.
 
+### Drift on `builder execute`
+
+`builder execute` makes the same comparison in its preflight, before it resolves any name. When a
+Lock exists and was resolved from other Manifest inputs than the ones in the Manifest now, the run
+fails with `sync_lock_drift` (exit 3) and nothing runs. Reformatting the Manifest without changing
+what it declares is not drift. A Manifest with no Lock is not checked, and neither is a
+[`--fetch` run](/guides/run-a-library-once/), whose Lock was just synced. Run `builder sync`, then
+run the command again.
+
+`builder add` and `builder remove` put the Manifest back when their sync fails, so a failed
+command does not leave a Manifest that blocks `builder execute`.
+
 ### A local dialect that changed
 
 A local dialect adds a second kind of drift. The Lock stores a hash of the dialect's folder. After
@@ -177,7 +189,7 @@ Do not commit the builder cache. It lives outside the workspace.
 
 | Error code | Exit | Cause | Fix |
 | --- | --- | --- | --- |
-| `sync_lock_drift` | 3 | `builder sync --frozen` after a change to what the Manifest resolves, or with no Lock | Run `builder sync` to resolve the Manifest and rewrite the Lock |
+| `sync_lock_drift` | 3 | `builder sync --frozen` or `builder execute` after a change to what the Manifest resolves, or `builder sync --frozen` with no Lock | Run `builder sync` to resolve the Manifest and rewrite the Lock |
 | `sync_local_dialect_changed` | 3 | `builder sync --frozen` after a local dialect's folder changed | Run `builder sync` to run the fixture again and rewrite the Lock |
 | `sync_library_own_sdk` | 3 | A library declares or brings its own copy of `@pbuilder/sdk` | Ask the library's author to name the SDK only as a peer dependency. See [Use and publish library schematics](/guides/library-schematics/#write-and-publish-a-library) |
 | `sync_dialect_fails_fixture` | 3 | A dialect fails its conformance fixture | Fix the dialect, or narrow the range of a published one. See the [published dialect errors](/guides/published-dialect/#errors-you-may-see) |

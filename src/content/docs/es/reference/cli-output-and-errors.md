@@ -200,6 +200,9 @@ Un `init` fallido deja en disco las salidas escritas antes del fallo. Una vez co
 | `execute_collection_not_found` | 2 | `library "<name>" is declared in project-builder.json but not installed` | Fix: ejecuta `builder sync` para fijar e instalar las bibliotecas declaradas. El Lock no fija la biblioteca, o falta su copia en la caché de builder. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/#errores-que-puedes-ver) |
 | `execute_dialect_cache_changed` | 3 | a dialect's cache copy changed since it was unpacked | Fix: ejecuta `builder sync` o `builder sync --frozen` para descargar de nuevo la copia del dialecto. Ver [Publicar y usar un paquete de dialecto](/es/guides/published-dialect/#la-comprobación-de-la-caché) |
 | `execute_dry_run_sdk_link_stale` (`sdk_link_on_factory_path`) | 4 | a Dry Run cannot use the chosen SDK: the workspace's node_modules/@pbuilder/sdk link is on the schematic's resolution path and points at another SDK | Fix: ejecuta sin `--dry-run`, que redirige `node_modules/@pbuilder/sdk` al SDK elegido; o borra `node_modules/@pbuilder/sdk` y vuelve a ejecutar el Dry Run. Ver [Dry run](/es/reference/cli-commands/#dry-run) |
+| `execute_fetch_library_required` | 2 | --fetch needs a library address, not a bare schematic name | Fix: direcciona la biblioteca: `builder execute --fetch <library>[@<version>]:<schematic>` |
+| `execute_fetch_manifest_conflict` | 2 | --fetch cannot run with a Manifest: it runs a library the Manifest does not declare | Fix: ejecuta desde un directorio sin `project-builder.json` y sin `--manifest`, o declara la biblioteca en `externals`, ejecuta `builder sync` y direcciónala por su nombre |
+| `execute_fetch_required` | 2 | the address names a library version, so the run would download the library; --fetch allows it | Fix: añade `--fetch` para descargar la biblioteca, o ejecuta por su nombre una biblioteca que `builder sync` instaló. Consulta [Ejecutar una biblioteca una vez](/es/guides/run-a-library-once/) |
 | `execute_interactive_needs_terminal` (`terminal_absent`) | 2 | --interactive needs a terminal to prompt for inputs | Fix: pasa las entradas como flags: `builder execute <collection>:<schematic> --<name>=<value>`, o ejecuta en una terminal |
 | `execute_invalid_factory_pointer` | 2 | schematic's factory pointer does not parse | Note: edita el factory de `collection.json` a `<module>#<export>` |
 | `execute_invalid_factory_pointer` | 2 | schematic has both factory.ts and factory.js — ambiguous | Note: elimina `factory.ts` o `factory.js` de modo que quede solo uno |
@@ -226,6 +229,7 @@ Un `init` fallido deja en disco las salidas escritas antes del fallo. Una vez co
 | `execute_sdk_version_mismatch` | 4 | varía según el reason | Ver [Errores del SDK](#errores-del-sdk) |
 | `execute_unsupported_registration` | 2 | schematic is registered in a mode execute does not support | Note: registra el schematic en modo path o modo colección |
 | `execution_failed` | 5 | schematic execution failed | Note: revisa la salida propia del schematic más arriba para encontrar la causa subyacente |
+| `sync_lock_drift` | 3 | el Manifest y el Lock no coinciden: `builder execute` encontró un Lock resuelto a partir de otras entradas del Manifest | Fix: ejecuta `builder sync` para resolver el Manifest y reescribir `project-builder-lock.json`. Consulta [Drift en `builder execute`](/es/guides/sync-and-the-lock/#drift-en-builder-execute) |
 
 | Advertencia | Significado |
 |---|---|
@@ -392,6 +396,18 @@ CLI v0.23.0 o posterior.
 | `sync_workspace_sdk_invalid` | 3 | no se puede usar el requisito de SDK del workspace | Fix: haz que el requisito en `package.json`, o `sdk.version`, sea una versión o un rango de comparadores `>=`, `>`, `<=`, `<`, `=`, `^` o `~` |
 
 Los códigos de dialectos, como `sync_dialect_fails_fixture` y `sync_local_dialect_changed`, están en [Sync y el Lock](/es/guides/sync-and-the-lock/#errores-que-puedes-ver). Los errores de bibliotecas están en [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/#errores-que-puedes-ver).
+
+### `builder add` y `builder remove`
+
+Ambos comandos devuelven los códigos `sync_*` de [`builder sync`](#builder-sync), después de devolver el Manifest a como estaba. Sus códigos propios:
+
+| Código | Salida | Mensaje | Remedio |
+|---|---|---|---|
+| `add_spec_differs` | 3 | the library is already declared at another version spec | Fix: edita la declaración en `project-builder.json` y ejecuta `builder sync`, o vuelve a ejecutar `builder add` con `--force` |
+| `remove_not_declared` | 2 | the library is not declared in the Manifest | Note: revisa el nombre del paquete contra los `externals` de `project-builder.json` |
+| `invalid_input` | 2 | el argumento no es `<library>` ni `<library>@<version>`, la versión no es una versión ni un rango, o otra colección o alias ya usa el nombre | Note: escribe una biblioteca y una versión válidas, o renombra el otro nombre |
+
+Consulta [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/#errores-que-puedes-ver).
 
 ### `builder validate`
 

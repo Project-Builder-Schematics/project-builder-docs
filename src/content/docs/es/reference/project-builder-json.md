@@ -178,7 +178,7 @@ Los jobs y las keywords se comparan tras pasar a minúsculas, recortar y colapsa
 |---|---|---|
 | `registry` | string | El id del ecosistema. `npm` es el que lee `builder sync`. Con `npm`, la URL del registro y las credenciales salen de la configuración de npm: las variables de entorno `npm_config_*` (incluida `npm_config_@scope:registry`), luego el `.npmrc` del proyecto junto al Manifest, luego el `.npmrc` del usuario, luego el npmrc global, y si no `https://registry.npmjs.org`. Una credencial se envía solo a URLs de su host y nunca llega al Lock ni a ningún mensaje |
 | `range` | string | El rango de versiones que acepta el workspace. Sync toma la versión más baja que cumple este rango y todos los demás requisitos del cierre |
-| `alias` | string | Opcional. Un segundo nombre que direcciona la colección por defecto de la biblioteca, y `<alias>/<collection>` las demás. Solo los externals tienen alias. Un alias igual a otro nombre direccionable se rechaza con `invalid_input` |
+| `alias` | string | Opcional. Un segundo nombre que direcciona la colección por defecto de la biblioteca, y `<alias>/<collection>` las demás. Agrega un nombre y nunca reemplaza el nombre del paquete. Solo los externals tienen alias. Un alias igual a otro nombre direccionable se rechaza con `invalid_input` |
 
 Un external que contiene `exclude` se rechaza. El nombre de una biblioteca, o su alias, direcciona su colección por defecto: `@company/auth:login`, o `ui:button`. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/#ejecutar-un-schematic-de-una-biblioteca) para las direcciones, y [Sync y el Lock](/es/guides/sync-and-the-lock/) para el Lock.
 

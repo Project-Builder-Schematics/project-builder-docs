@@ -200,6 +200,9 @@ A failed `init` leaves the outputs written before the failure on disk. Once fixe
 | `execute_collection_not_found` | 2 | `library "<name>" is declared in project-builder.json but not installed` | Fix: run `builder sync` to pin and install the declared libraries. The Lock does not pin the library, or its copy in the builder cache is missing. See [Use and publish library schematics](/guides/library-schematics/#errors-you-may-see) |
 | `execute_dialect_cache_changed` | 3 | a dialect's cache copy changed since it was unpacked | Fix: run `builder sync` or `builder sync --frozen` to fetch the dialect's copy again. See [Publish and use a dialect package](/guides/published-dialect/#the-cache-check) |
 | `execute_dry_run_sdk_link_stale` (`sdk_link_on_factory_path`) | 4 | a Dry Run cannot use the chosen SDK: the workspace's node_modules/@pbuilder/sdk link is on the schematic's resolution path and points at another SDK | Fix: run without `--dry-run`, which repoints `node_modules/@pbuilder/sdk` to the chosen SDK; or delete `node_modules/@pbuilder/sdk` and run the Dry Run again. See [Dry run](/reference/cli-commands/#dry-run) |
+| `execute_fetch_library_required` | 2 | --fetch needs a library address, not a bare schematic name | Fix: address the library: `builder execute --fetch <library>[@<version>]:<schematic>` |
+| `execute_fetch_manifest_conflict` | 2 | --fetch cannot run with a Manifest: it runs a library the Manifest does not declare | Fix: run from a directory with no `project-builder.json` and without `--manifest`, or declare the library under `externals`, run `builder sync` and address it by its name |
+| `execute_fetch_required` | 2 | the address names a library version, so the run would download the library; --fetch allows it | Fix: add `--fetch` to download the library, or run a library that `builder sync` installed by its name. See [Run a library once](/guides/run-a-library-once/) |
 | `execute_interactive_needs_terminal` (`terminal_absent`) | 2 | --interactive needs a terminal to prompt for inputs | Fix: pass the inputs as flags: `builder execute <collection>:<schematic> --<name>=<value>`, or run in a terminal |
 | `execute_invalid_factory_pointer` | 2 | schematic's factory pointer does not parse | Note: edit `collection.json`'s factory to `<module>#<export>` |
 | `execute_invalid_factory_pointer` | 2 | schematic has both factory.ts and factory.js — ambiguous | Note: remove `factory.ts` or `factory.js` so only one remains |
@@ -226,6 +229,7 @@ A failed `init` leaves the outputs written before the failure on disk. Once fixe
 | `execute_sdk_version_mismatch` | 4 | varies by reason | See [SDK diagnostics](#sdk-diagnostics) |
 | `execute_unsupported_registration` | 2 | schematic is registered in a mode execute does not support | Note: register the schematic as path-mode or collection-mode |
 | `execution_failed` | 5 | schematic execution failed | Note: check the schematic's own output above for the underlying cause |
+| `sync_lock_drift` | 3 | the Manifest and the Lock disagree: `builder execute` found a Lock resolved from other Manifest inputs | Fix: run `builder sync` to resolve the Manifest and rewrite `project-builder-lock.json`. See [Drift on `builder execute`](/guides/sync-and-the-lock/#drift-on-builder-execute) |
 
 | Warning | Meaning |
 |---|---|
@@ -392,6 +396,18 @@ CLI v0.23.0 or later.
 | `sync_workspace_sdk_invalid` | 3 | the workspace's SDK requirement cannot be used | Fix: make the requirement in `package.json`, or `sdk.version`, a version or a range of `>=`, `>`, `<=`, `<`, `=`, `^` or `~` comparators |
 
 The dialect codes, such as `sync_dialect_fails_fixture` and `sync_local_dialect_changed`, are in [Sync and the Lock](/guides/sync-and-the-lock/#errors-you-may-see). Library errors are in [Use and publish library schematics](/guides/library-schematics/#errors-you-may-see).
+
+### `builder add` and `builder remove`
+
+Both commands return the `sync_*` codes of [`builder sync`](#builder-sync), after they put the Manifest back as it was. Their own codes:
+
+| Code | Exit | Message | Remedy |
+|---|---|---|---|
+| `add_spec_differs` | 3 | the library is already declared at another version spec | Fix: edit the declaration in `project-builder.json` and run `builder sync`, or run `builder add` again with `--force` |
+| `remove_not_declared` | 2 | the library is not declared in the Manifest | Note: check the package name against the `externals` in `project-builder.json` |
+| `invalid_input` | 2 | the argument is not `<library>` or `<library>@<version>`, the version is not a version or a range, or the name is already used by another collection or alias | Note: type a valid library and version, or rename the other name |
+
+See [Add and remove libraries](/guides/add-and-remove-libraries/#errors-you-may-see).
 
 ### `builder validate`
 

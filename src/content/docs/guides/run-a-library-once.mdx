@@ -1,0 +1,118 @@
+---
+title: Run a library once with --fetch
+description: Run a schematic of a library from its registry without declaring it in the Manifest or installing it in the project, and learn what --fetch creates, refuses and leaves behind.
+sidebar:
+  order: 18
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`builder execute --fetch` runs a schematic of a library that your Manifest does not declare. The
+CLI downloads the library for this run only, runs the schematic in your project and removes what it
+created. The project keeps nothing of the library: no declaration in `project-builder.json`, no
+entry in `project-builder-lock.json` and no SDK link in `node_modules`. It is available since CLI v0.42.0.
+
+## When to use it
+
+- You want to try a library's schematic before you decide to depend on it.
+- You run a schematic once, for example to bootstrap a project, and do not want the library in the
+  Manifest afterwards.
+- You run it from a directory that has no `project-builder.json` yet.
+
+To keep a library and pin it for every run, use [`builder add`](/guides/add-and-remove-libraries/)
+or declare it under `externals` and run `builder sync`. See
+[Use and publish library schematics](/guides/library-schematics/).
+
+## Run a schematic
+
+`--fetch` goes before the address. The address is the library, an optional version, and the
+schematic:
+
+```sh
+builder execute --fetch @company/auth:login --name=payments
+```
+
+| Address | Runs |
+| --- | --- |
+| `<library>:<schematic>` | A schematic of the library's default collection, at the latest stable version |
+| `<library>@<version>:<schematic>` | The same, at an exact version |
+| `<library>@<range>:<schematic>` | The same, at a version range |
+| `<library>[@<version or range>]/<collection>:<schematic>` | A schematic of another collection of the library |
+
+For example, `builder execute --fetch @company/auth@^1.2.0/admin:grant-role` runs `grant-role` from
+the `admin` collection of the newest `@company/auth` version that matches `^1.2.0`.
+
+A run that succeeds prints what any `builder execute` prints: the operations the schematic applied,
+grouped by class, and a summary. The files land in the working directory.
+
+### Which version runs
+
+- With no version, the latest stable version is used and pinned exactly.
+- An exact version or a range is used as typed.
+- A prerelease is never chosen on its own. To run one, type it as the version.
+
+## What the CLI does
+
+1. It declares the library in a throwaway Manifest in a temporary directory.
+2. It runs `builder sync` on that Manifest. The registry and credentials come from npm's
+   configuration, with the working directory as the workspace root.
+3. It runs the schematic in your project.
+4. It removes the temporary directory, also when the sync or the run fails.
+
+The library runs on the SDK its Lock pins, not on the SDK of your project. The SDK requirement of
+the project is not consulted, and no `node_modules/@pbuilder/sdk` link is created. When you name a
+root with `--sdk-root` or `BUILDER_SDK_ROOT`, the run replaces it with the pinned SDK and warns
+with `warn_sdk_root_library_pinned`.
+
+<Aside type="note" title="The cache keeps what the sync installed">
+The builder cache is shared, so it keeps what the sync installed after the run ends. `--force`
+does not refresh the cache.
+</Aside>
+
+## What it refuses
+
+`--fetch` never widens what a run reaches, so the CLI refuses these before anything is downloaded
+or run:
+
+- A bare schematic name, such as `builder execute --fetch login`. It names no library.
+- `--manifest`, and a `project-builder.json` in the working directory. `--fetch` runs a library the
+  Manifest does not declare. To use a library in a workspace that has a Manifest, declare it with
+  [`builder add`](/guides/add-and-remove-libraries/) and run it by its name.
+- An evaluator or a lifecycle (setup or teardown) schematic, as for any `builder execute`.
+
+The opposite case is refused too: an address that names a version, such as
+`@company/auth@1.0.0:login`, fails without `--fetch`, because the run would download the library.
+A version in the address signals that you mean to download a library.
+
+## Place the flag first
+
+`--fetch` must come before the address. After it, the CLI rejects it, as it does `--manifest` and
+`--sdk-root`. Everything after the address goes to the schematic as its inputs, so a schematic
+input named `fetch` cannot be passed on the command line.
+
+## Errors you may see
+
+| Error | Exit | Cause | Fix |
+| --- | --- | --- | --- |
+| `execute_fetch_required` | 2 | The address names a library version and `--fetch` was not given | Add `--fetch`, or run a library that `builder sync` installed by its name |
+| `execute_fetch_library_required` | 2 | `--fetch` was given with a bare schematic name | Address the library: `builder execute --fetch <library>[@<version>]:<schematic>` |
+| `execute_fetch_manifest_conflict` | 2 | `--fetch` was given with `--manifest`, or the working directory has a `project-builder.json` | Run from a directory with no Manifest and without `--manifest`, or declare the library, run `builder sync` and address it by its name |
+| `sync_resolution_conflict` | 3 | No version satisfies every requirement | Type another version or range |
+| `sync_registry_unavailable` | 3 | The library could not be read from its registry | Check the network, the registry and its credentials in npm's configuration, then run the command again |
+| `warn_sdk_root_library_pinned` (warning) | 0 | `--sdk-root` or `BUILDER_SDK_ROOT` names an SDK, and the library runs on its pinned one | None needed, or drop the flag |
+
+A failure of the schematic itself is reported as for any `builder execute`; see the
+[error reference](/reference/cli-output-and-errors/#builder-execute).
+
+## Limits
+
+- It runs one library and one schematic per command.
+- It reads the library from a registry, with the registry and credentials of npm's configuration.
+- It records nothing in your project, so the Lock of your project is not involved.
+- `--auto-install` is reserved and has no effect.
+
+## Related
+
+- [`builder execute`](/reference/cli-commands/#builder-execute): flag reference.
+- [Use and publish library schematics](/guides/library-schematics/): declare and pin a library.
+- [Add and remove libraries](/guides/add-and-remove-libraries/): keep a library in the Manifest.

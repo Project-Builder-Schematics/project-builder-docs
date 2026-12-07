@@ -225,6 +225,8 @@ never changes the Lock and never reaches a registry.
 - Qualify the name. A bare name such as `add-route` inside an invoke is refused, even when the
   library has a schematic of that name. Write `collection:schematic`, or `<library>:<schematic>`
   for a library the calling library declares.
+- A library declared with an `alias` is invoked by its package name or by its alias. The alias adds
+  a name and never replaces the package name.
 - A library the calling library does not declare cannot be invoked, even when the workspace
   declares it or it sits in the cache.
 - A library that is declared but not installed cannot be invoked. Run `builder sync`.

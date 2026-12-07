@@ -227,6 +227,8 @@ biblioteca que fija el Lock y tiene la caché. Resolver nunca cambia el Lock ni 
 - Califica el nombre. Un nombre sin colección como `add-route` dentro de un invoke se rechaza,
   aunque la biblioteca tenga un schematic con ese nombre. Escribe `collection:schematic`, o
   `<library>:<schematic>` para una biblioteca que declara la biblioteca que llama.
+- Una biblioteca declarada con un `alias` se invoca por el nombre de su paquete o por su alias. El
+  alias agrega un nombre y nunca reemplaza el nombre del paquete.
 - Una biblioteca que la biblioteca que llama no declara no se puede invocar, aunque la declare el
   workspace o esté en la caché.
 - Una biblioteca declarada pero no instalada no se puede invocar. Ejecuta `builder sync`.

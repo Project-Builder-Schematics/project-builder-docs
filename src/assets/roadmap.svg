@@ -73,15 +73,16 @@
   <text x="605" y="380" font-size="11" fill="#8a8f98">Shortlist has shipped;</text>
   <text x="605" y="396" font-size="11" fill="#8a8f98">the rest is designed.</text>
   <text x="925" y="222" font-family="ui-monospace, Menlo, monospace" font-size="72" font-weight="600" fill="#ffffff" fill-opacity="0.04" text-anchor="end">05</text>
-  <rect x="765.5" y="154.5" width="176" height="198" rx="12" fill="#101112" stroke="#34343a" stroke-dasharray="6 5"/>
-  <rect x="787.5" y="172.5" width="64" height="22" rx="11" fill="#18191a" stroke="#34343a"/>
-  <text x="819.0" y="187.5" font-family="ui-monospace, Menlo, monospace" font-size="9.5" letter-spacing="0.5" fill="#8a8f98" text-anchor="middle">PLANNED</text>
+  <rect x="765.5" y="154.5" width="176" height="198" rx="12" fill="#141516" stroke="#23252a"/>
+  <rect x="787.5" y="172.5" width="72" height="22" rx="11" fill="#18191a" stroke="#34343a"/>
+  <circle cx="801" cy="183.5" r="3.5" fill="#27a644"/>
+  <text x="811" y="187.5" font-family="ui-monospace, Menlo, monospace" font-size="9.5" letter-spacing="0.5" fill="#8a8f98">SHIPPED</text>
   <g stroke="#8a8f98" stroke-width="1.5" fill="#0a0a0c"><path d="M 789 214 L 801 208 L 813 214 L 813 228 L 801 234 L 789 228 Z"/><line x1="789" y1="214" x2="801" y2="220"/><line x1="813" y1="214" x2="801" y2="220"/><line x1="801" y1="220" x2="801" y2="234"/></g>
-  <text x="787" y="262" font-size="15" font-weight="600" fill="#d0d6e0">External</text>
-  <text x="787" y="284" font-size="11" fill="#8a8f98">Consume schematics</text>
-  <text x="787" y="300" font-size="11" fill="#8a8f98">beyond your repo: private</text>
-  <text x="787" y="316" font-size="11" fill="#8a8f98">registries or public</text>
-  <text x="787" y="332" font-size="11" fill="#8a8f98">packages.</text>
+  <text x="787" y="262" font-size="15" font-weight="600" fill="#f7f8f8">External</text>
+  <text x="787" y="284" font-size="11" fill="#8a8f98">Libraries from a registry:</text>
+  <text x="787" y="300" font-size="11" fill="#8a8f98">declare them, add them</text>
+  <text x="787" y="316" font-size="11" fill="#8a8f98">with builder add, or run</text>
+  <text x="787" y="332" font-size="11" fill="#8a8f98">one with --fetch.</text>
   <text x="1107" y="158" font-family="ui-monospace, Menlo, monospace" font-size="72" font-weight="600" fill="#ffffff" fill-opacity="0.04" text-anchor="end">06</text>
   <rect x="947.5" y="90.5" width="176" height="198" rx="12" fill="#101112" stroke="#34343a" stroke-dasharray="6 5"/>
   <rect x="969.5" y="108.5" width="58" height="22" rx="11" fill="#18191a" stroke="#7f56d9" stroke-opacity="0.35"/>

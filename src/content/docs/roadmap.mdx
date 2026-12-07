@@ -60,6 +60,17 @@ turns a Coverage into a Verdict and Recommendations.
 
 ## Recently shipped
 
+- `builder add` and `builder remove` (CLI v0.42.0). `builder add` declares a library in `externals`,
+  checked against the names the Manifest already uses, and runs `builder sync`; both put the
+  Manifest back when the sync fails. See [Add and remove libraries](/guides/add-and-remove-libraries/).
+- `builder execute --fetch` (CLI v0.42.0) runs a library the Manifest does not declare, from a
+  throwaway Manifest, and leaves nothing of it in the project. See
+  [Run a library once with `--fetch`](/guides/run-a-library-once/).
+- `builder execute` compares the Manifest with the Lock before it resolves any name and fails with
+  `sync_lock_drift` when they disagree (CLI v0.43.0). See
+  [Drift on `builder execute`](/guides/sync-and-the-lock/#drift-on-builder-execute).
+- An `alias` on an external adds a name and never replaces the package name, also in the invokes of
+  a library (CLI v0.42.1). See [Invoke a library schematic](/guides/invoke/#invoke-a-library-schematic).
 - `invoke` in real runs (CLI v0.20.0, `@pbuilder/sdk` 0.22.0). The CLI hands the Run every
   schematic of the Manifest's collections, so a schematic can run another one, also across
   collections. See [Invoke another schematic](/guides/invoke/).
@@ -132,8 +143,15 @@ A workspace declares a library under `externals`, `builder sync` pins and instal
 `builder init --publishable`. This stage shipped with CLI v0.40.0 and engine v0.18.3. See
 [Use and publish library schematics](/guides/library-schematics/).
 
-Not available yet: `builder add` and `builder remove`, and running a library schematic in a
-workspace without a Manifest.
+Since CLI v0.42.0, `builder add` and `builder remove` declare and remove a library and run the
+sync, and `builder execute --fetch` runs a library the Manifest does not declare, without
+installing it in the project. Since CLI v0.43.0, `builder execute` fails with `sync_lock_drift`
+when the Manifest and the Lock disagree. See
+[Add and remove libraries](/guides/add-and-remove-libraries/) and
+[Run a library once with `--fetch`](/guides/run-a-library-once/).
+
+Not available yet: the setup and teardown schematics of a library are not run by `builder add`,
+`builder remove` or `builder sync`.
 
 ## Stage 6: Project Builder
 

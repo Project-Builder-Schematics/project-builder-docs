@@ -1,0 +1,167 @@
+---
+title: Agregar y quitar bibliotecas
+description: Declara una biblioteca externa con builder add, quítala con builder remove y entiende qué comprueba, qué escribe y qué revierte cada comando cuando el sync falla.
+sidebar:
+  order: 17
+---
+
+`builder add` declara una [biblioteca externa](/es/guides/library-schematics/) en
+`project-builder.json` y ejecuta `builder sync`, de modo que la biblioteca queda fijada en
+`project-builder-lock.json` e instalada en la caché de builder en un solo paso. `builder remove`
+hace lo contrario: quita la biblioteca del Manifest y ejecuta `builder sync`, que la elimina del
+Lock. Ambos están disponibles desde la CLI v0.42.0.
+
+## Cuándo usarlos
+
+- Quieres una biblioteca en el workspace sin editar `externals` a mano.
+- Quieres que la declaración se compruebe contra los nombres que el Manifest ya usa antes de
+  escribir nada.
+- Quieres que una instalación fallida deje el Manifest como estaba.
+
+Para ejecutar una biblioteca una sola vez sin declararla, usa
+[`builder execute --fetch`](/es/guides/run-a-library-once/). Editar `externals` y ejecutar
+`builder sync` sigue funcionando y da el mismo resultado.
+
+## Agregar una biblioteca
+
+Escribe la biblioteca, con una versión si quieres una:
+
+```sh
+builder add @company/auth
+```
+
+Si todo sale bien, el comando termina con código 0 e imprime:
+
+```text
+declared @company/auth at 1.0.0 and wrote project-builder-lock.json
+```
+
+El Manifest ahora contiene la declaración y el Lock fija la biblioteca:
+
+```json title="project-builder.json"
+{
+  "externals": {
+    "@company/auth": { "registry": "npm", "range": "1.0.0" }
+  }
+}
+```
+
+### Qué se guarda como versión
+
+La versión se guarda tal como la escribiste:
+
+| Escribes | El Manifest guarda |
+| --- | --- |
+| `builder add @company/auth@0.0.2` | `0.0.2` |
+| `builder add @company/auth@^0.0.2` | `^0.0.2` |
+| `builder add @company/auth` | La versión estable más alta que tiene el registro, exacta |
+
+Una prerelease nunca se elige por sí sola. Cuando la biblioteca solo tiene prereleases, el add
+falla, no cambia nada y nombra la más nueva. Escribe esa versión para aceptarla y se guarda tal
+como la escribiste:
+
+```sh
+builder add @company/auth@0.2.0-beta.2
+```
+
+La versión que escribes debe ser una versión o un rango. Cualquier otra cosa falla con
+`invalid_input`.
+
+### Qué comprueba
+
+Antes de escribir nada, `builder add` comprueba el nombre de la biblioteca y su alias contra los
+nombres que el Manifest ya usa: colecciones locales, colecciones calificadas por paquete y alias.
+Un nombre ya ocupado falla con `invalid_input` y lo nombra, y ni el Manifest ni el Lock cambian.
+Consulta [los nombres son únicos](/es/guides/library-schematics/#ejecutar-un-schematic-de-una-biblioteca).
+
+### Agregar una biblioteca que ya está declarada
+
+Una biblioteca cuenta como declarada por el nombre de su paquete, con el alias que tenga.
+
+- Agregarla otra vez con la misma versión, o sin versión, no hace nada y termina con código 0:
+
+  ```text
+  @company/auth is already declared at ^1.0.0
+  ```
+
+- Agregarla con otra versión falla con `add_spec_differs` (salida 3) y nombra la versión
+  declarada. Edita el Manifest y ejecuta `builder sync`, o sobrescribe la declaración:
+
+  ```sh
+  builder add --force @company/auth@^2.0.0
+  ```
+
+  `--force` escribe la versión tal como la escribiste y conserva el alias.
+
+### Cuando el sync falla
+
+`builder add` es atómico. Cuando el sync falla, por ejemplo porque el registro no responde o
+ninguna versión cumple todos los requisitos, el comando devuelve el Manifest a como estaba y
+termina con el código y el error del propio sync. Un add forzado restaura la declaración anterior
+de la misma forma. La restauración importa porque un Manifest que no coincide con el Lock hace que
+`builder execute` falle con [`sync_lock_drift`](/es/guides/sync-and-the-lock/#drift-del-lock).
+
+## Quitar una biblioteca
+
+```sh
+builder remove @company/auth
+```
+
+Si todo sale bien, el comando termina con código 0 e imprime:
+
+```text
+removed @company/auth and wrote project-builder-lock.json
+```
+
+La biblioteca ya no está en `externals` ni en el Lock. Cuando la biblioteca no está declarada, el
+comando falla con `remove_not_declared` (salida 2) y no cambia nada. Cuando el sync falla,
+`builder remove` devuelve el Manifest a como estaba, igual que `builder add`.
+
+## Trabajar con otro Manifest
+
+Ambos comandos aceptan `--manifest <dir>`, un directorio o su `project-builder.json`, y editan ese
+Manifest en lugar del del directorio de trabajo. Sin el flag leen `BUILDER_MANIFEST` cuando está
+definida, y el flag tiene prioridad sobre la variable.
+
+```sh
+builder add @company/auth --manifest ../app-schematics
+```
+
+## Salida para scripts y agentes
+
+Con `--output=json`, `builder add` imprime un solo envelope `{result, error, warnings}`. Su
+`result` contiene `library`, `range` y `changed`, que es `false` cuando la biblioteca ya estaba
+declarada en esa versión y no se ejecutó nada. El servidor MCP sirve ambos comandos como las
+herramientas `add` y `remove`; consulta [`builder mcp`](/es/reference/cli-commands/#builder-mcp).
+
+## Errores que puedes ver
+
+| Error | Salida | Causa | Solución |
+| --- | --- | --- | --- |
+| `invalid_input` | 2 | El argumento no es `<library>` ni `<library>@<version>`, la versión no es una versión ni un rango, o otra colección o alias ya usa el nombre | Escribe una biblioteca y una versión válidas, o renombra el otro nombre |
+| `add_spec_differs` | 3 | La biblioteca ya está declarada en otra versión | Edita la declaración y ejecuta `builder sync`, o ejecuta `builder add --force` |
+| `remove_not_declared` | 2 | La biblioteca no está en `externals` | Revisa el nombre del paquete contra `project-builder.json` |
+| `sync_project_not_initialized` | 3 | No hay un `project-builder.json` que editar, o no se puede leer | Ejecuta `builder init`, o pasa `--manifest` |
+| `sync_resolution_conflict` | 3 | Ninguna versión cumple todos los requisitos, o la biblioteca solo tiene prereleases | Alinea los rangos que nombra el fallo, o escribe la prerelease que nombra |
+| `sync_registry_unavailable` | 3 | No se pudo leer un paquete de su registro | Revisa la red, el registro y sus credenciales, y vuelve a ejecutar el comando |
+
+Cualquier otro error del sync, como `sync_library_own_sdk`, te llega sin cambios. Todos los códigos
+`sync_*` están en la [referencia de errores](/es/reference/cli-output-and-errors/#builder-sync). El
+Manifest se restaura antes de que el comando termine.
+
+## Límites
+
+- Los schematics de setup y teardown del ciclo de vida de una biblioteca todavía no se ejecutan,
+  ni con `builder add`, ni con `builder remove`, ni con `builder sync`.
+- Ambos comandos trabajan solo con `externals`. No declaran dialectos ni colecciones locales.
+- El `alias` de una biblioteca no se define desde la línea de comandos. Añádelo a mano a la
+  declaración. Un alias agrega un nombre a la biblioteca y nunca reemplaza el nombre de su
+  paquete, así que `@company/ui:button` sigue funcionando después de añadir `"alias": "ui"`.
+
+## Relacionado
+
+- [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/): qué contiene
+  `externals`.
+- [Sync y el Lock](/es/guides/sync-and-the-lock/): qué escribe el sync.
+- [`builder add`](/es/reference/cli-commands/#builder-add) y
+  [`builder remove`](/es/reference/cli-commands/#builder-remove): referencia de flags.

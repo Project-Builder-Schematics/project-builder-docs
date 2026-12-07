@@ -147,6 +147,8 @@ export default defineConfig({
 					collapsed: false,
 					items: [
 						'guides/library-schematics',
+						'guides/add-and-remove-libraries',
+						'guides/run-a-library-once',
 						'guides/external-collections',
 						'guides/external-sdk-root',
 						'guides/sync-and-the-lock',
