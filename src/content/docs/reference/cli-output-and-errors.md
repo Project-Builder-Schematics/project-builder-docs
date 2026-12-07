@@ -196,7 +196,8 @@ A failed `init` leaves the outputs written before the failure on disk. Once fixe
 | Code | Exit | Message | Remedy |
 |---|---|---|---|
 | `execute_ambiguous_registration` | 2 | registration is ambiguous | Note: resolve the collection or schematic to a single registration mode |
-| `execute_collection_not_found` | 2 | collection not found in project-builder.json | Note: check `project-builder.json` for the registered collection name |
+| `execute_collection_not_found` | 2 | collection not found in project-builder.json | Note: check `project-builder.json` for the registered collection name. `<library>/default` is not a collection: address the default collection by the library's name |
+| `execute_collection_not_found` | 2 | `library "<name>" is declared in project-builder.json but not installed` | Fix: run `builder sync` to pin and install the declared libraries. The Lock does not pin the library, or its copy in the builder cache is missing. See [Use and publish library schematics](/guides/library-schematics/#errors-you-may-see) |
 | `execute_dialect_cache_changed` | 3 | a dialect's cache copy changed since it was unpacked | Fix: run `builder sync` or `builder sync --frozen` to fetch the dialect's copy again. See [Publish and use a dialect package](/guides/published-dialect/#the-cache-check) |
 | `execute_dry_run_sdk_link_stale` (`sdk_link_on_factory_path`) | 4 | a Dry Run cannot use the chosen SDK: the workspace's node_modules/@pbuilder/sdk link is on the schematic's resolution path and points at another SDK | Fix: run without `--dry-run`, which repoints `node_modules/@pbuilder/sdk` to the chosen SDK; or delete `node_modules/@pbuilder/sdk` and run the Dry Run again. See [Dry run](/reference/cli-commands/#dry-run) |
 | `execute_interactive_needs_terminal` (`terminal_absent`) | 2 | --interactive needs a terminal to prompt for inputs | Fix: pass the inputs as flags: `builder execute <collection>:<schematic> --<name>=<value>`, or run in a terminal |
@@ -225,6 +226,11 @@ A failed `init` leaves the outputs written before the failure on disk. Once fixe
 | `execute_sdk_version_mismatch` | 4 | varies by reason | See [SDK diagnostics](#sdk-diagnostics) |
 | `execute_unsupported_registration` | 2 | schematic is registered in a mode execute does not support | Note: register the schematic as path-mode or collection-mode |
 | `execution_failed` | 5 | schematic execution failed | Note: check the schematic's own output above for the underlying cause |
+
+| Warning | Meaning |
+|---|---|
+| `warn_schematic_shadowed` | A name given without a collection is registered in more than one collection of `settings.schematicCollections`. It resolves to the first, and the message names the collections: `schematic "<name>" is registered in multiple collections (<used>, <shadowed>); resolved via "<used>"` |
+| `warn_sdk_root_library_pinned` | A schematic of an installed library runs on the SDK its Lock pins, not on the SDK root that `--sdk-root` or `BUILDER_SDK_ROOT` named. A root found by default is replaced without a warning |
 
 ### SDK diagnostics
 
@@ -368,6 +374,24 @@ CLI v0.23.0 or later.
 | `selection_collection_definition_invalid` (`schematic_role_unknown`) | 3 | collection definition declares an unknown role | Fix: set the role to `generator`, `setup`, `teardown` or `evaluation`, or remove it for a generator |
 | `selection_collection_definition_invalid` (`selection_metadata_incomplete`) | 3 | collection definition declares a generator without both a title and Jobs | Fix: give the generator a title and at least one Job, or remove its title, jobs and keywords |
 | `selection_collection_definition_invalid` (`selection_metadata_invalid`) | 3 | collection definition declares invalid selection metadata | Fix: give the generator a one-line title, a list of non-empty distinct Jobs and a list of non-empty distinct keywords |
+
+### `builder sync`
+
+| Code | Exit | Message | Remedy |
+|---|---|---|---|
+| `sync_project_not_initialized` | 3 | project-builder.json not found, cannot be parsed or cannot be read | Fix: run `builder init`, or fix the file the message names |
+| `sync_resolution_conflict` | 3 | no version satisfies every requirement in the closure | Note: align the ranges the failure names, in project-builder.json or by choosing other library versions |
+| `sync_registry_unavailable` | 3 | a package could not be read from its registry | Note: check the network, the registry and its credentials in the `npm_config_*` variables and the `.npmrc` files, then re-run `builder sync` |
+| `sync_install_failed` | 3 | installing a package's dependencies in the cache failed | Note: re-run with `--verbose` to see the package manager's output |
+| `sync_integrity_mismatch` | 3 | the registry serves bytes that differ from the Lock's pin | Note: check the registry the package comes from; run `builder sync` only if the new bytes are expected |
+| `sync_library_own_sdk` | 3 | a library brings its own copy of the SDK: `the library "<name>" at version <v> fails the sync as bringing its own copy of the SDK` | Note: ask the library's author to name `@pbuilder/sdk` only as a peer dependency |
+| `sync_lock_drift` | 3 | the Manifest and the Lock disagree | Fix: run `builder sync` to resolve the Manifest and rewrite `project-builder-lock.json` |
+| `sync_lock_write_failed` | 3 | project-builder-lock.json could not be written | Fix: check that you can write `project-builder-lock.json` next to `project-builder.json` |
+| `sync_package_invalid` | 3 | a package in the closure carries metadata sync cannot use | Note: ask the package's author to fix its `package.json` or `project-builder.json` |
+| `sync_sdk_not_required` | 3 | nothing in the workspace or its closure requires the SDK, so the Lock has no SDK to pin | Fix: declare `@pbuilder/sdk` in the workspace's `package.json`, or set `sdk.version` in `project-builder.json` |
+| `sync_workspace_sdk_invalid` | 3 | the workspace's SDK requirement cannot be used | Fix: make the requirement in `package.json`, or `sdk.version`, a version or a range of `>=`, `>`, `<=`, `<`, `=`, `^` or `~` comparators |
+
+The dialect codes, such as `sync_dialect_fails_fixture` and `sync_local_dialect_changed`, are in [Sync and the Lock](/guides/sync-and-the-lock/#errors-you-may-see). Library errors are in [Use and publish library schematics](/guides/library-schematics/#errors-you-may-see).
 
 ### `builder validate`
 

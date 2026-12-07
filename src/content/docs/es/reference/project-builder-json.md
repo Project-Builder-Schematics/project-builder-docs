@@ -51,7 +51,7 @@ Una vez instalado `@pbuilder/sdk`, los editores con soporte de JSON schema (VS C
 | `$schema` | string | la ruta de arriba | Indica a los editores dónde está el schema. La CLI no lo lee. |
 | `version` | string | `"1"` | Versión del formato de configuración. |
 | `collections` | object | `{}` | Colecciones por nombre. Ver [`collections`](#collections). |
-| `externals` | object | `{}` | Bibliotecas externas por nombre de paquete, cada una `{ "registry": "npm", "range": "<rango semver>" }`. [`builder sync`](/es/reference/cli-commands/#builder-sync) las resuelve y las fija en el Lock. |
+| `externals` | object | `{}` | Bibliotecas externas por nombre de paquete, cada una `{ "registry": "npm", "range": "<rango semver>" }` con un `"alias"` opcional. [`builder sync`](/es/reference/cli-commands/#builder-sync) las resuelve y las fija en el Lock, y `builder execute` ejecuta sus schematics. Ver [`externals`](#externals). |
 | `dialects` | object | no se escribe | Dialectos por nombre. Un dialecto local es `{ "path": "<archivo base>", "conformance": "<archivo del fixture>" }`; uno publicado, con el nombre de su paquete como clave, es `{ "registry": "npm", "range": "<rango de versiones>" }`. `builder sync` ejecuta el fixture y registra el dialecto en el Lock. Ver [Escribir un dialecto local](/es/guides/local-dialect/) y [Publicar y usar un paquete de dialecto](/es/guides/published-dialect/). |
 | `glob` | object | `{ "exclude": [".git/**", "node_modules/**"] }` | `exclude` lista patrones glob cuyos archivos nunca devuelve `glob` de `@pbuilder/sdk/commons`. `init` agrega `node_modules/**` solo cuando el workspace tiene un `package.json`. |
 | `dependencies` | object | no se escribe | El nombre anterior de `externals`. `init --force` lo mueve a `externals` sin cambiar sus valores. Después, `builder sync` rechaza un valor de tipo string (`"externals" must be an object of declarations keyed by package name`), así que reescribe cada entrada con la forma de `externals`. |
@@ -160,6 +160,29 @@ Desde la CLI v0.21.0, una entrada de generador lleva aquello por lo que se elige
 | `description` | Opcional. Qué hace el schematic. `builder info` la lee primero aquí y, si falta, de `schema.json`. |
 
 Los jobs y las keywords se comparan tras pasar a minúsculas, recortar y colapsar espacios. Un generador que no declara ninguno de `title`, `jobs` y `keywords` sigue siendo ejecutable pero nunca es seleccionable, y `builder info` lo nombra en `warn_schematic_unselectable`. Un generador que declara alguno de ellos sin `title` y `jobs` a la vez invalida la definición de colección (razón `selection_metadata_incomplete`, código de salida 3), y un valor vacío o repetido también (razón `selection_metadata_invalid`). `builder execute`, `builder validate` y `builder info` la rechazan. Solo un generador lleva metadatos de selección: la CLI ignora estos campos en una entrada de evaluación, setup o teardown.
+
+## `externals`
+
+`externals` lista las bibliotecas que usa el workspace, con su nombre de paquete como clave. Una biblioteca es un paquete que incluye colecciones de schematics. `builder sync` resuelve cada entrada, la instala en la caché de builder y la fija en el Lock, y `builder execute` ejecuta sus schematics.
+
+```json
+{
+  "externals": {
+    "@company/auth": { "registry": "npm", "range": "^1.0.0" },
+    "@company/ui": { "registry": "npm", "range": "^2.0.0", "alias": "ui" }
+  }
+}
+```
+
+| Campo | Tipo | Significado |
+|---|---|---|
+| `registry` | string | El id del ecosistema. `npm` es el que lee `builder sync`. Con `npm`, la URL del registro y las credenciales salen de la configuración de npm: las variables de entorno `npm_config_*` (incluida `npm_config_@scope:registry`), luego el `.npmrc` del proyecto junto al Manifest, luego el `.npmrc` del usuario, luego el npmrc global, y si no `https://registry.npmjs.org`. Una credencial se envía solo a URLs de su host y nunca llega al Lock ni a ningún mensaje |
+| `range` | string | El rango de versiones que acepta el workspace. Sync toma la versión más baja que cumple este rango y todos los demás requisitos del cierre |
+| `alias` | string | Opcional. Un segundo nombre que direcciona la colección por defecto de la biblioteca, y `<alias>/<collection>` las demás. Solo los externals tienen alias. Un alias igual a otro nombre direccionable se rechaza con `invalid_input` |
+
+Un external que contiene `exclude` se rechaza. El nombre de una biblioteca, o su alias, direcciona su colección por defecto: `@company/auth:login`, o `ui:button`. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/#ejecutar-un-schematic-de-una-biblioteca) para las direcciones, y [Sync y el Lock](/es/guides/sync-and-the-lock/) para el Lock.
+
+Los archivos antiguos llaman `dependencies` a esta clave. Todavía se lee, con `warn_manifest_legacy_dependencies`, y un archivo con ambas claves se rechaza.
 
 ## `settings`
 

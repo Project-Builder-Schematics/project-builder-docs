@@ -112,7 +112,11 @@ Estas garantías cubren la edición de la propia CLI. El paso de instalación po
 | `--agent=claude-code` | Escribe la skill de Claude Code aunque el workspace no tenga un directorio `.claude/` ni un `CLAUDE.md`. `claude-code` es el único valor aceptado: cualquier otro falla con `init_agent_unsupported` antes de escribir nada, y la sugerencia nombra `npx skills add Project-Builder-Schematics/project-builder-skills`. Combinado con `--no-skill` falla con `invalid_input`, porque ambos se contradicen. |
 | `--no-skill` | Omite solo la guía para agentes: el conjunto de artefactos de skill, el comando de instalación del reporte y el bloque de referencia en AGENTS/CLAUDE. La dev-dependency del SDK y `generate:types` siguen a `--no-sdk-dependency`, la instalación sigue a `--no-install` y MCP sigue a `--mcp`. Las versiones anteriores también omitían la dev-dependency del SDK con `--no-skill`, así que un script que ejecutaba `builder init --no-skill` para dejar `package.json` intacto ahora debe agregar `--no-sdk-dependency`. |
 | `--mcp=<yes\|no\|prompt>` | Configurar el servidor MCP: `yes` ejecuta `builder mcp install` para el proyecto. Por defecto: `prompt` con `--interactive` en una terminal; si no, `no`. `--mcp=prompt` pregunta por sí solo y necesita una terminal: sin ella, `init` falla con `init_prompt_needs_terminal`. |
-| `--publishable` | Reservado. Actualmente devuelve el error `init_not_implemented`. |
+| `--publishable` | Crea un proyecto de biblioteca en un directorio vacío, o convierte el workspace, con un solo Manifest en la raíz del workspace. Después de todo lo que hace `init`, declara e instala el SDK y ejecuta el schematic integrado `environment` del SDK, que escribe la carpeta de la biblioteca con su propio `package.json`, `tsconfig.json`, `.gitignore` y la configuración del registro. Con `--no-sdk-dependency` o `--no-install`, la raíz del SDK debe resolverse desde `--sdk-root`, `BUILDER_SDK_ROOT`, `sdk.root` o un SDK instalado; si no, el comando se rechaza antes de escribir nada. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/#escribir-y-publicar-una-biblioteca). |
+| `--library-folder=<dir>` | Con `--publishable`: la carpeta de la biblioteca, relativa a la raíz del workspace. Por defecto: `library`. |
+| `--library-name=<name>` | Con `--publishable`: el nombre del paquete. Por defecto: el `name` del `package.json` del workspace más `-schematics`, y si no, el nombre del directorio del workspace. |
+| `--registry=<npm\|github\|codeartifact\|custom>` | Con `--publishable`: dónde se publica la biblioteca. Por defecto: `github`. |
+| `--registry-input=<name=value>` | Con `--publishable`: una entrada del registro, repetible: `domain`, `domain-owner`, `region` y `repository` para `codeartifact`, `url` para `custom`. |
 
 ### Flags de `package.json`
 
@@ -192,11 +196,13 @@ builder execute [CLI flags] <collection>:<schematic> [schematic flags]
 
 Indica el schematic como `<collection>:<schematic>` (por ejemplo `@schematics/angular:component`). La colección debe estar registrada en `project-builder.json`: el del directorio de trabajo (creado por `builder init`), o el indicado por [`--manifest`](#manifiesto-externo---manifest).
 
+Una biblioteca declarada en `externals` y fijada por [`builder sync`](#builder-sync) se direcciona por su nombre o su `alias`: `<library>:<schematic>` ejecuta un schematic de su colección por defecto, y `<library>/<collection>:<schematic>` uno de sus otras colecciones. `<library>/default` no es una colección. Un nombre sin colección se busca en el orden de `settings.schematicCollections`, que puede incluir una biblioteca; si varias entradas contienen el nombre, gana la primera y se emite `warn_schematic_shadowed`. Una biblioteca declarada que el Lock no fija, o cuya copia en la caché falta, falla con `execute_collection_not_found` y la sugerencia de ejecutar `builder sync`. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/).
+
 ### Qué hace
 
 `execute` valida el workspace (`project-builder.json` debe existir en el directorio de trabajo, o en el directorio indicado por `--manifest`), resuelve la colección y el schematic a través de todas las formas de registro, valida tus entradas contra el `schema.json` del schematic, y luego ejecuta el schematic a través del motor, transmitiendo sus eventos a la terminal. Al terminar, reporta cada operación agrupada por clase, seguida de un resumen que cuenta cada clase; consulta [Formatos de salida](/es/reference/cli-output-and-errors/#formatos-de-salida) para el formato de texto y los arrays JSON `plan` y `changes`.
 
-Desde v0.20.0, `execute` también le pasa al motor cada schematic de cada colección que define el Manifest, como entradas de ruta o mediante un `collection.json`, para que un schematic pueda ejecutar otro con `invoke`. Las entradas inline y los schematics que la CLI no puede resolver quedan fuera, e invocar uno falla como schematic desconocido de su colección. Los externos no se pueden invocar. Un evaluador invocado corre en solo lectura. Consulta [Invocar otro schematic](/es/guides/invoke/).
+Desde v0.20.0, `execute` también le pasa al motor cada schematic de cada colección que define el Manifest, como entradas de ruta o mediante un `collection.json`, para que un schematic pueda ejecutar otro con `invoke`. Las entradas inline y los schematics que la CLI no puede resolver quedan fuera, e invocar uno falla como schematic desconocido de su colección. Un schematic de una biblioteca invoca las colecciones de su propia biblioteca; consulta [Invocar un schematic de una biblioteca](/es/guides/invoke/#invocar-un-schematic-de-una-biblioteca). Un evaluador invocado corre en solo lectura. Consulta [Invocar otro schematic](/es/guides/invoke/).
 
 ### Requisito del SDK
 
@@ -239,6 +245,8 @@ Desde v0.22.0, cuando el SDK instalado es 0.20.0 o posterior, `execute` y `valid
 4. El `node_modules/@pbuilder/sdk` instalado en el workspace
 
 Una fuente definida que indica un directorio inutilizable hace fallar la ejecución: `execute` nunca recurre a una fuente inferior. Las tres primeras indican un SDK fuera del proyecto y comparten la misma validación, el mismo enlace y los mismos diagnósticos, descritos en `sdk.root` más abajo. El requisito de versión aplica a las cuatro.
+
+Un schematic de una biblioteca instalada es la excepción: se ejecuta con el SDK que el Lock fija para ella, desde su copia en la caché de builder. Si `--sdk-root` o `BUILDER_SDK_ROOT` indican otra raíz, la ejecución usa el SDK fijado y avisa con `warn_sdk_root_library_pinned`. Una raíz encontrada por defecto, como la instalación del workspace, se sustituye sin aviso.
 
 ### SDK externo (`sdk.root`)
 
@@ -573,7 +581,7 @@ builder selection shortlist --job "expose an endpoint" --job "validate input"
 
 ## `builder sync`
 
-`builder sync` resuelve lo que declara `project-builder.json` y escribe el resultado en `project-builder-lock.json`. También ejecuta el fixture de conformidad sobre cada dialecto local que es nuevo o que cambió desde que se escribió el Lock; consulta [Escribir un dialecto local](/es/guides/local-dialect/).
+`builder sync` resuelve lo que declara `project-builder.json` y escribe el resultado en `project-builder-lock.json`. Resuelve las bibliotecas externas, los dialectos que declaran el workspace y cada biblioteca, y el SDK que requiere cada biblioteca y dialecto, y elige una versión de cada uno por Minimal Version Selection. Cada versión elegida se descarga de su registro en la caché de builder (`BUILDER_CACHE_DIR`, o una carpeta `project-builder` dentro del directorio de caché del usuario), y sus dependencias de ejecución se instalan allí con npm, nunca en el workspace. Sync también enlaza el SDK que fija el Lock junto a cada biblioteca en caché, para que sus schematics se ejecuten con él. Una biblioteca que declara o trae su propio `@pbuilder/sdk` falla con `sync_library_own_sdk`. Los schematics de setup del ciclo de vida todavía no se ejecutan. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/) y [Sync y el Lock](/es/guides/sync-and-the-lock/). Sync también ejecuta el fixture de conformidad sobre cada dialecto local que es nuevo o que cambió desde que se escribió el Lock; consulta [Escribir un dialecto local](/es/guides/local-dialect/).
 
 ```sh
 builder sync

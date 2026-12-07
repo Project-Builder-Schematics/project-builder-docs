@@ -196,7 +196,8 @@ Un `init` fallido deja en disco las salidas escritas antes del fallo. Una vez co
 | Código | Salida | Mensaje | Remedio |
 |---|---|---|---|
 | `execute_ambiguous_registration` | 2 | registration is ambiguous | Note: resuelve la colección o el schematic a un único modo de registro |
-| `execute_collection_not_found` | 2 | collection not found in project-builder.json | Note: verifica en `project-builder.json` el nombre de la colección registrada |
+| `execute_collection_not_found` | 2 | collection not found in project-builder.json | Note: verifica en `project-builder.json` el nombre de la colección registrada. `<library>/default` no es una colección: direcciona la colección por defecto con el nombre de la biblioteca |
+| `execute_collection_not_found` | 2 | `library "<name>" is declared in project-builder.json but not installed` | Fix: ejecuta `builder sync` para fijar e instalar las bibliotecas declaradas. El Lock no fija la biblioteca, o falta su copia en la caché de builder. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/#errores-que-puedes-ver) |
 | `execute_dialect_cache_changed` | 3 | a dialect's cache copy changed since it was unpacked | Fix: ejecuta `builder sync` o `builder sync --frozen` para descargar de nuevo la copia del dialecto. Ver [Publicar y usar un paquete de dialecto](/es/guides/published-dialect/#la-comprobación-de-la-caché) |
 | `execute_dry_run_sdk_link_stale` (`sdk_link_on_factory_path`) | 4 | a Dry Run cannot use the chosen SDK: the workspace's node_modules/@pbuilder/sdk link is on the schematic's resolution path and points at another SDK | Fix: ejecuta sin `--dry-run`, que redirige `node_modules/@pbuilder/sdk` al SDK elegido; o borra `node_modules/@pbuilder/sdk` y vuelve a ejecutar el Dry Run. Ver [Dry run](/es/reference/cli-commands/#dry-run) |
 | `execute_interactive_needs_terminal` (`terminal_absent`) | 2 | --interactive needs a terminal to prompt for inputs | Fix: pasa las entradas como flags: `builder execute <collection>:<schematic> --<name>=<value>`, o ejecuta en una terminal |
@@ -225,6 +226,11 @@ Un `init` fallido deja en disco las salidas escritas antes del fallo. Una vez co
 | `execute_sdk_version_mismatch` | 4 | varía según el reason | Ver [Errores del SDK](#errores-del-sdk) |
 | `execute_unsupported_registration` | 2 | schematic is registered in a mode execute does not support | Note: registra el schematic en modo path o modo colección |
 | `execution_failed` | 5 | schematic execution failed | Note: revisa la salida propia del schematic más arriba para encontrar la causa subyacente |
+
+| Advertencia | Significado |
+|---|---|
+| `warn_schematic_shadowed` | Un nombre dado sin colección está registrado en más de una colección de `settings.schematicCollections`. Se resuelve a la primera, y el mensaje nombra las colecciones: `schematic "<name>" is registered in multiple collections (<used>, <shadowed>); resolved via "<used>"` |
+| `warn_sdk_root_library_pinned` | Un schematic de una biblioteca instalada se ejecuta con el SDK que fija su Lock, no con la raíz del SDK que indicó `--sdk-root` o `BUILDER_SDK_ROOT`. Una raíz encontrada por defecto se sustituye sin aviso |
 
 ### Errores del SDK
 
@@ -368,6 +374,24 @@ CLI v0.23.0 o posterior.
 | `selection_collection_definition_invalid` (`schematic_role_unknown`) | 3 | collection definition declares an unknown role | Fix: fija el rol en `generator`, `setup`, `teardown` o `evaluation`, o quítalo para un generador |
 | `selection_collection_definition_invalid` (`selection_metadata_incomplete`) | 3 | collection definition declares a generator without both a title and Jobs | Fix: dale al generador un título y al menos un Job, o quita su title, jobs y keywords |
 | `selection_collection_definition_invalid` (`selection_metadata_invalid`) | 3 | collection definition declares invalid selection metadata | Fix: dale al generador un título de una línea, una lista de Jobs no vacíos y distintos y una lista de keywords no vacías y distintas |
+
+### `builder sync`
+
+| Código | Salida | Mensaje | Remedio |
+|---|---|---|---|
+| `sync_project_not_initialized` | 3 | project-builder.json no se encuentra, no se puede interpretar o no se puede leer | Fix: ejecuta `builder init`, o corrige el archivo que nombra el mensaje |
+| `sync_resolution_conflict` | 3 | ninguna versión cumple todos los requisitos del cierre | Note: alinea los rangos que nombra el fallo, en project-builder.json o eligiendo otras versiones de bibliotecas |
+| `sync_registry_unavailable` | 3 | no se pudo leer un paquete de su registro | Note: revisa la red, el registro y sus credenciales en las variables `npm_config_*` y los archivos `.npmrc`, y vuelve a ejecutar `builder sync` |
+| `sync_install_failed` | 3 | falló la instalación de las dependencias de un paquete en la caché | Note: vuelve a ejecutar con `--verbose` para ver la salida del gestor de paquetes |
+| `sync_integrity_mismatch` | 3 | el registro sirve bytes distintos de los que fija el Lock | Note: revisa el registro del que viene el paquete; ejecuta `builder sync` solo si esperabas los bytes nuevos |
+| `sync_library_own_sdk` | 3 | una biblioteca trae su propia copia del SDK: `the library "<name>" at version <v> fails the sync as bringing its own copy of the SDK` | Note: pide al autor de la biblioteca que nombre `@pbuilder/sdk` solo como peer dependency |
+| `sync_lock_drift` | 3 | el Manifest y el Lock no coinciden | Fix: ejecuta `builder sync` para resolver el Manifest y reescribir `project-builder-lock.json` |
+| `sync_lock_write_failed` | 3 | no se pudo escribir project-builder-lock.json | Fix: comprueba que puedes escribir `project-builder-lock.json` junto a `project-builder.json` |
+| `sync_package_invalid` | 3 | un paquete del cierre trae metadatos que sync no puede usar | Note: pide al autor del paquete que corrija su `package.json` o `project-builder.json` |
+| `sync_sdk_not_required` | 3 | nada en el workspace ni en su cierre requiere el SDK, así que el Lock no tiene un SDK que fijar | Fix: declara `@pbuilder/sdk` en el `package.json` del workspace, o define `sdk.version` en `project-builder.json` |
+| `sync_workspace_sdk_invalid` | 3 | no se puede usar el requisito de SDK del workspace | Fix: haz que el requisito en `package.json`, o `sdk.version`, sea una versión o un rango de comparadores `>=`, `>`, `<=`, `<`, `=`, `^` o `~` |
+
+Los códigos de dialectos, como `sync_dialect_fails_fixture` y `sync_local_dialect_changed`, están en [Sync y el Lock](/es/guides/sync-and-the-lock/#errores-que-puedes-ver). Los errores de bibliotecas están en [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/#errores-que-puedes-ver).
 
 ### `builder validate`
 
