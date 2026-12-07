@@ -83,7 +83,7 @@ export type Result = Findings;
 ```
 
 Codegen refuses a `schema.json` that declares an input named `include` or `exclude`
-(`an evaluation schematic declares the input "include", which the role imposes`) or that declares
+(`an evaluator declares the input "include", which the role imposes`) or that declares
 a Result of its own. Every input you do declare needs a `label`, or codegen fails with
 `property "x" is missing a label`.
 
@@ -440,7 +440,7 @@ The [roadmap](/roadmap/#open-follow-ups) lists the open work on these limits.
 | `invalid Result: Result is undefined` | runner log, `runner_note` | The evaluation returned nothing | Return `{ items }`, `{ items: [] }` when there are no findings |
 | `invalid Result: Result.items[0].source is set by the SDK, and a finding may not set it` | runner log, `runner_note` | A finding set `source` | Remove `source`; the SDK sets it |
 | `invalid Result: Result.items[0].path is undefined` | runner log, `runner_note` | A finding has `path: undefined` | Omit the `path` key when the finding has no file |
-| `an evaluation schematic declares the input "include", which the role imposes` | `pbuilder-codegen` | `schema.json` declares `include` or `exclude` | Remove the input; the role provides it |
+| `an evaluator declares the input "include", which the role imposes` | `pbuilder-codegen` | `schema.json` declares `include` or `exclude` | Remove the input; the role provides it |
 | `property "x" is missing a label` | `pbuilder-codegen` | An input has no `label` | Add a `label` to the input |
 | `warn_fix_schematic_unresolved` (warning, CLI v0.20.1) | `builder validate` | A finding's `fix` names a schematic the Manifest does not have | Create the schematic, or fix the name in `fix` |
 | `cli_unknown_flag · --role` | `builder new schematic` | The flag does not exist yet | Add the role in `project-builder.json` |

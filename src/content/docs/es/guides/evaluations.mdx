@@ -84,7 +84,7 @@ export type Result = Findings;
 ```
 
 Codegen rechaza un `schema.json` que declara una entrada llamada `include` o `exclude`
-(`an evaluation schematic declares the input "include", which the role imposes`) o que declara un
+(`an evaluator declares the input "include", which the role imposes`) o que declara un
 Result propio. Cada entrada que sí declares necesita un `label`; si no, codegen falla con
 `property "x" is missing a label`.
 
@@ -449,7 +449,7 @@ El [roadmap](/es/roadmap/#trabajo-abierto) lista el trabajo abierto sobre estos 
 | `invalid Result: Result is undefined` | log del runner, `runner_note` | La evaluación no devolvió nada | Devuelve `{ items }`, `{ items: [] }` cuando no hay hallazgos |
 | `invalid Result: Result.items[0].source is set by the SDK, and a finding may not set it` | log del runner, `runner_note` | Un hallazgo fijó `source` | Quita `source`; lo pone el SDK |
 | `invalid Result: Result.items[0].path is undefined` | log del runner, `runner_note` | Un hallazgo tiene `path: undefined` | Omite la clave `path` cuando el hallazgo no tiene archivo |
-| `an evaluation schematic declares the input "include", which the role imposes` | `pbuilder-codegen` | `schema.json` declara `include` o `exclude` | Quita la entrada; la aporta el rol |
+| `an evaluator declares the input "include", which the role imposes` | `pbuilder-codegen` | `schema.json` declara `include` o `exclude` | Quita la entrada; la aporta el rol |
 | `property "x" is missing a label` | `pbuilder-codegen` | Una entrada no tiene `label` | Añade un `label` a la entrada |
 | `warn_fix_schematic_unresolved` (aviso, CLI v0.20.1) | `builder validate` | El `fix` de un hallazgo nombra un schematic que el Manifest no tiene | Crea el schematic, o corrige el nombre en `fix` |
 | `cli_unknown_flag · --role` | `builder new schematic` | La opción todavía no existe | Añade el rol en `project-builder.json` |
