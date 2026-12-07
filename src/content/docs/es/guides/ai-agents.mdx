@@ -232,6 +232,11 @@ argumento de las herramientas, los archivos de los clientes y el resto de los l�
    `{result, error, warnings[]}`, así que la shell del agente recibe salida legible por
    máquina sin flags extra. Cada error trae un código estructurado y una corrección sugerida.
 
+Un schematic de una biblioteca declarada en `externals` se direcciona como `<library>:<schematic>`.
+Ejecuta `builder sync` antes, para que el Lock fije la biblioteca y la caché la tenga. Sin eso, la
+ejecución falla con `execute_collection_not_found` y la sugerencia de ejecutar `builder sync`.
+Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/).
+
 <Aside type="caution" title="Pon los flags de la CLI antes del nombre del schematic">
 Todo lo que va después de `<collection>:<schematic>` se pasa al schematic como entrada.
 `builder execute default:my-component --output=json` le envía `--output` al schematic, no a
@@ -271,6 +276,6 @@ No le pidas al agente que invente un schematic para algo que hiciste una sola ve
 - `builder execute --dry-run` imprime el plan y no escribe nada, pero todavía no indica la
   versión del SDK ni de dónde salió. Revisa los cambios del agente con `git diff` después
   de la ejecución real.
-- `builder add` y `builder remove` todavía no están implementados. `builder sync` y `builder validate` están disponibles.
+- `builder add` y `builder remove` todavía no están implementados. Declara una biblioteca editando `externals` y ejecuta `builder sync`; `builder sync` y `builder validate` están disponibles.
 - `builder execute` nunca muestra prompts salvo que pases `--interactive`.
   `--non-interactive` está obsoleto en `execute` e `init` y solo imprime una advertencia.

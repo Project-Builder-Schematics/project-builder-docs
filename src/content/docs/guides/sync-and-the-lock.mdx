@@ -18,7 +18,7 @@ local npm-compatible registry.
 
 The sync reads the Manifest and resolves everything it declares:
 
-- **External libraries**, from `externals`. See [External collections](/guides/external-collections/).
+- **External libraries**, from `externals`. See [Use and publish library schematics](/guides/library-schematics/).
 - **Published dialects**, from `dialects`, when the entry has a `registry` and a `range`.
 - **Local dialects**, from `dialects`, when the entry has a `path` and a `conformance` file.
 - **The SDK**. Every library and dialect says which SDK range it needs, and the sync picks one
@@ -179,4 +179,5 @@ Do not commit the builder cache. It lives outside the workspace.
 | --- | --- | --- | --- |
 | `sync_lock_drift` | 3 | `builder sync --frozen` after a change to what the Manifest resolves, or with no Lock | Run `builder sync` to resolve the Manifest and rewrite the Lock |
 | `sync_local_dialect_changed` | 3 | `builder sync --frozen` after a local dialect's folder changed | Run `builder sync` to run the fixture again and rewrite the Lock |
+| `sync_library_own_sdk` | 3 | A library declares or brings its own copy of `@pbuilder/sdk` | Ask the library's author to name the SDK only as a peer dependency. See [Use and publish library schematics](/guides/library-schematics/#write-and-publish-a-library) |
 | `sync_dialect_fails_fixture` | 3 | A dialect fails its conformance fixture | Fix the dialect, or narrow the range of a published one. See the [published dialect errors](/guides/published-dialect/#errors-you-may-see) |

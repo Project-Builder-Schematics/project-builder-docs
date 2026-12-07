@@ -7,6 +7,12 @@ sidebar:
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
+<Aside type="note" title="Not library schematics">
+This page is about `--manifest`, which reads a Manifest from another directory on the same
+machine. To run schematics from a package in a registry, declare it under `externals` and run
+`builder sync`; see [Use and publish library schematics](/guides/library-schematics/).
+</Aside>
+
 By default, `builder execute` reads `project-builder.json`, and every collection, factory and
 schema it registers, from the working directory. `--manifest` points those reads somewhere
 else on the same machine, while generated files still land in the working directory.

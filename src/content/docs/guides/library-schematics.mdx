@@ -1,0 +1,184 @@
+---
+title: Use and publish library schematics
+description: Declare a library under externals, pin it with builder sync, run its schematics with builder execute, address them by name or alias, and publish your own library with the SDK as a peer dependency.
+sidebar:
+  order: 16
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A library is a package from a registry that ships collections of schematics. A workspace declares
+the libraries it uses in `externals`, `builder sync` pins and installs them, and
+`builder execute` runs their schematics by name. A library runs on the SDK its Lock pins, so the
+workspace does not install the library's dependencies.
+
+This guide is not about [`--manifest`](/guides/external-collections/), which reads a Manifest from
+another directory on the same machine. A library comes from a registry and is fixed by the Lock.
+
+## When to use a library
+
+- Several repositories need the same schematics, and you want each one to take a version.
+- You want to share schematics across a team through a private registry.
+- You write schematics for others to run.
+
+For schematics that live in one repository, use local collections. For schematics in a directory
+next to your checkouts, use [`--manifest`](/guides/external-collections/).
+
+## Declare a library
+
+Add the library to `externals`, keyed by its package name:
+
+```json title="project-builder.json"
+{
+  "externals": {
+    "@company/auth": { "registry": "npm", "range": "^1.0.0" },
+    "@company/ui": { "registry": "npm", "range": "^2.0.0", "alias": "ui" }
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `registry` | The ecosystem id. `npm` is the one `builder sync` reads. The registry URL and credentials come from the npm configuration: the `npm_config_*` variables, then the project `.npmrc`, the user `.npmrc` and the global one, else `https://registry.npmjs.org` |
+| `range` | The version range the workspace accepts. `builder sync` takes the lowest version that satisfies it and every other requirement |
+| `alias` | Optional. A second name for the library, used in addresses. Only an external can have one |
+
+An external that holds `exclude` is refused. The full key list is in the
+[`project-builder.json` reference](/reference/project-builder-json/#externals).
+
+## Install and pin with builder sync
+
+```sh
+builder sync
+```
+
+The sync resolves the libraries, the dialects and the SDK together, picking one version of each by
+Minimal Version Selection. It fetches each chosen version into the builder cache
+(`BUILDER_CACHE_DIR`, or a `project-builder` folder under your user cache directory) and installs
+the library's runtime dependencies there with npm, never into the workspace. It then writes
+`project-builder-lock.json` and exits with code 0:
+
+```text
+wrote project-builder-lock.json
+```
+
+The Lock holds the exact version, integrity hash and source of each library, and the SDK version
+the closure chose. Commit it with the Manifest. In CI, run `builder sync --frozen` to install what
+the Lock pins. See [Sync and the Lock](/guides/sync-and-the-lock/) for the Lock, drift and
+`--frozen`.
+
+The sync also links the SDK the Lock pins next to each cached library, in
+`node_modules/@pbuilder/sdk` of the library's version folder. That link is how a library's
+factories reach the SDK.
+
+<Aside type="caution" title="Install scripts run">
+Installing a library's dependencies runs the install scripts of each chosen version and its
+dependencies. A version that is only read while resolving runs none.
+</Aside>
+
+## Run a library schematic
+
+A library's name addresses its default collection:
+
+```sh
+builder execute @company/auth:login --dry-run
+```
+
+| Address | Runs |
+| --- | --- |
+| `<library>:<schematic>` | A schematic of the library's default collection |
+| `<library>/<collection>:<schematic>` | A schematic of another collection of the library |
+| `<alias>:<schematic>` | The same as the library name, through its alias |
+| `<alias>/<collection>:<schematic>` | The same as `<library>/<collection>`, through the alias |
+
+With the declarations above, `ui:button` runs the `button` schematic of the default collection of
+`@company/ui`, and `ui/forms:field` runs `field` from its `forms` collection. `<library>/default`
+is not an address: it fails with `execute_collection_not_found` and suggests the library's name.
+`default:<schematic>` stays an ordinary name for a local collection called `default`.
+
+A name that is already taken cannot be reused. An alias, a local collection, a library name or a
+`<library>/<collection>` name that duplicates another addressable name is refused with
+`invalid_input` naming the duplicate, at `builder execute` and at `builder new schematic`.
+
+### Names without a collection
+
+A bare name, such as `add-route`, is searched in the order of `settings.schematicCollections`.
+Each entry may be a library address. One match resolves without a warning. When several entries
+hold the name, the first wins and the run raises `warn_schematic_shadowed`, naming the collections
+it considered. Listing a local collection before a library lets the workspace override a library
+schematic from the command line.
+
+## What runs where
+
+- The run reads the library from the Lock's pin and the builder cache. The library's own
+  `project-builder.json` is the scope of the schematic: its collections, and the externals it
+  declares.
+- A library schematic runs on the SDK the Lock pins, not on the SDK of the workspace. When you
+  name another SDK root with `--sdk-root` or `BUILDER_SDK_ROOT`, the run still uses the pinned
+  one and warns with `warn_sdk_root_library_pinned`.
+- The files the schematic writes land in the working directory, as for a local schematic.
+- A library schematic can [invoke](/guides/invoke/#invoke-a-library-schematic) other schematics.
+  The names resolve in the library, never in the workspace Manifest.
+
+## Write and publish a library
+
+Create a library project with `init --publishable`:
+
+```sh
+builder init --publishable
+```
+
+In an empty directory it creates a library project. In an existing workspace it converts it, with
+one Manifest at the workspace root. After everything `init` does, it declares and installs the SDK
+and runs the SDK's `environment` built-in schematic, which writes the library folder (`library/`
+unless `--library-folder` names another) with its own `package.json`, `tsconfig.json`, `.gitignore`
+and the registry configuration. `--registry` picks where the library publishes: `npm`, `github`,
+`codeartifact` or `custom`, with `github` as the default. See
+[`builder init`](/reference/cli-commands/#builder-init) for the flags.
+
+Declare `@pbuilder/sdk` in the library only as a peer dependency. The workspace that uses the
+library supplies the SDK, and the Lock pins one copy of it. A library that declares the SDK as a
+regular dependency, or whose dependencies bring one, fails the sync:
+
+```text
+sync_library_own_sdk
+```
+
+The message reads `the library "@company/auth" at version 1.0.0 fails the sync as bringing its
+own copy of the SDK`. Fix it in the library: name `@pbuilder/sdk` only as a peer dependency.
+
+## Errors you may see
+
+| Error | Exit | Cause | Fix |
+| --- | --- | --- | --- |
+| `execute_collection_not_found` | 2 | The library is declared in `project-builder.json` but the Lock does not pin it, or its cache copy is missing. The message reads `library "@company/auth" is declared in project-builder.json but not installed` | Run `builder sync` to pin and install the declared libraries |
+| `execute_collection_not_found` | 2 | The address is `<library>/default`, which is not a collection | Use the library name alone, `<library>:<schematic>` |
+| `invalid_input` | 2 | Two collections share one addressable name, for example an alias equal to a local collection | Rename the alias or the collection |
+| `sync_library_own_sdk` | 3 | A library declares or brings its own `@pbuilder/sdk` | Ask the library's author to name the SDK only as a peer dependency |
+| `sync_resolution_conflict` | 3 | No version satisfies every requirement in the closure | Align the ranges the failure names |
+| `sync_lock_drift` | 3 | `builder sync --frozen` after the Manifest changed | Run `builder sync` and commit the Lock |
+| `warn_schematic_shadowed` (warning) | 0 | A bare name is registered in more than one collection of `schematicCollections` | Qualify the name, or reorder the list |
+| `warn_sdk_root_library_pinned` (warning) | 0 | `--sdk-root` or `BUILDER_SDK_ROOT` names an SDK, and the library runs on its pinned one | None needed, or drop the flag |
+
+An invoke inside a library that cannot resolve its target fails with the engine's own errors; see
+[Invoke a library schematic](/guides/invoke/#invoke-a-library-schematic).
+
+## Limits
+
+- `builder add` and `builder remove` are not implemented. Declare a library by editing
+  `externals`, then run `builder sync`.
+- `alias` belongs to externals. A local collection has no alias.
+- Library setup and teardown schematics are not run by `builder sync`.
+- `builder execute` still needs an SDK for the workspace, installed or named, as for a local
+  schematic. See [SDK requirement](/reference/cli-commands/#sdk-requirement).
+- The workspace cannot run without a Manifest. Running a library schematic without one is under
+  discussion and is not available.
+- `execute` runs generators only. An evaluator or a lifecycle schematic of a library is refused.
+
+## Related
+
+- [`project-builder.json`](/reference/project-builder-json/): the `externals` key.
+- [`builder sync`](/reference/cli-commands/#builder-sync) and
+  [`builder execute`](/reference/cli-commands/#builder-execute): flag reference.
+- [Sync and the Lock](/guides/sync-and-the-lock/): what the Lock records.
+- [Publish and use a dialect package](/guides/published-dialect/): the same sync flow for dialects.
