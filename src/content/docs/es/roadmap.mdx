@@ -63,6 +63,19 @@ convierte una Cobertura en un Veredicto y Recomendaciones.
 
 ## Publicado recientemente
 
+- `builder add` y `builder remove` (CLI v0.42.0). `builder add` declara una biblioteca en
+  `externals`, comprobada contra los nombres que el Manifest ya usa, y ejecuta `builder sync`; ambos
+  devuelven el Manifest a como estaba cuando el sync falla. Consulta
+  [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/).
+- `builder execute --fetch` (CLI v0.42.0) ejecuta una biblioteca que el Manifest no declara, desde
+  un Manifest desechable, y no deja nada de ella en el proyecto. Consulta
+  [Ejecutar una biblioteca una vez con `--fetch`](/es/guides/run-a-library-once/).
+- `builder execute` compara el Manifest con el Lock antes de resolver ningún nombre y falla con
+  `sync_lock_drift` cuando no coinciden (CLI v0.43.0). Consulta
+  [Drift en `builder execute`](/es/guides/sync-and-the-lock/#drift-en-builder-execute).
+- Un `alias` en un external agrega un nombre y nunca reemplaza el nombre del paquete, también en los
+  invokes de una biblioteca (CLI v0.42.1). Consulta
+  [Invocar un schematic de una biblioteca](/es/guides/invoke/#invocar-un-schematic-de-una-biblioteca).
 - `invoke` en ejecuciones reales (CLI v0.20.0, `@pbuilder/sdk` 0.22.0). La CLI le pasa al Run cada
   schematic de las colecciones del Manifest, así que un schematic puede ejecutar otro, también de
   otra colección. Consulta [Invocar otro schematic](/es/guides/invoke/).
@@ -143,8 +156,15 @@ Un workspace declara una biblioteca en `externals`, `builder sync` la fija y la 
 publica con `builder init --publishable`. Esta etapa se publicó con la CLI v0.40.0 y el motor
 v0.18.3. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/).
 
-Todavía no están disponibles: `builder add` y `builder remove`, y ejecutar un schematic de
-biblioteca en un workspace sin Manifest.
+Desde la CLI v0.42.0, `builder add` y `builder remove` declaran y quitan una biblioteca y ejecutan
+el sync, y `builder execute --fetch` ejecuta una biblioteca que el Manifest no declara, sin
+instalarla en el proyecto. Desde la CLI v0.43.0, `builder execute` falla con `sync_lock_drift`
+cuando el Manifest y el Lock no coinciden. Consulta
+[Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/) y
+[Ejecutar una biblioteca una vez con `--fetch`](/es/guides/run-a-library-once/).
+
+Todavía no están disponibles: los schematics de setup y teardown de una biblioteca no se ejecutan
+con `builder add`, `builder remove` ni `builder sync`.
 
 ## Etapa 6: Project Builder
 

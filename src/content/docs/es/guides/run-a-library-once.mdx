@@ -1,0 +1,125 @@
+---
+title: Ejecutar una biblioteca una vez con --fetch
+description: Ejecuta un schematic de una biblioteca desde su registro sin declararla en el Manifest ni instalarla en el proyecto, y entiende qué crea, qué rechaza y qué deja --fetch.
+sidebar:
+  order: 18
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`builder execute --fetch` ejecuta un schematic de una biblioteca que tu Manifest no declara. La CLI
+descarga la biblioteca solo para esa ejecución, ejecuta el schematic en tu proyecto y elimina lo
+que creó. El proyecto no conserva nada de la biblioteca: ninguna declaración en
+`project-builder.json`, ninguna entrada en `project-builder-lock.json` y ningún enlace al SDK en
+`node_modules`. Está disponible desde la CLI v0.42.0.
+
+## Cuándo usarlo
+
+- Quieres probar un schematic de una biblioteca antes de decidir depender de ella.
+- Ejecutas un schematic una sola vez, por ejemplo para arrancar un proyecto, y no quieres la
+  biblioteca en el Manifest después.
+- Lo ejecutas desde un directorio que todavía no tiene `project-builder.json`.
+
+Para conservar una biblioteca y fijarla en cada ejecución, usa
+[`builder add`](/es/guides/add-and-remove-libraries/) o declárala en `externals` y ejecuta
+`builder sync`. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/).
+
+## Ejecutar un schematic
+
+`--fetch` va antes de la dirección. La dirección es la biblioteca, una versión opcional y el
+schematic:
+
+```sh
+builder execute --fetch @company/auth:login --name=payments
+```
+
+| Dirección | Ejecuta |
+| --- | --- |
+| `<library>:<schematic>` | Un schematic de la colección por defecto de la biblioteca, en la última versión estable |
+| `<library>@<version>:<schematic>` | Lo mismo, en una versión exacta |
+| `<library>@<range>:<schematic>` | Lo mismo, en un rango de versiones |
+| `<library>[@<version or range>]/<collection>:<schematic>` | Un schematic de otra colección de la biblioteca |
+
+Por ejemplo, `builder execute --fetch @company/auth@^1.2.0/admin:grant-role` ejecuta `grant-role`
+de la colección `admin` de la versión más nueva de `@company/auth` que cumple `^1.2.0`.
+
+Una ejecución que sale bien imprime lo mismo que cualquier `builder execute`: las operaciones que
+aplicó el schematic, agrupadas por clase, y un resumen. Los archivos quedan en el directorio de
+trabajo.
+
+### Qué versión se ejecuta
+
+- Sin versión, se usa la última versión estable y se fija de forma exacta.
+- Una versión exacta o un rango se usan tal como los escribiste.
+- Una prerelease nunca se elige por sí sola. Para ejecutar una, escríbela como versión.
+
+## Qué hace la CLI
+
+1. Declara la biblioteca en un Manifest desechable dentro de un directorio temporal.
+2. Ejecuta `builder sync` sobre ese Manifest. El registro y las credenciales salen de la
+   configuración de npm, con el directorio de trabajo como raíz del workspace.
+3. Ejecuta el schematic en tu proyecto.
+4. Elimina el directorio temporal, también cuando el sync o la ejecución fallan.
+
+La biblioteca se ejecuta con el SDK que fija su Lock, no con el SDK de tu proyecto. No se consulta
+el requisito de SDK del proyecto y no se crea ningún enlace `node_modules/@pbuilder/sdk`. Cuando
+indicas una raíz con `--sdk-root` o `BUILDER_SDK_ROOT`, la ejecución la reemplaza por el SDK fijado
+y avisa con `warn_sdk_root_library_pinned`.
+
+<Aside type="note" title="La caché conserva lo que instaló el sync">
+La caché de builder es compartida, así que conserva lo que instaló el sync cuando la ejecución
+termina. `--force` no refresca la caché.
+</Aside>
+
+## Qué rechaza
+
+`--fetch` nunca amplía lo que alcanza una ejecución, así que la CLI rechaza esto antes de descargar
+o ejecutar nada:
+
+- Un nombre de schematic sin biblioteca, como `builder execute --fetch login`. No nombra ninguna
+  biblioteca.
+- `--manifest`, y un `project-builder.json` en el directorio de trabajo. `--fetch` ejecuta una
+  biblioteca que el Manifest no declara. Para usar una biblioteca en un workspace que tiene
+  Manifest, declárala con [`builder add`](/es/guides/add-and-remove-libraries/) y ejecútala por su
+  nombre.
+- Un evaluador o un schematic de ciclo de vida (setup o teardown), como en cualquier
+  `builder execute`.
+
+También se rechaza el caso contrario: una dirección que nombra una versión, como
+`@company/auth@1.0.0:login`, falla sin `--fetch`, porque la ejecución descargaría la biblioteca. La
+versión es la señal de que quieres descargar una biblioteca.
+
+## Pon el flag primero
+
+`--fetch` debe ir antes de la dirección. Después de ella, la CLI lo rechaza, igual que `--manifest`
+y `--sdk-root`. Todo lo que sigue a la dirección pasa al schematic como sus entradas, así que una
+entrada del schematic llamada `fetch` no se puede pasar por la línea de comandos.
+
+## Errores que puedes ver
+
+| Error | Salida | Causa | Solución |
+| --- | --- | --- | --- |
+| `execute_fetch_required` | 2 | La dirección nombra una versión de biblioteca y no se pasó `--fetch` | Añade `--fetch`, o ejecuta por su nombre una biblioteca que `builder sync` instaló |
+| `execute_fetch_library_required` | 2 | Se pasó `--fetch` con un nombre de schematic sin biblioteca | Direcciona la biblioteca: `builder execute --fetch <library>[@<version>]:<schematic>` |
+| `execute_fetch_manifest_conflict` | 2 | Se pasó `--fetch` con `--manifest`, o el directorio de trabajo tiene un `project-builder.json` | Ejecuta desde un directorio sin Manifest y sin `--manifest`, o declara la biblioteca, ejecuta `builder sync` y direcciónala por su nombre |
+| `sync_resolution_conflict` | 3 | Ninguna versión cumple todos los requisitos | Escribe otra versión o rango |
+| `sync_registry_unavailable` | 3 | No se pudo leer la biblioteca de su registro | Revisa la red, el registro y sus credenciales en la configuración de npm, y vuelve a ejecutar el comando |
+| `warn_sdk_root_library_pinned` (advertencia) | 0 | `--sdk-root` o `BUILDER_SDK_ROOT` indica un SDK y la biblioteca se ejecuta con el suyo fijado | No hace falta nada, o quita el flag |
+
+Un fallo del propio schematic se informa igual que en cualquier `builder execute`; consulta la
+[referencia de errores](/es/reference/cli-output-and-errors/#builder-execute).
+
+## Límites
+
+- Ejecuta una biblioteca y un schematic por comando.
+- Lee la biblioteca de un registro, con el registro y las credenciales de la configuración de npm.
+- No registra nada en tu proyecto, así que el Lock de tu proyecto no interviene.
+- `--auto-install` está reservado y no tiene efecto.
+
+## Relacionado
+
+- [`builder execute`](/es/reference/cli-commands/#builder-execute): referencia de flags.
+- [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/): declarar y fijar una
+  biblioteca.
+- [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/): conservar una biblioteca en
+  el Manifest.

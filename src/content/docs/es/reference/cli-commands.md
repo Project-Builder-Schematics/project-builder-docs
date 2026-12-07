@@ -20,8 +20,8 @@ Ejecuta `builder --help` para ver el listado de nivel superior, o `builder <comm
 | [`builder info`](#builder-info) | — | Disponible | Inspeccionar las colecciones y schematics registrados del proyecto |
 | [`builder describe`](#builder-describe) | — | Disponible | Fijar el título, los jobs, las keywords y la descripción por los que se elige un generador |
 | [`builder selection shortlist`](#builder-selection-shortlist) | — | Disponible | Listar los generadores locales que cubren al menos uno de los jobs de un objetivo |
-| [`builder add`](#comandos-aún-no-implementados) | — | No implementado | Agregar un nuevo artefacto a un workspace de proyecto existente |
-| [`builder remove`](#comandos-aún-no-implementados) | — | No implementado | Eliminar un artefacto generado del workspace del proyecto |
+| [`builder add`](#builder-add) | — | Disponible | Declarar una biblioteca externa en el Manifest y sincronizarla |
+| [`builder remove`](#builder-remove) | — | Disponible | Quitar una biblioteca externa del Manifest y sincronizar |
 | [`builder sync`](#builder-sync) | — | Disponible | Resolver lo que declara el Manifest y escribir el Lock |
 | [`builder validate`](#builder-validate) | — | Disponible | Comprobar que el workspace está alineado con sus schematics |
 | [`builder mcp`](#builder-mcp) | — | Disponible | Servir cada comando como herramienta MCP por stdio, y escribir la entrada del servidor en los clientes de IA |
@@ -198,6 +198,8 @@ Indica el schematic como `<collection>:<schematic>` (por ejemplo `@schematics/an
 
 Una biblioteca declarada en `externals` y fijada por [`builder sync`](#builder-sync) se direcciona por su nombre o su `alias`: `<library>:<schematic>` ejecuta un schematic de su colección por defecto, y `<library>/<collection>:<schematic>` uno de sus otras colecciones. `<library>/default` no es una colección. Un nombre sin colección se busca en el orden de `settings.schematicCollections`, que puede incluir una biblioteca; si varias entradas contienen el nombre, gana la primera y se emite `warn_schematic_shadowed`. Una biblioteca declarada que el Lock no fija, o cuya copia en la caché falta, falla con `execute_collection_not_found` y la sugerencia de ejecutar `builder sync`. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/).
 
+Antes de resolver ningún nombre, `execute` compara el Manifest con el Lock. Cuando existe un Lock y se resolvió a partir de otras entradas del Manifest, la ejecución falla con `sync_lock_drift` (salida 3); ejecuta `builder sync`. Un Manifest sin Lock no se comprueba. Consulta [Drift en `builder execute`](/es/guides/sync-and-the-lock/#drift-en-builder-execute).
+
 ### Qué hace
 
 `execute` valida el workspace (`project-builder.json` debe existir en el directorio de trabajo, o en el directorio indicado por `--manifest`), resuelve la colección y el schematic a través de todas las formas de registro, valida tus entradas contra el `schema.json` del schematic, y luego ejecuta el schematic a través del motor, transmitiendo sus eventos a la terminal. Al terminar, reporta cada operación agrupada por clase, seguida de un resumen que cuenta cada clase; consulta [Formatos de salida](/es/reference/cli-output-and-errors/#formatos-de-salida) para el formato de texto y los arrays JSON `plan` y `changes`.
@@ -326,6 +328,17 @@ Si el workspace ya tiene un enlace `node_modules/@pbuilder/sdk` en la ruta de re
 
 La salida todavía no indica qué versión ni qué fuente del SDK usó el dry run.
 
+### Ejecutar una biblioteca sin declararla (`--fetch`)
+
+`--fetch` ejecuta una biblioteca que el Manifest no declara, sin instalarla en el proyecto: `<library>[@<version or range>]:<schematic>` ejecuta un schematic de su colección por defecto y `<library>[@<version or range>]/<collection>:<schematic>` uno de sus otras colecciones. Consulta [Ejecutar una biblioteca una vez con `--fetch`](/es/guides/run-a-library-once/) para la guía completa.
+
+- **Versión.** Sin versión, se usa la última versión estable, fijada de forma exacta. Una versión exacta o un rango se usan tal como se escriben, y una prerelease nunca se elige por sí sola.
+- **Qué se ejecuta.** La CLI declara la biblioteca en un Manifest desechable, ejecuta `builder sync` sobre él (el registro y las credenciales salen de la configuración de npm, con el directorio de trabajo como raíz del workspace), ejecuta el schematic en el proyecto y elimina el directorio desechable, también cuando algo de eso falla.
+- **SDK.** La biblioteca se ejecuta con el SDK que fija su Lock. Una raíz indicada con `--sdk-root` o `BUILDER_SDK_ROOT` se reemplaza, con `warn_sdk_root_library_pinned`, y no se crea `node_modules/@pbuilder/sdk`.
+- **Caché.** La caché compartida conserva lo que instaló el sync. `--force` no la refresca.
+- **Rechazado.** Una dirección que nombra una versión falla sin `--fetch` (`execute_fetch_required`). Con `--fetch`, un nombre de schematic sin biblioteca falla con `execute_fetch_library_required`, y `--manifest` o un Manifest en el directorio de trabajo fallan con `execute_fetch_manifest_conflict`. Los tres terminan con código 2.
+- **Ubicación.** Ponlo antes de `<collection>:<schematic>`. Después del posicional se rechaza, así que una entrada del schematic llamada `fetch` no se puede pasar por la línea de comandos.
+
 ### Preguntas (`--interactive`)
 
 `execute` nunca hace preguntas salvo que pases `--interactive` antes de `<collection>:<schematic>`. Con él, antes de la ejecución, `execute` pregunta por cada entrada del `schema.json` del schematic que ningún flag indicó y que no tiene valor por defecto, en orden alfabético del nombre de la entrada. Sin una terminal no pregunta nada: si hubiera que preguntar por alguna entrada, falla con `execute_interactive_needs_terminal` y nombra esas entradas. Una entrada del schematic llamada `manifest`, `sdk-root` o `interactive` no se puede pasar después del posicional, porque esos nombres son opciones del propio `execute`.
@@ -338,6 +351,7 @@ La salida todavía no indica qué versión ni qué fuente del SDK usó el dry ru
 | `--sdk-root=<dir>` | Ejecutar con el `@pbuilder/sdk` de este directorio en lugar del SDK instalado en el workspace o de `sdk.root`. También se lee de `BUILDER_SDK_ROOT`; el flag tiene prioridad. Debe ir antes de `<collection>:<schematic>`. Ver [`--sdk-root` y `BUILDER_SDK_ROOT`](#--sdk-root-y-builder_sdk_root). |
 | `--commit=<never\|always>` | Modo de escritura. Por defecto `always`. Cualquier otro valor se rechaza. |
 | `--dry-run` | Alias de `--commit=never`: lista los cambios planificados y no escribe nada. Ver [Dry run](#dry-run). Establecer `--dry-run` junto con un valor de `--commit` contradictorio es un error. |
+| `--fetch` | Ejecutar una biblioteca que el Manifest no declara, descargándola solo para esta ejecución. Recibe `<library>[@<version>]:<schematic>`. Debe ir antes de `<collection>:<schematic>`. Consulta [Ejecutar una biblioteca sin declararla](#ejecutar-una-biblioteca-sin-declararla---fetch). |
 | `--interactive` | Preguntar, antes de la ejecución, por las entradas del schema que ningún flag indicó y que no tienen valor por defecto. Necesita una terminal. Debe ir antes de `<collection>:<schematic>`. Ver [Preguntas](#preguntas---interactive). |
 | `--non-interactive` | Obsoleto. `execute` no es interactivo por defecto, así que el flag solo imprime una advertencia. |
 | `--strict` | Reservado y aún no implementado; emite una advertencia si se establece. |
@@ -599,6 +613,50 @@ builder sync --frozen
 builder sync --manifest ../app-schematics
 ```
 
+## `builder add`
+
+Declara una biblioteca externa en el Manifest y luego ejecuta [`builder sync`](#builder-sync). Disponible desde la v0.42.0. Consulta [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/) para la guía completa.
+
+```sh
+builder add <library>[@<version or range>] [--force] [--manifest <dir>]
+```
+
+- **Versión.** La versión se guarda tal como se escribe: `lib@0.0.2` guarda `0.0.2`, `lib@^0.0.2` guarda `^0.0.2` y `lib` guarda la versión estable más alta, exacta. Una prerelease nunca se elige por sí sola. Cuando la biblioteca solo tiene prereleases, el add falla y nombra la más nueva, que puedes escribir como versión.
+- **Nombres.** El nombre de la biblioteca y su alias se comprueban contra los nombres que el Manifest ya usa antes de escribir nada. Un nombre ocupado falla con `invalid_input`.
+- **Ya declarada.** Una biblioteca se reconoce por su nombre, con el alias que tenga. Agregarla otra vez con la misma versión, o sin versión, no hace nada. Con otra versión falla con `add_spec_differs`. `--force` sobrescribe la declaración con la versión tal como se escribe y conserva su alias.
+- **Atómico.** Cuando el sync falla, el Manifest vuelve a como estaba.
+- **Setup.** Los schematics de setup del ciclo de vida todavía no se ejecutan.
+
+| Flag | Efecto |
+|---|---|
+| `--force` | Sobrescribe la declaración de una biblioteca ya declarada, con la versión tal como se escribe. |
+| `--manifest=<dir>` | Declara en el Manifest de este directorio (o este `project-builder.json`) en lugar del del directorio de trabajo. Tiene prioridad sobre `BUILDER_MANIFEST`. |
+
+```sh
+# Declarar la versión estable más alta
+builder add @company/auth
+
+# Declarar un rango, tal como se escribe
+builder add @company/auth@^1.0.0
+
+# Reemplazar la versión declarada
+builder add --force @company/auth@^2.0.0
+```
+
+## `builder remove`
+
+Quita una biblioteca externa del Manifest y luego ejecuta [`builder sync`](#builder-sync), que la elimina del Lock. Disponible desde la v0.42.0.
+
+```sh
+builder remove <library> [--manifest <dir>]
+```
+
+Falla con `remove_not_declared` cuando la biblioteca no está declarada. Cuando el sync falla, el Manifest vuelve a como estaba. Los schematics de teardown del ciclo de vida todavía no se ejecutan. `--manifest=<dir>` quita del Manifest de otro directorio y tiene prioridad sobre `BUILDER_MANIFEST`.
+
+```sh
+builder remove @company/auth
+```
+
 ## `builder validate`
 
 `builder validate` indica si el código del workspace está alineado con sus schematics. Ejecuta el schematic en un Dry Run y no escribe nada en el workspace. Las entradas del schematic van después del posicional como flags, igual que en `builder execute`. `--manifest` y `--sdk-root` funcionan como en `execute` y deben ir antes del posicional.
@@ -736,13 +794,3 @@ Con `--output=json`, el resultado es `{"scope": "project" | "global", "entries":
 - Un archivo de proyecto de Gemini CLI, Antigravity, Codex u OpenCode guardado en el repositorio contiene el `cwd` absoluto de la máquina que ejecutó install. Un `cwd` relativo no ayudaría: Codex, por ejemplo, lo resuelve contra el directorio donde arrancó Codex.
 - El servidor hereda el entorno con el que lo inicia el cliente. Si `BUILDER_MANIFEST` o `BUILDER_SDK_ROOT` están definidos en ese entorno, todas las llamadas los usan, igual que la CLI en esa shell. Una herramienta que recibe `manifest` reemplaza `BUILDER_MANIFEST` en cada llamada: `describe` y `new_schematic` solo aceptan el propio workspace, y `execute`, `validate`, `selection_dry_run`, `info` y `sync` leen el directorio que indica.
 - Antes de v0.35.2, la herramienta `new_schematic` falla con `new_codegen_failed` cuando el servidor arrancó fuera del workspace, que es lo habitual con `--global`. Actualiza la CLI, o ejecuta `builder new schematic` en una terminal desde el workspace.
-
-## Comandos aún no implementados
-
-Los siguientes comandos están registrados en el binario y aparecen en `builder --help`, pero sus handlers son stubs: invocarlos termina con código 1 y el error `not_implemented`, cuyo mensaje nombra el comando, por ejemplo `add not yet implemented (planned for a future /plan phase)`.
-
-| Comando | Propósito planificado |
-|---|---|
-| `builder add` | Generar un nuevo artefacto (componente, módulo, servicio) dentro de un workspace de proyecto existente ejecutando un schematic. Las entradas se validan contra su JSON schema antes de que ocurra cualquier cambio en archivos. |
-| `builder remove` | Eliminar un artefacto generado del workspace del proyecto revirtiendo los cambios de archivos producidos por un `add` previo. Solo pueden eliminarse los artefactos rastreados en el manifiesto del workspace. |
-| `builder validate` | Verificar que el workspace de proyecto actual cumpla con las restricciones, reglas de estructura de archivos y definiciones de schema de su colección de schematics; termina con código distinto de cero si se encuentran violaciones. |

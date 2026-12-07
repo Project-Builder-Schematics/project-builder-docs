@@ -146,6 +146,18 @@ Un `builder sync` normal resuelve el rango nuevo. Cambia `manifestInputHash` y m
 `the Manifest and the Lock disagree: there is no project-builder-lock.json to install from` y el
 comando no escribe ningún Lock.
 
+### Drift en `builder execute`
+
+`builder execute` hace la misma comparación en su preflight, antes de resolver ningún nombre.
+Cuando existe un Lock y se resolvió a partir de otras entradas del Manifest que las que el Manifest
+tiene ahora, la ejecución falla con `sync_lock_drift` (salida 3) y no se ejecuta nada. Reformatear
+el Manifest sin cambiar lo que declara no es drift. Un Manifest sin Lock no se comprueba, y
+tampoco una [ejecución con `--fetch`](/es/guides/run-a-library-once/), cuyo Lock acaba de
+sincronizarse. Ejecuta `builder sync` y vuelve a ejecutar el comando.
+
+`builder add` y `builder remove` devuelven el Manifest a como estaba cuando su sync falla, así que
+un comando fallido no deja un Manifest que bloquee `builder execute`.
+
 ### Un dialecto local que cambió
 
 Un dialecto local agrega otro tipo de drift. El Lock guarda un hash de la carpeta del dialecto.
@@ -179,7 +191,7 @@ No versiones la caché de builder. Vive fuera del workspace.
 
 | Código de error | Salida | Causa | Solución |
 | --- | --- | --- | --- |
-| `sync_lock_drift` | 3 | `builder sync --frozen` tras un cambio en lo que resuelve el Manifest, o sin Lock | Ejecuta `builder sync` para resolver el Manifest y reescribir el Lock |
+| `sync_lock_drift` | 3 | `builder sync --frozen` o `builder execute` tras un cambio en lo que resuelve el Manifest, o `builder sync --frozen` sin Lock | Ejecuta `builder sync` para resolver el Manifest y reescribir el Lock |
 | `sync_local_dialect_changed` | 3 | `builder sync --frozen` tras cambiar la carpeta de un dialecto local | Ejecuta `builder sync` para volver a correr el fixture y reescribir el Lock |
 | `sync_library_own_sdk` | 3 | Una biblioteca declara o trae su propia copia de `@pbuilder/sdk` | Pide al autor de la biblioteca que nombre el SDK solo como peer dependency. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/#escribir-y-publicar-una-biblioteca) |
 | `sync_dialect_fails_fixture` | 3 | Un dialecto no pasa su fixture de conformidad | Corrige el dialecto o acota el rango de uno publicado. Consulta los [errores del dialecto publicado](/es/guides/published-dialect/#errores-que-puedes-ver) |

@@ -26,7 +26,9 @@ directorio junto a tus checkouts, usa [`--manifest`](/es/guides/external-collect
 
 ## Declarar una biblioteca
 
-Añade la biblioteca a `externals`, con su nombre de paquete como clave:
+`builder add @company/auth` declara una biblioteca y ejecuta `builder sync` en un solo paso; consulta
+[Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/). Para declararla a mano, añade
+la biblioteca a `externals`, con su nombre de paquete como clave:
 
 ```json title="project-builder.json"
 {
@@ -41,7 +43,7 @@ Añade la biblioteca a `externals`, con su nombre de paquete como clave:
 | --- | --- |
 | `registry` | El id del ecosistema. `npm` es el que lee `builder sync`. La URL del registro y las credenciales salen de la configuración de npm: las variables `npm_config_*`, luego el `.npmrc` del proyecto, el del usuario y el global, y si no `https://registry.npmjs.org` |
 | `range` | El rango de versiones que acepta el workspace. `builder sync` toma la versión más baja que cumple este rango y todos los demás requisitos |
-| `alias` | Opcional. Un segundo nombre de la biblioteca para las direcciones. Solo un external puede tener alias |
+| `alias` | Opcional. Un segundo nombre de la biblioteca para las direcciones. Agrega un nombre y nunca reemplaza el nombre del paquete. Solo un external puede tener alias |
 
 Un external que contiene `exclude` se rechaza. La lista completa de claves está en la
 [referencia de `project-builder.json`](/es/reference/project-builder-json/#externals).
@@ -159,7 +161,7 @@ copy of the SDK`. Se corrige en la biblioteca: nombra `@pbuilder/sdk` solo como 
 | `invalid_input` | 2 | Dos colecciones comparten un nombre direccionable, por ejemplo un alias igual a una colección local | Renombra el alias o la colección |
 | `sync_library_own_sdk` | 3 | Una biblioteca declara o trae su propio `@pbuilder/sdk` | Pide al autor de la biblioteca que nombre el SDK solo como peer dependency |
 | `sync_resolution_conflict` | 3 | Ninguna versión cumple todos los requisitos del cierre | Alinea los rangos que nombra el fallo |
-| `sync_lock_drift` | 3 | `builder sync --frozen` tras cambiar el Manifest | Ejecuta `builder sync` y versiona el Lock |
+| `sync_lock_drift` | 3 | `builder sync --frozen` o `builder execute` tras cambiar el Manifest | Ejecuta `builder sync` y versiona el Lock |
 | `warn_schematic_shadowed` (advertencia) | 0 | Un nombre sin colección está registrado en más de una colección de `schematicCollections` | Califica el nombre o reordena la lista |
 | `warn_sdk_root_library_pinned` (advertencia) | 0 | `--sdk-root` o `BUILDER_SDK_ROOT` indica un SDK y la biblioteca se ejecuta con el suyo fijado | No hace falta nada, o quita la opción |
 
@@ -169,20 +171,24 @@ del motor; consulta
 
 ## Límites
 
-- `builder add` y `builder remove` no están implementados. Declara una biblioteca editando
-  `externals` y ejecuta `builder sync`.
+- `builder add` y `builder remove` no definen un alias ni ejecutan los schematics de setup o
+  teardown de una biblioteca. Consulta
+  [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/#límites).
 - `alias` pertenece a los externals. Una colección local no tiene alias.
 - `builder sync` no ejecuta los schematics de setup ni de teardown de una biblioteca.
 - `builder execute` sigue necesitando un SDK para el workspace, instalado o indicado, igual que con
   un schematic local. Consulta [Requisito del SDK](/es/reference/cli-commands/#requisito-del-sdk).
-- No se puede ejecutar sin un Manifest. Ejecutar un schematic de biblioteca sin él está en
-  discusión y no está disponible.
+- Un schematic de biblioteca se ejecuta desde un workspace que declara la biblioteca. Para
+  ejecutar uno desde un directorio sin Manifest, o sin declarar la biblioteca, usa
+  [`builder execute --fetch`](/es/guides/run-a-library-once/).
 - `execute` ejecuta solo generadores. Un evaluador o un schematic de ciclo de vida de una
   biblioteca se rechaza.
 
 ## Relacionado
 
 - [`project-builder.json`](/es/reference/project-builder-json/): la clave `externals`.
+- [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/) y
+  [Ejecutar una biblioteca una vez con `--fetch`](/es/guides/run-a-library-once/).
 - [`builder sync`](/es/reference/cli-commands/#builder-sync) y
   [`builder execute`](/es/reference/cli-commands/#builder-execute): referencia de opciones.
 - [Sync y el Lock](/es/guides/sync-and-the-lock/): qué registra el Lock.

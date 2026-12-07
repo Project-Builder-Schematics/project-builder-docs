@@ -178,7 +178,7 @@ Jobs and keywords are compared after lowercasing, trimming and collapsing whites
 |---|---|---|
 | `registry` | string | The ecosystem id. `npm` is the one `builder sync` reads. For `npm`, the registry URL and credentials come from the npm configuration: the `npm_config_*` environment variables (including `npm_config_@scope:registry`), then the project `.npmrc` next to the Manifest, then the user `.npmrc`, then the global npmrc, else `https://registry.npmjs.org`. A credential is sent only to URLs under its host and never reaches the Lock or any message |
 | `range` | string | The version range the workspace accepts. Sync takes the lowest version that satisfies it and every other requirement in the closure |
-| `alias` | string | Optional. A second name that addresses the library's default collection, and `<alias>/<collection>` its others. Only externals take an alias. An alias that equals another addressable name is refused with `invalid_input` |
+| `alias` | string | Optional. A second name that addresses the library's default collection, and `<alias>/<collection>` its others. It adds a name and never replaces the package name. Only externals take an alias. An alias that equals another addressable name is refused with `invalid_input` |
 
 An external that holds `exclude` is refused. A library's name, or its alias, addresses its default collection: `@company/auth:login`, or `ui:button`. See [Use and publish library schematics](/guides/library-schematics/#run-a-library-schematic) for the addresses, and [Sync and the Lock](/guides/sync-and-the-lock/) for the Lock.
 
