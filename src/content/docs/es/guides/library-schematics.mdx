@@ -141,6 +141,30 @@ SDK y ejecuta el schematic integrado `environment` del SDK, que escribe la carpe
 la biblioteca: `npm`, `github`, `codeartifact` o `custom`, con `github` por defecto. Consulta
 [`builder init`](/es/reference/cli-commands/#builder-init) para ver las opciones.
 
+El `tsconfig.json` de la carpeta de la biblioteca compila las fuentes de `../schematics`, fuera de
+esa carpeta. TypeScript resuelve `@pbuilder/sdk` desde la carpeta de cada fuente, así que encuentra
+el SDK en el `node_modules` de la raíz del workspace y nunca en el `node_modules` propio de la
+carpeta de la biblioteca. Esa copia viene del SDK que `init` instala en la raíz del workspace, o del
+enlace que `builder execute` escribe ahí. Un workspace sin ninguno de los dos, por ejemplo uno creado
+con `--no-sdk-dependency` o `--no-install`, o uno que solo se ejecuta con `--manifest`, no compila y
+muestra `TS2307: Cannot find module '@pbuilder/sdk'`. Agrega `paths` a las `compilerOptions` del
+`tsconfig.json` de la biblioteca para que apunten al `node_modules` de la carpeta de la biblioteca:
+
+```json
+"paths": {
+  "@pbuilder/sdk": ["./node_modules/@pbuilder/sdk"],
+  "@pbuilder/sdk/*": [
+    "./node_modules/@pbuilder/sdk/dist/*/index.d.ts",
+    "./node_modules/@pbuilder/sdk/dist/dialects/*/index.d.ts"
+  ]
+}
+```
+
+`paths` no lee el mapa `exports` del SDK, así que los subpaths necesitan las dos entradas: la
+primera cubre `@pbuilder/sdk/commons` y `@pbuilder/sdk/testing`, y la segunda los dialectos como
+`@pbuilder/sdk/typescript`. Estas entradas siguen la estructura de la carpeta `dist` del SDK y solo
+afectan la verificación de tipos.
+
 Declara `@pbuilder/sdk` en la biblioteca solo como peer dependency. El workspace que usa la
 biblioteca aporta el SDK y el Lock fija una sola copia. Una biblioteca que declara el SDK como
 dependencia normal, o cuyas dependencias traen uno, hace fallar el sync:

@@ -138,6 +138,30 @@ and the registry configuration. `--registry` picks where the library publishes: 
 `codeartifact` or `custom`, with `github` as the default. See
 [`builder init`](/reference/cli-commands/#builder-init) for the flags.
 
+The `tsconfig.json` in the library folder compiles the sources in `../schematics`, outside the
+library folder. TypeScript resolves `@pbuilder/sdk` from the folder of each source file, so it
+finds the SDK in the `node_modules` at the workspace root, and never in the library folder's own
+`node_modules`. That copy comes from the SDK `init` installs at the workspace root, or from the link
+`builder execute` writes there. A workspace with neither, for example one created with
+`--no-sdk-dependency` or `--no-install`, or one run only through `--manifest`, fails to compile with
+`TS2307: Cannot find module '@pbuilder/sdk'`. Add `paths` to the `compilerOptions` of the library's
+`tsconfig.json` so they point into the library folder's `node_modules`:
+
+```json
+"paths": {
+  "@pbuilder/sdk": ["./node_modules/@pbuilder/sdk"],
+  "@pbuilder/sdk/*": [
+    "./node_modules/@pbuilder/sdk/dist/*/index.d.ts",
+    "./node_modules/@pbuilder/sdk/dist/dialects/*/index.d.ts"
+  ]
+}
+```
+
+`paths` does not read the SDK's `exports` map, so the subpaths need both entries: the first covers
+`@pbuilder/sdk/commons` and `@pbuilder/sdk/testing`, the second the dialects such as
+`@pbuilder/sdk/typescript`. These entries follow the layout of the SDK's `dist` folder and only
+affect type checking.
+
 Declare `@pbuilder/sdk` in the library only as a peer dependency. The workspace that uses the
 library supplies the SDK, and the Lock pins one copy of it. A library that declares the SDK as a
 regular dependency, or whose dependencies bring one, fails the sync:
