@@ -415,6 +415,8 @@ See [Add and remove libraries](/guides/add-and-remove-libraries/#errors-you-may-
 |---|---|---|---|
 | `validate_findings` | 6 | the evaluation reported N finding(s) with the severity error | Note: a finding with a fix names the schematic that would fix it |
 | `validate_drift` | 6 | drift: the generator's Dry Run plans N operation(s) | Note: the Plan is the fix: run the generator with `builder execute` and the same inputs to apply it |
+| `validate_no_evaluators` (CLI v0.44.0) | 3 | there is no evaluator to run: neither the local collections nor the externals of the Manifest hold one | Fix: add an evaluator with `builder new schematic --role=evaluation`, or install a library that ships one with `builder add` |
+| `validate_fetch_evaluator_required` (CLI v0.48.0) | 2 | builder validate --fetch runs only evaluators: the schematic is a generator | Fix: name an evaluator of the library, or name only the library to run every evaluator it ships |
 | the first failed evaluation's code (CLI v0.20.1) | that code's family | `the evaluation "<name>" could not run: <message>`, or `N evaluations could not run: "<name>", ...` | Note: with no positional, `result` still holds the findings of the evaluations that ran, and `error.evaluations` lists each failed evaluation with its own error |
 
 | Warning | When |
