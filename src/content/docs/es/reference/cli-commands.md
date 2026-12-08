@@ -683,6 +683,12 @@ error hello-content hello.txt — hello.txt must say hello (fix: default:greet) 
 
 Sin posicional, `builder validate` ejecuta todos los evaluadores del Manifest e informa sus hallazgos juntos. Desde v0.44.0 eso incluye los evaluadores de los `externals` instalados, y un Manifest sin evaluadores para ejecutar falla con `validate_no_evaluators` (salida 3) en lugar de pasar. Desde v0.46.0 omite los evaluadores `hidden` y `private`; uno `hidden` igual se ejecuta cuando se nombra, y uno `private` nombrado en la CLI se rechaza con `execute_schematic_not_executable`.
 
+Desde v0.49.0, un nombre seguido de dos puntos ejecuta todos los evaluadores de un grupo: `<collection>:` para una colección local, `<library>:` para todas las colecciones de un external y `<library>/<collection>:` para una colección de un external. Omite los evaluadores `hidden` y `private` y acepta `--include` y `--exclude` como validate sin posicional; cualquier otro flag de input se rechaza con `cli_unknown_flag`, así que `--output` va antes del nombre. Un grupo sin evaluadores para ejecutar falla con `validate_no_evaluators` (salida 3), y un nombre que el Manifest no tiene, con `execute_collection_not_found` (salida 2). Consulta [Ejecuta los evaluadores de un grupo](/es/guides/validate/#ejecuta-los-evaluadores-de-un-grupo).
+
+```sh
+builder validate --output=json @company/checks:
+```
+
 ```sh
 builder validate
 ```

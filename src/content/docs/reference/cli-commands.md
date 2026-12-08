@@ -683,6 +683,12 @@ error hello-content hello.txt — hello.txt must say hello (fix: default:greet) 
 
 Without a positional, `builder validate` runs every evaluator of the Manifest and reports their findings together. From v0.44.0 that includes the evaluators of the installed `externals`, and a Manifest with no evaluator to run fails with `validate_no_evaluators` (exit 3) instead of passing. From v0.46.0 it skips `hidden` and `private` evaluators; a `hidden` one still runs when named, and a `private` one named at the CLI is refused with `execute_schematic_not_executable`.
 
+From v0.49.0, a name followed by a colon runs every evaluator of one group: `<collection>:` for a local collection, `<library>:` for every collection of an external, and `<library>/<collection>:` for one collection of an external. It skips `hidden` and `private` evaluators and takes `--include` and `--exclude` as validate does without a positional; any other input flag is refused with `cli_unknown_flag`, so `--output` goes before the name. A group with no evaluator to run fails with `validate_no_evaluators` (exit 3), and a name the Manifest does not hold with `execute_collection_not_found` (exit 2). See [Run one collection or library](/guides/validate/#run-one-collection-or-library).
+
+```sh
+builder validate --output=json @company/checks:
+```
+
 ```sh
 builder validate
 ```
