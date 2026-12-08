@@ -41,8 +41,11 @@ builder execute --fetch @company/auth:login --name=payments
 | `<library>@<range>:<schematic>` | The same, at a version range |
 | `<library>[@<version or range>]/<collection>:<schematic>` | A schematic of another collection of the library |
 
+The default collection is addressed by the library's name alone. `<library>/default` does not
+exist, and an address that uses it fails with `execute_collection_not_found`.
+
 For example, `builder execute --fetch @company/auth@^1.2.0/admin:grant-role` runs `grant-role` from
-the `admin` collection of the newest `@company/auth` version that matches `^1.2.0`.
+the `admin` collection of the lowest `@company/auth` version that matches `^1.2.0`.
 
 A run that succeeds prints what any `builder execute` prints: the operations the schematic applied,
 grouped by class, and a summary. The files land in the working directory.
@@ -50,7 +53,9 @@ grouped by class, and a summary. The files land in the working directory.
 ### Which version runs
 
 - With no version, the latest stable version is used and pinned exactly.
-- An exact version or a range is used as typed.
+- An exact version is used as typed.
+- A range resolves to the lowest version it allows, as `builder sync` resolves it. To run a
+  specific version, type it exactly.
 - A prerelease is never chosen on its own. To run one, type it as the version.
 
 ## What the CLI does

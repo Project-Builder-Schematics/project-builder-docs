@@ -332,7 +332,7 @@ The output does not yet say which SDK version or source the dry run used.
 
 `--fetch` runs a library the Manifest does not declare, without installing it in the project: `<library>[@<version or range>]:<schematic>` runs a schematic of its default collection and `<library>[@<version or range>]/<collection>:<schematic>` one of its other collections. See [Run a library once with `--fetch`](/guides/run-a-library-once/) for the full guide.
 
-- **Version.** With no version, the latest stable one is used, pinned exactly. An exact version or a range is used as typed, and a prerelease is never chosen on its own.
+- **Version.** With no version, the latest stable one is used, pinned exactly. An exact version is used as typed, a range resolves to the lowest version it allows, as `builder sync` resolves it, and a prerelease is never chosen on its own. The default collection is addressed by the library's name alone: `<library>/default` does not exist.
 - **What runs.** The CLI declares the library in a throwaway Manifest, runs `builder sync` on it (the registry and credentials come from npm's configuration, with the working directory as the workspace root), runs the schematic in the project and removes the throwaway directory, also when either fails.
 - **SDK.** The library runs on the SDK its Lock pins. A root named with `--sdk-root` or `BUILDER_SDK_ROOT` is replaced, with `warn_sdk_root_library_pinned`, and no `node_modules/@pbuilder/sdk` is created.
 - **Cache.** The shared cache keeps what the sync installed. `--force` does not refresh it.
