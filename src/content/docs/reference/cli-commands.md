@@ -17,9 +17,9 @@ Run `builder --help` for the top-level listing, or `builder <command> --help` fo
 | [`builder execute`](#builder-execute) | `e`, `g`, `generate` | Available | Execute a schematic against an existing project workspace |
 | [`builder new schematic`](#builder-new-schematic) | `s` | Available | Create a new schematic in the workspace |
 | [`builder new collection`](#builder-new-collection) | `c` | Available | Create a new collection in the workspace |
-| [`builder info`](#builder-info) | — | Available | Inspect the project's registered collections and schematics |
+| [`builder info`](#builder-info) | — | Available | Inspect the project's registered collections and schematics, and those of its declared libraries |
 | [`builder describe`](#builder-describe) | — | Available | Set the title, jobs, keywords and description a generator is chosen by |
-| [`builder selection shortlist`](#builder-selection-shortlist) | — | Available | List the local generators that cover at least one of a goal's jobs |
+| [`builder selection shortlist`](#builder-selection-shortlist) | — | Available | List the generators of local collections and declared libraries that cover at least one of a goal's jobs |
 | [`builder add`](#builder-add) | — | Available | Declare an external library in the Manifest and sync it |
 | [`builder remove`](#builder-remove) | — | Available | Take an external library out of the Manifest and sync |
 | [`builder sync`](#builder-sync) | — | Available | Resolve what the Manifest declares and write the Lock |
@@ -530,6 +530,8 @@ The single optional argument selects one of three forms:
 
 From v0.21.0, `info` also shows each generator's selection metadata and whether it is selectable, and takes the description from the Collection definition, falling back to `schema.json`. A generator that declares no selection metadata is still registered and executable, but never selectable: `info` names every such generator in one `warn_schematic_unselectable` per request, each with the `builder describe` command that adds it.
 
+From v0.45.0, `info` also reads the libraries the Manifest declares under `externals`, from the Lock and the cache, with no registry call. `<collection>` may be a library: `builder info @company/auth` lists the schematics of its default collection, addressed by the library's name or its alias, and `builder info @company/auth/forms` lists another collection, `<library>/<collection>`. A schematic of a library is shown the same way, for example `builder info @company/auth:login`. A declared library the Lock does not pin, or whose cache copy is missing, fails with `info_collection_not_found` and the suggestion to run `builder sync`. A local collection with an alias shows it, as `web (alias: app)`, and with `--output=json` the result carries an `aliases` map from collection name to alias, left out when no collection has one.
+
 ### Flags
 
 | Flag | Effect |
@@ -581,7 +583,7 @@ builder describe app:add-route --job "list users" --job "delete users"
 
 ## `builder selection shortlist`
 
-Available from v0.23.0. Lists the generators of the working directory's local collections that cover at least one Goal Job, reading only what each declares: title, jobs and keywords. It executes nothing and needs no SDK. Pass one `--job` per Goal Job.
+Available from v0.23.0. Lists the generators of the working directory's local collections, and from v0.45.0 those of the libraries the Manifest declares under `externals`, that cover at least one Goal Job, reading only what each declares: title, jobs and keywords. It executes nothing and needs no SDK. Pass one `--job` per Goal Job.
 
 ```sh
 builder selection shortlist --job "expose an endpoint" --job "validate input"
@@ -589,13 +591,14 @@ builder selection shortlist --job "expose an endpoint" --job "validate input"
 
 - A declared job covers a Goal Job when both are the same phrase, ignoring case and whitespace. A keyword covers it when it appears in the Goal Job as a whole word, or as a whole phrase for a keyword of several words. There is no partial-word or word-overlap matching: the keyword `user` does not match `users`, and the job `list users` does not cover `delete users`. The title and the description are never matched.
 - The list is ordered by how many Goal Jobs each schematic covers, most first, then by qualified name. It is never cut, and an empty list is a success.
+- A library's collections are read from the Lock and the cache, with no registry call, and are named as `info` names them: the library's name or alias for its default collection, `<library>/<collection>` for the others. A library the Manifest does not declare itself, one that is only a dependency of another library, can be invoked but is never selectable. A declared library that is not installed fails with `info_collection_not_found` and the suggestion to run `builder sync`.
 - A generator without selection metadata is never listed. One `warn_schematic_unselectable` names all of them, each with its `builder describe` command. Evaluation, setup and teardown schematics are neither listed nor named.
 - With `--output=json` the result is `{"candidates": [{"name", "title", "description", "jobs", "keywords", "covers"}]}`, where `covers` holds the Goal Jobs the candidate covers. Text mode prints one line per candidate and the warning on stderr.
 - No `--job`, or an empty one, is refused with `selection_goal_job_invalid`. A workspace without `project-builder.json` is refused with `selection_project_not_initialized`.
 
 ## `builder sync`
 
-`builder sync` resolves what `project-builder.json` declares and writes the result to `project-builder-lock.json`. It resolves the external libraries, the dialects the workspace and each library declare, and the SDK every library and dialect requires, picking one version of each by Minimal Version Selection. Each chosen version is fetched from its registry into the builder cache (`BUILDER_CACHE_DIR`, or a `project-builder` folder under the user cache directory), and its runtime dependencies are installed there with npm, never into the workspace. Sync also links the SDK the Lock pins next to each cached library, so the library's schematics run on it. A library that declares or brings its own `@pbuilder/sdk` fails with `sync_library_own_sdk`. Lifecycle setup schematics are not run yet. See [Use and publish library schematics](/guides/library-schematics/) and [Sync and the Lock](/guides/sync-and-the-lock/). Sync also runs the conformance fixture on each local dialect that is new or has changed since the Lock was written; see [Write a local dialect](/guides/local-dialect/).
+`builder sync` resolves what `project-builder.json` declares and writes the result to `project-builder-lock.json`. It resolves the external libraries, the dialects the workspace and each library declare, and the SDK every library and dialect requires, picking one version of each by Minimal Version Selection. Each chosen version is fetched from its registry into the builder cache (`BUILDER_CACHE_DIR`, or a `project-builder` folder under the user cache directory), and its runtime dependencies are installed there with npm, never into the workspace. Sync also links the SDK the Lock pins next to each cached library, so the library's schematics run on it. A library that declares or brings its own `@pbuilder/sdk` fails with `sync_library_own_sdk`. See [Setup schematics](/guides/sync-and-the-lock/#setup-schematics) for the lifecycle setup schematics it runs. See [Use and publish library schematics](/guides/library-schematics/) and [Sync and the Lock](/guides/sync-and-the-lock/). Sync also runs the conformance fixture on each local dialect that is new or has changed since the Lock was written; see [Write a local dialect](/guides/local-dialect/).
 
 ```sh
 builder sync
@@ -613,6 +616,12 @@ builder sync --frozen
 builder sync --manifest ../app-schematics
 ```
 
+### Setup schematics
+
+From v0.47.0, after it installs the closure, `builder sync` collects every lifecycle setup schematic (role `setup`, in any collection of a library, `default` first) that the Lock does not record as applied. It runs them as the roots of one run, the deepest dependency first, each with only its schema defaults, and commits once. A required setup input with no default fails with the usual missing-input error. The run prints one line per setup before the Lock line, for example `setup @company/auth:setup applied at 1.0.0`, and with `--output=json` the result gains `setups`, a list of `{library, schematic, version}` that is left out when none ran. The Lock records each setup by library and schematic; the version is for information, so an upgrade does not run it again. The record of a library that leaves the closure is dropped from the Lock.
+
+If a setup fails, nothing is committed, the Lock bytes are restored and sync fails with `sync_setup_failed`. `builder sync --frozen` never runs a setup: it fails with `sync_setup_pending` while one is pending. The throwaway sync of `builder execute --fetch` runs none either. Nothing runs a library's teardown schematics.
+
 ## `builder add`
 
 Declares an external library in the Manifest, then runs [`builder sync`](#builder-sync). Available from v0.42.0. See [Add and remove libraries](/guides/add-and-remove-libraries/) for the full guide.
@@ -625,7 +634,7 @@ builder add <library>[@<version or range>] [--force] [--manifest <dir>]
 - **Names.** The library name and its alias are checked against the names the Manifest already uses before anything is written. A name already taken fails with `invalid_input`.
 - **Already declared.** A library is recognised by its name, whatever alias it is declared under. Adding it again with the same version, or with none, does nothing. With another version it fails with `add_spec_differs`. `--force` overwrites the declaration with the version as typed and keeps its alias.
 - **Atomic.** When the sync fails, the Manifest is put back as it was.
-- **Setup.** Lifecycle setup schematics are not run yet.
+- **Setup.** The sync it runs executes the pending lifecycle setup schematics of the libraries. See [Setup schematics](#setup-schematics).
 
 | Flag | Effect |
 |---|---|
@@ -651,7 +660,7 @@ Takes an external library out of the Manifest, then runs [`builder sync`](#build
 builder remove <library> [--manifest <dir>]
 ```
 
-It fails with `remove_not_declared` when the library is not declared. When the sync fails, the Manifest is put back as it was. Lifecycle teardown schematics are not run yet. `--manifest=<dir>` removes from the Manifest in another directory, and overrides `BUILDER_MANIFEST`.
+It fails with `remove_not_declared` when the library is not declared. When the sync fails, the Manifest is put back as it was. The sync it runs executes pending setup schematics, but lifecycle teardown schematics are not run by anything. `--manifest=<dir>` removes from the Manifest in another directory, and overrides `BUILDER_MANIFEST`.
 
 ```sh
 builder remove @company/auth

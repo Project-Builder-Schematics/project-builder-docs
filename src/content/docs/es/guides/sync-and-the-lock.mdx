@@ -90,7 +90,7 @@ después de la ejecución no existe `node_modules/@e2e-test`.
 | `libraries` | Cada librería externa: versión exacta, integridad, origen y `requiredBy` |
 | `dialects` | Cada dialecto publicado: versión exacta, integridad, origen y `declaredBy` |
 | `localDialects` | Cada dialecto local: su `path` y `conformance`, un `hash` de su carpeta, un hash por archivo en `files` y `declaredBy`. La clave aparece solo cuando el workspace tiene un dialecto local |
-| `setups` | Vacío aquí. Los schematics de setup del ciclo de vida todavía no se ejecutan |
+| `setups` | Los schematics de setup del ciclo de vida ya aplicados, por biblioteca y schematic, con la versión a título informativo. Vacío aquí porque ninguna biblioteca declara un setup |
 
 `requiredBy` y `declaredBy` listan quién pidió la entrada. En este workspace, `["."]` es el propio
 Manifest.
@@ -101,14 +101,37 @@ Ejecuta `builder sync` otra vez sin tocar el Manifest. Termina con código 0 e i
 `wrote project-builder-lock.json`, pero resuelve las mismas versiones, no ejecuta el fixture y
 deja el Lock idéntico byte a byte.
 
+## Schematics de setup
+
+Una biblioteca puede incluir un schematic de setup del ciclo de vida, uno con el rol `setup` en
+cualquiera de sus colecciones. Desde la CLI v0.47.0, `builder sync` ejecuta cada setup que el Lock
+no registra como aplicado. Tras instalar la clausura, los ejecuta como raíces de una sola ejecución,
+primero la dependencia más profunda, cada uno solo con los valores por defecto de su schema, y hace
+un único commit. Imprime una línea por setup antes de la línea del Lock:
+
+```text
+setup @company/auth:setup applied at 1.0.0
+wrote project-builder-lock.json
+```
+
+Si termina bien, el Lock registra cada setup en `setups` por biblioteca y schematic. La versión es
+informativa, así que actualizar la biblioteca no vuelve a ejecutar su setup. El setup de una
+biblioteca que sale de la clausura se quita del Lock. Un input de setup obligatorio sin valor por
+defecto falla con el error habitual de input faltante.
+
+Con `--output=json`, el resultado añade `setups`, una lista de `{ "library", "schematic",
+"version" }`, y la omite cuando no se ejecutó ningún setup. Si un setup falla, el sync falla con
+`sync_setup_failed`, no hace commit y deja el Lock como estaba. Nada ejecuta los schematics de
+teardown.
+
 ## Instalar desde el Lock
 
 ```sh
 builder sync --frozen
 ```
 
-`--frozen` instala lo que fija el Lock. Nunca resuelve un rango, nunca ejecuta un fixture y nunca
-escribe el Lock. Sin cambios, termina con código 0 e imprime
+`--frozen` instala lo que fija el Lock. Nunca resuelve un rango, nunca ejecuta un fixture, nunca
+ejecuta un setup y nunca escribe el Lock. Sin cambios, termina con código 0 e imprime
 `installed what project-builder-lock.json pins`.
 
 Es el comando para CI y para un checkout nuevo. Con la caché de builder vacía, vuelve a descargar
@@ -192,6 +215,8 @@ No versiones la caché de builder. Vive fuera del workspace.
 | Código de error | Salida | Causa | Solución |
 | --- | --- | --- | --- |
 | `sync_lock_drift` | 3 | `builder sync --frozen` o `builder execute` tras un cambio en lo que resuelve el Manifest, o `builder sync --frozen` sin Lock | Ejecuta `builder sync` para resolver el Manifest y reescribir el Lock |
+| `sync_setup_pending` | 3 | `builder sync --frozen` mientras una biblioteca del Lock tiene un setup que el Lock no registra como aplicado | Ejecuta `builder sync` para ejecutar los setups pendientes y registrarlos en el Lock |
+| `sync_setup_failed` | 3 | Un setup de una biblioteca falló durante `builder sync`. No se escribe nada y el Lock no registra ningún setup de este sync | Corrige el setup o la biblioteca y vuelve a ejecutar `builder sync` |
 | `sync_local_dialect_changed` | 3 | `builder sync --frozen` tras cambiar la carpeta de un dialecto local | Ejecuta `builder sync` para volver a correr el fixture y reescribir el Lock |
 | `sync_library_own_sdk` | 3 | Una biblioteca declara o trae su propia copia de `@pbuilder/sdk` | Pide al autor de la biblioteca que nombre el SDK solo como peer dependency. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/#escribir-y-publicar-una-biblioteca) |
 | `sync_dialect_fails_fixture` | 3 | Un dialecto no pasa su fixture de conformidad | Corrige el dialecto o acota el rango de uno publicado. Consulta los [errores del dialecto publicado](/es/guides/published-dialect/#errores-que-puedes-ver) |

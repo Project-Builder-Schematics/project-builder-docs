@@ -43,7 +43,7 @@ la biblioteca a `externals`, con su nombre de paquete como clave:
 | --- | --- |
 | `registry` | El id del ecosistema. `npm` es el que lee `builder sync`. La URL del registro y las credenciales salen de la configuración de npm: las variables `npm_config_*`, luego el `.npmrc` del proyecto, el del usuario y el global, y si no `https://registry.npmjs.org` |
 | `range` | El rango de versiones que acepta el workspace. `builder sync` toma la versión más baja que cumple este rango y todos los demás requisitos |
-| `alias` | Opcional. Un segundo nombre de la biblioteca para las direcciones. Agrega un nombre y nunca reemplaza el nombre del paquete. Solo un external puede tener alias |
+| `alias` | Opcional. Un segundo nombre de la biblioteca para las direcciones. Agrega un nombre y nunca reemplaza el nombre del paquete. Una colección local de la biblioteca tiene su propio alias, consulta [`collections`](/es/reference/project-builder-json/#collections) |
 
 Un external que contiene `exclude` se rechaza. La lista completa de claves está en la
 [referencia de `project-builder.json`](/es/reference/project-builder-json/#externals).
@@ -102,6 +102,14 @@ local llamada `default`.
 Un nombre ocupado no se puede reutilizar. Un alias, una colección local, el nombre de una
 biblioteca o un nombre `<library>/<collection>` que duplica otro nombre direccionable se rechaza
 con `invalid_input`, que nombra el duplicado, en `builder execute` y en `builder new schematic`.
+
+Desde la CLI v0.50.0, una biblioteca también puede darle un `alias` a una colección local en su
+propio `project-builder.json`, para renombrar la colección sin romper los nombres en uso o para dar
+un nombre corto a uno largo. El alias nunca reemplaza el nombre de la colección. Una vez publicada
+la biblioteca, `<library>/<alias>:<schematic>` direcciona esa colección desde fuera, y un invoke
+dentro de la biblioteca puede nombrar su propia colección por nombre o por alias. La colección
+`default` no admite alias: el nombre de la biblioteca ya la direcciona. Consulta
+[`collections`](/es/reference/project-builder-json/#collections).
 
 ### Nombres sin colección
 
@@ -195,11 +203,13 @@ del motor; consulta
 
 ## Límites
 
-- `builder add` y `builder remove` no definen un alias ni ejecutan los schematics de setup o
-  teardown de una biblioteca. Consulta
+- `builder add` y `builder remove` no definen un alias y no ejecutan ningún schematic de teardown.
+  Ejecutan los setups pendientes mediante `builder sync`. Consulta
   [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/#límites).
-- `alias` pertenece a los externals. Una colección local no tiene alias.
-- `builder sync` no ejecuta los schematics de setup ni de teardown de una biblioteca.
+- Una colección local de la biblioteca puede declarar un `alias`, salvo `default`. Consulta
+  [`collections`](/es/reference/project-builder-json/#collections).
+- Nada ejecuta los schematics de teardown de una biblioteca. `builder sync` ejecuta los de setup
+  que el Lock no registra como aplicados.
 - `builder execute` sigue necesitando un SDK para el workspace, instalado o indicado, igual que con
   un schematic local. Consulta [Requisito del SDK](/es/reference/cli-commands/#requisito-del-sdk).
 - Un schematic de biblioteca se ejecuta desde un workspace que declara la biblioteca. Para

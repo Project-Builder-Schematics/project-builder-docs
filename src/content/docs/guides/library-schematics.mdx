@@ -43,7 +43,7 @@ library to `externals`, keyed by its package name:
 | --- | --- |
 | `registry` | The ecosystem id. `npm` is the one `builder sync` reads. The registry URL and credentials come from the npm configuration: the `npm_config_*` variables, then the project `.npmrc`, the user `.npmrc` and the global one, else `https://registry.npmjs.org` |
 | `range` | The version range the workspace accepts. `builder sync` takes the lowest version that satisfies it and every other requirement |
-| `alias` | Optional. A second name for the library, used in addresses. It adds a name and never replaces the package name. Only an external can have one |
+| `alias` | Optional. A second name for the library, used in addresses. It adds a name and never replaces the package name. A local collection of the library has its own alias, see [`collections`](/reference/project-builder-json/#collections) |
 
 An external that holds `exclude` is refused. The full key list is in the
 [`project-builder.json` reference](/reference/project-builder-json/#externals).
@@ -101,6 +101,13 @@ is not an address: it fails with `execute_collection_not_found` and suggests the
 A name that is already taken cannot be reused. An alias, a local collection, a library name or a
 `<library>/<collection>` name that duplicates another addressable name is refused with
 `invalid_input` naming the duplicate, at `builder execute` and at `builder new schematic`.
+
+From CLI v0.50.0, a library can also give a local collection one `alias` in its own
+`project-builder.json`, to rename the collection without breaking the names in use or to give a long
+name a short one. The alias never replaces the collection name. Once the library is published,
+`<library>/<alias>:<schematic>` addresses that collection from outside, and an invoke inside the
+library may name its own collection by name or by alias. The collection `default` takes no alias:
+the library's name already addresses it. See [`collections`](/reference/project-builder-json/#collections).
 
 ### Names without a collection
 
@@ -191,10 +198,13 @@ An invoke inside a library that cannot resolve its target fails with the engine'
 
 ## Limits
 
-- `builder add` and `builder remove` do not set an alias and do not run a library's setup or
-  teardown schematics. See [Add and remove libraries](/guides/add-and-remove-libraries/#limits).
-- `alias` belongs to externals. A local collection has no alias.
-- Library setup and teardown schematics are not run by `builder sync`.
+- `builder add` and `builder remove` do not set an alias, and they run no library's teardown
+  schematic. They run pending setup schematics through `builder sync`. See
+  [Add and remove libraries](/guides/add-and-remove-libraries/#limits).
+- A local collection of the library may declare one `alias`, except `default`. See
+  [`collections`](/reference/project-builder-json/#collections).
+- Library teardown schematics are not run by anything. `builder sync` runs the setup schematics
+  the Lock does not record as applied.
 - `builder execute` still needs an SDK for the workspace, installed or named, as for a local
   schematic. See [SDK requirement](/reference/cli-commands/#sdk-requirement).
 - A library schematic runs from a workspace that declares the library. To run one from a directory

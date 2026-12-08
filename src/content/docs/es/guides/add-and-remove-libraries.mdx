@@ -151,8 +151,10 @@ Manifest se restaura antes de que el comando termine.
 
 ## Límites
 
-- Los schematics de setup y teardown del ciclo de vida de una biblioteca todavía no se ejecutan,
-  ni con `builder add`, ni con `builder remove`, ni con `builder sync`.
+- `builder add`, `builder remove` y `builder sync` ejecutan los schematics de setup pendientes de
+  las bibliotecas, porque los dos primeros llaman al mismo sync. Consulta
+  [Schematics de setup](/es/guides/sync-and-the-lock/#schematics-de-setup). Nada ejecuta los
+  schematics de teardown, así que `builder remove` tampoco.
 - Ambos comandos trabajan solo con `externals`. No declaran dialectos ni colecciones locales.
 - El `alias` de una biblioteca no se define desde la línea de comandos. Añádelo a mano a la
   declaración. Un alias agrega un nombre a la biblioteca y nunca reemplaza el nombre de su

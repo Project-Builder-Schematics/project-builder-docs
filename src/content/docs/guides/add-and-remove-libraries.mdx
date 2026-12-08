@@ -148,8 +148,10 @@ before the command exits.
 
 ## Limits
 
-- Lifecycle setup and teardown schematics of a library are not run yet, by `builder add`,
-  `builder remove` or `builder sync`.
+- `builder add`, `builder remove` and `builder sync` run the pending lifecycle setup schematics of
+  the libraries, because the first two call the same sync. See
+  [Setup schematics](/guides/sync-and-the-lock/#setup-schematics). Nothing runs a library's
+  teardown schematics, so `builder remove` does not.
 - Both commands work on `externals` only. They do not declare dialects or local collections.
 - The `alias` of a library is not set from the command line. Add it to the declaration by hand.
   An alias adds a name for the library and never replaces its package name, so
