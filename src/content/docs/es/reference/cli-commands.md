@@ -332,7 +332,7 @@ La salida todavía no indica qué versión ni qué fuente del SDK usó el dry ru
 
 `--fetch` ejecuta una biblioteca que el Manifest no declara, sin instalarla en el proyecto: `<library>[@<version or range>]:<schematic>` ejecuta un schematic de su colección por defecto y `<library>[@<version or range>]/<collection>:<schematic>` uno de sus otras colecciones. Consulta [Ejecutar una biblioteca una vez con `--fetch`](/es/guides/run-a-library-once/) para la guía completa.
 
-- **Versión.** Sin versión, se usa la última versión estable, fijada de forma exacta. Una versión exacta o un rango se usan tal como se escriben, y una prerelease nunca se elige por sí sola.
+- **Versión.** Sin versión, se usa la última versión estable, fijada de forma exacta. Una versión exacta se usa tal como se escribe, un rango se resuelve a la versión más baja que permite, como lo resuelve `builder sync`, y una prerelease nunca se elige por sí sola. La colección por defecto se nombra solo con el nombre de la biblioteca: `<library>/default` no existe.
 - **Qué se ejecuta.** La CLI declara la biblioteca en un Manifest desechable, ejecuta `builder sync` sobre él (el registro y las credenciales salen de la configuración de npm, con el directorio de trabajo como raíz del workspace), ejecuta el schematic en el proyecto y elimina el directorio desechable, también cuando algo de eso falla.
 - **SDK.** La biblioteca se ejecuta con el SDK que fija su Lock. Una raíz indicada con `--sdk-root` o `BUILDER_SDK_ROOT` se reemplaza, con `warn_sdk_root_library_pinned`, y no se crea `node_modules/@pbuilder/sdk`.
 - **Caché.** La caché compartida conserva lo que instaló el sync. `--force` no la refresca.

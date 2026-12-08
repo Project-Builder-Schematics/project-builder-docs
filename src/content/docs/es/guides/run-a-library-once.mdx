@@ -42,8 +42,11 @@ builder execute --fetch @company/auth:login --name=payments
 | `<library>@<range>:<schematic>` | Lo mismo, en un rango de versiones |
 | `<library>[@<version or range>]/<collection>:<schematic>` | Un schematic de otra colección de la biblioteca |
 
+La colección por defecto se nombra solo con el nombre de la biblioteca. `<library>/default` no
+existe, y una dirección que lo usa falla con `execute_collection_not_found`.
+
 Por ejemplo, `builder execute --fetch @company/auth@^1.2.0/admin:grant-role` ejecuta `grant-role`
-de la colección `admin` de la versión más nueva de `@company/auth` que cumple `^1.2.0`.
+de la colección `admin` de la versión más baja de `@company/auth` que cumple `^1.2.0`.
 
 Una ejecución que sale bien imprime lo mismo que cualquier `builder execute`: las operaciones que
 aplicó el schematic, agrupadas por clase, y un resumen. Los archivos quedan en el directorio de
@@ -52,7 +55,9 @@ trabajo.
 ### Qué versión se ejecuta
 
 - Sin versión, se usa la última versión estable y se fija de forma exacta.
-- Una versión exacta o un rango se usan tal como los escribiste.
+- Una versión exacta se usa tal como la escribiste.
+- Un rango se resuelve a la versión más baja que permite, como lo resuelve `builder sync`. Para
+  ejecutar una versión concreta, escríbela exacta.
 - Una prerelease nunca se elige por sí sola. Para ejecutar una, escríbela como versión.
 
 ## Qué hace la CLI
