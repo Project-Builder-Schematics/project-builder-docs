@@ -415,7 +415,7 @@ Consulta [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/#err
 |---|---|---|---|
 | `validate_findings` | 6 | the evaluation reported N finding(s) with the severity error | Note: un hallazgo con fix nombra el schematic que lo corregiría |
 | `validate_drift` | 6 | drift: the generator's Dry Run plans N operation(s) | Note: el Plan es la corrección: ejecuta el generador con `builder execute` y las mismas entradas para aplicarlo |
-| `validate_no_evaluators` (CLI v0.44.0) | 3 | there is no evaluator to run: neither the local collections nor the externals of the Manifest hold one | Fix: agrega un evaluador con `builder new schematic --role=evaluation`, o instala con `builder add` una biblioteca que traiga uno |
+| `validate_no_evaluators` (CLI v0.44.0) | 3 | there is no evaluator to run: neither the local collections nor the externals of the Manifest hold one. Con un grupo (CLI v0.49.1 o posterior): `there is no evaluator to run: "<group>" holds none` | Fix: agrega un evaluador con `builder new schematic --role=evaluation`, o instala con `builder add` una biblioteca que traiga uno |
 | `validate_fetch_evaluator_required` (CLI v0.48.0) | 2 | builder validate --fetch runs only evaluators: the schematic is a generator | Fix: nombra un evaluador de la biblioteca, o nombra solo la biblioteca para ejecutar todos los evaluadores que trae |
 | el código de la primera evaluación fallida (CLI v0.20.1) | la familia de ese código | `the evaluation "<name>" could not run: <message>`, o `N evaluations could not run: "<name>", ...` | Note: sin argumento posicional, `result` conserva los hallazgos de las evaluaciones que corrieron, y `error.evaluations` lista cada evaluación fallida con su propio error |
 
