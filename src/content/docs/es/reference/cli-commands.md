@@ -681,7 +681,7 @@ error hello-content hello.txt — hello.txt must say hello (fix: default:greet) 
   validate_findings
 ```
 
-Sin posicional, `builder validate` ejecuta todos los evaluadores del Manifest e informa sus hallazgos juntos.
+Sin posicional, `builder validate` ejecuta todos los evaluadores del Manifest e informa sus hallazgos juntos. Desde v0.44.0 eso incluye los evaluadores de los `externals` instalados, y un Manifest sin evaluadores para ejecutar falla con `validate_no_evaluators` (salida 3) en lugar de pasar. Desde v0.46.0 omite los evaluadores `hidden` y `private`; uno `hidden` igual se ejecuta cuando se nombra, y uno `private` nombrado en la CLI se rechaza con `execute_schematic_not_executable`.
 
 ```sh
 builder validate
@@ -709,6 +709,12 @@ Con `--output=json`, `result` contiene el rol y el Plan o los hallazgos:
 | 5 | El schematic falló durante la ejecución. |
 
 Cuando la comprobación no puede ejecutarse, validate termina con el código del error, nunca con 6.
+
+Desde v0.48.0, `--fetch` comprueba el proyecto con los evaluadores de una biblioteca que el Manifest no declara, y la descarga solo para esa ejecución, como `builder execute --fetch`. Debe ir antes del posicional. `<library>[@<version or range>][/<collection>]:<evaluator>` ejecuta un evaluador, y `<library>[@<version or range>][/<collection>]` ejecuta todos los evaluadores de la biblioteca, o de esa colección, salvo los ocultos y los privados. Un `project-builder.json` en el directorio de trabajo no lo rechaza; `--manifest` sí (`execute_fetch_manifest_conflict`). Un generador se rechaza con `validate_fetch_evaluator_required` (salida 2). Consulta [Comprobar un proyecto con los evaluadores de una biblioteca](/es/guides/run-a-library-once/#comprobar-un-proyecto-con-los-evaluadores-de-una-biblioteca).
+
+```sh
+builder validate --fetch @company/checks@^1.0.0
+```
 
 ## `builder mcp`
 

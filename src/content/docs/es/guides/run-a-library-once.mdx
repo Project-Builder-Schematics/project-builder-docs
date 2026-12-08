@@ -11,7 +11,9 @@ import { Aside } from '@astrojs/starlight/components';
 descarga la biblioteca solo para esa ejecución, ejecuta el schematic en tu proyecto y elimina lo
 que creó. El proyecto no conserva nada de la biblioteca: ninguna declaración en
 `project-builder.json`, ninguna entrada en `project-builder-lock.json` y ningún enlace al SDK en
-`node_modules`. Está disponible desde la CLI v0.42.0.
+`node_modules`. Está disponible desde la CLI v0.42.0. `builder validate --fetch` hace lo mismo con
+los evaluadores de una biblioteca, para comprobar un proyecto con ellos (CLI v0.48.0); consulta
+[Comprobar un proyecto con los evaluadores de una biblioteca](#comprobar-un-proyecto-con-los-evaluadores-de-una-biblioteca).
 
 ## Cuándo usarlo
 
@@ -71,6 +73,36 @@ La caché de builder es compartida, así que conserva lo que instaló el sync cu
 termina. `--force` no refresca la caché.
 </Aside>
 
+## Comprobar un proyecto con los evaluadores de una biblioteca
+
+`builder validate --fetch` ejecuta sobre tu proyecto los evaluadores de una biblioteca que tu
+Manifest no declara, por ejemplo para calificar un proyecto con las comprobaciones de una empresa
+sin agregarlas al proyecto. Necesita la CLI v0.48.0 o posterior. La biblioteca se descarga y se
+elimina como en `builder execute --fetch`, y la ejecución no escribe nada en el proyecto.
+
+| Comando | Ejecuta |
+| --- | --- |
+| `builder validate --fetch <library>[@<version or range>]:<evaluator>` | Un evaluador de la colección por defecto de la biblioteca |
+| `builder validate --fetch <library>[@<version or range>]/<collection>:<evaluator>` | Un evaluador de otra colección |
+| `builder validate --fetch <library>[@<version or range>]` | Cada evaluador de la biblioteca, cada uno en su propia Run, salvo los ocultos y los privados |
+| `builder validate --fetch <library>[@<version or range>]/<collection>` | Cada evaluador de esa colección, salvo los ocultos y los privados |
+
+```sh
+builder validate --fetch @company/checks@^1.0.0
+```
+
+Los hallazgos, el resultado y los códigos de salida son los de cualquier
+[`builder validate`](/es/guides/validate/): 0 cuando ningún hallazgo tiene la severidad `error`, 6
+cuando alguno la tiene, y el código del propio error cuando la comprobación no pudo ejecutarse. Una
+biblioteca sin evaluadores para ejecutar termina en `validate_no_evaluators`.
+
+Hay dos diferencias con `builder execute --fetch`:
+
+- Un `project-builder.json` en el directorio de trabajo no rechaza la ejecución. La ejecución solo
+  lee la biblioteca y no ejecuta ninguna colección del proyecto. `--manifest` se sigue rechazando.
+- Solo se ejecutan evaluadores. Nombrar un generador falla con `validate_fetch_evaluator_required`
+  antes de cualquier Run, así que una biblioteca descargada nunca se usa para comprobar drift.
+
 ## Qué rechaza
 
 `--fetch` nunca amplía lo que alcanza una ejecución, así que la CLI rechaza esto antes de descargar
@@ -78,8 +110,8 @@ o ejecutar nada:
 
 - Un nombre de schematic sin biblioteca, como `builder execute --fetch login`. No nombra ninguna
   biblioteca.
-- `--manifest`, y un `project-builder.json` en el directorio de trabajo. `--fetch` ejecuta una
-  biblioteca que el Manifest no declara. Para usar una biblioteca en un workspace que tiene
+- `--manifest` y, en `builder execute`, un `project-builder.json` en el directorio de trabajo.
+  `--fetch` ejecuta una biblioteca que el Manifest no declara. Para usar una biblioteca en un workspace que tiene
   Manifest, declárala con [`builder add`](/es/guides/add-and-remove-libraries/) y ejecútala por su
   nombre.
 - Un evaluador o un schematic de ciclo de vida (setup o teardown), como en cualquier
@@ -101,7 +133,9 @@ entrada del schematic llamada `fetch` no se puede pasar por la línea de comando
 | --- | --- | --- | --- |
 | `execute_fetch_required` | 2 | La dirección nombra una versión de biblioteca y no se pasó `--fetch` | Añade `--fetch`, o ejecuta por su nombre una biblioteca que `builder sync` instaló |
 | `execute_fetch_library_required` | 2 | Se pasó `--fetch` con un nombre de schematic sin biblioteca | Direcciona la biblioteca: `builder execute --fetch <library>[@<version>]:<schematic>` |
-| `execute_fetch_manifest_conflict` | 2 | Se pasó `--fetch` con `--manifest`, o el directorio de trabajo tiene un `project-builder.json` | Ejecuta desde un directorio sin Manifest y sin `--manifest`, o declara la biblioteca, ejecuta `builder sync` y direcciónala por su nombre |
+| `execute_fetch_manifest_conflict` | 2 | Se pasó `--fetch` con `--manifest`, o `builder execute --fetch` se ejecutó donde el directorio de trabajo tiene un `project-builder.json` | Ejecuta desde un directorio sin Manifest y sin `--manifest`, o declara la biblioteca, ejecuta `builder sync` y direcciónala por su nombre |
+| `validate_fetch_evaluator_required` | 2 | `builder validate --fetch` nombró un generador: `builder validate --fetch runs only evaluators: the schematic is a generator` | Nombra un evaluador de la biblioteca, o nombra solo la biblioteca para ejecutar todos los evaluadores que trae |
+| `validate_no_evaluators` | 3 | `builder validate --fetch` nombró una biblioteca, o una colección, sin evaluadores para ejecutar | Nombra una biblioteca que traiga un evaluador |
 | `sync_resolution_conflict` | 3 | Ninguna versión cumple todos los requisitos | Escribe otra versión o rango |
 | `sync_registry_unavailable` | 3 | No se pudo leer la biblioteca de su registro | Revisa la red, el registro y sus credenciales en la configuración de npm, y vuelve a ejecutar el comando |
 | `warn_sdk_root_library_pinned` (advertencia) | 0 | `--sdk-root` o `BUILDER_SDK_ROOT` indica un SDK y la biblioteca se ejecuta con el suyo fijado | No hace falta nada, o quita el flag |
@@ -111,7 +145,8 @@ Un fallo del propio schematic se informa igual que en cualquier `builder execute
 
 ## Límites
 
-- Ejecuta una biblioteca y un schematic por comando.
+- Ejecuta una biblioteca por comando, y un schematic, salvo `builder validate --fetch` sin
+  schematic, que ejecuta todos los evaluadores de la biblioteca.
 - Lee la biblioteca de un registro, con el registro y las credenciales de la configuración de npm.
 - No registra nada en tu proyecto, así que el Lock de tu proyecto no interviene.
 - `--auto-install` está reservado y no tiene efecto.

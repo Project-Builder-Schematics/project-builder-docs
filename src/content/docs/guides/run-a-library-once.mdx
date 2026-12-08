@@ -11,6 +11,8 @@ import { Aside } from '@astrojs/starlight/components';
 CLI downloads the library for this run only, runs the schematic in your project and removes what it
 created. The project keeps nothing of the library: no declaration in `project-builder.json`, no
 entry in `project-builder-lock.json` and no SDK link in `node_modules`. It is available since CLI v0.42.0.
+`builder validate --fetch` does the same with a library's evaluators, to check a project against
+them (CLI v0.48.0); see [Check a project with a library's evaluators](#check-a-project-with-a-librarys-evaluators).
 
 ## When to use it
 
@@ -69,14 +71,44 @@ The builder cache is shared, so it keeps what the sync installed after the run e
 does not refresh the cache.
 </Aside>
 
+## Check a project with a library's evaluators
+
+`builder validate --fetch` runs the evaluators of a library your Manifest does not declare against
+your project, for example to grade a project with a company's checks without adding them to it. It
+needs CLI v0.48.0 or later. The library is downloaded and removed as for `builder execute --fetch`,
+and the run writes nothing to the project.
+
+| Command | Runs |
+| --- | --- |
+| `builder validate --fetch <library>[@<version or range>]:<evaluator>` | One evaluator of the library's default collection |
+| `builder validate --fetch <library>[@<version or range>]/<collection>:<evaluator>` | One evaluator of another collection |
+| `builder validate --fetch <library>[@<version or range>]` | Every evaluator of the library, each in its own Run, except the hidden and private ones |
+| `builder validate --fetch <library>[@<version or range>]/<collection>` | Every evaluator of that collection, except the hidden and private ones |
+
+```sh
+builder validate --fetch @company/checks@^1.0.0
+```
+
+The findings, the outcome and the exit codes are those of any
+[`builder validate`](/guides/validate/): 0 when no finding has the severity `error`, 6 when one
+has, and the error's own code when the check could not run. A library with no evaluator to run
+ends in `validate_no_evaluators`.
+
+Two things differ from `builder execute --fetch`:
+
+- A `project-builder.json` in the working directory does not refuse the run. The run reads only the
+  library and runs none of the project's collections. `--manifest` is still refused.
+- Only evaluators run. Naming a generator fails with `validate_fetch_evaluator_required` before any
+  Run, so a fetched library is never used for a drift check.
+
 ## What it refuses
 
 `--fetch` never widens what a run reaches, so the CLI refuses these before anything is downloaded
 or run:
 
 - A bare schematic name, such as `builder execute --fetch login`. It names no library.
-- `--manifest`, and a `project-builder.json` in the working directory. `--fetch` runs a library the
-  Manifest does not declare. To use a library in a workspace that has a Manifest, declare it with
+- `--manifest`, and, for `builder execute`, a `project-builder.json` in the working directory.
+  `--fetch` runs a library the Manifest does not declare. To use a library in a workspace that has a Manifest, declare it with
   [`builder add`](/guides/add-and-remove-libraries/) and run it by its name.
 - An evaluator or a lifecycle (setup or teardown) schematic, as for any `builder execute`.
 
@@ -96,7 +128,9 @@ input named `fetch` cannot be passed on the command line.
 | --- | --- | --- | --- |
 | `execute_fetch_required` | 2 | The address names a library version and `--fetch` was not given | Add `--fetch`, or run a library that `builder sync` installed by its name |
 | `execute_fetch_library_required` | 2 | `--fetch` was given with a bare schematic name | Address the library: `builder execute --fetch <library>[@<version>]:<schematic>` |
-| `execute_fetch_manifest_conflict` | 2 | `--fetch` was given with `--manifest`, or the working directory has a `project-builder.json` | Run from a directory with no Manifest and without `--manifest`, or declare the library, run `builder sync` and address it by its name |
+| `execute_fetch_manifest_conflict` | 2 | `--fetch` was given with `--manifest`, or `builder execute --fetch` ran where the working directory has a `project-builder.json` | Run from a directory with no Manifest and without `--manifest`, or declare the library, run `builder sync` and address it by its name |
+| `validate_fetch_evaluator_required` | 2 | `builder validate --fetch` named a generator: `builder validate --fetch runs only evaluators: the schematic is a generator` | Name an evaluator of the library, or name only the library to run every evaluator it ships |
+| `validate_no_evaluators` | 3 | `builder validate --fetch` named a library, or a collection, with no evaluator to run | Name a library that ships an evaluator |
 | `sync_resolution_conflict` | 3 | No version satisfies every requirement | Type another version or range |
 | `sync_registry_unavailable` | 3 | The library could not be read from its registry | Check the network, the registry and its credentials in npm's configuration, then run the command again |
 | `warn_sdk_root_library_pinned` (warning) | 0 | `--sdk-root` or `BUILDER_SDK_ROOT` names an SDK, and the library runs on its pinned one | None needed, or drop the flag |
@@ -106,7 +140,8 @@ A failure of the schematic itself is reported as for any `builder execute`; see 
 
 ## Limits
 
-- It runs one library and one schematic per command.
+- It runs one library per command, and one schematic, except `builder validate --fetch` with no
+  schematic, which runs every evaluator of the library.
 - It reads the library from a registry, with the registry and credentials of npm's configuration.
 - It records nothing in your project, so the Lock of your project is not involved.
 - `--auto-install` is reserved and has no effect.

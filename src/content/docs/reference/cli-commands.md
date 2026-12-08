@@ -681,7 +681,7 @@ error hello-content hello.txt — hello.txt must say hello (fix: default:greet) 
   validate_findings
 ```
 
-Without a positional, `builder validate` runs every evaluator of the Manifest and reports their findings together.
+Without a positional, `builder validate` runs every evaluator of the Manifest and reports their findings together. From v0.44.0 that includes the evaluators of the installed `externals`, and a Manifest with no evaluator to run fails with `validate_no_evaluators` (exit 3) instead of passing. From v0.46.0 it skips `hidden` and `private` evaluators; a `hidden` one still runs when named, and a `private` one named at the CLI is refused with `execute_schematic_not_executable`.
 
 ```sh
 builder validate
@@ -709,6 +709,12 @@ With `--output=json`, `result` holds the role and the Plan or the findings:
 | 5 | The schematic failed while running. |
 
 When the check cannot run, validate exits with the code of the error, never 6.
+
+From v0.48.0, `--fetch` checks the project with the evaluators of a library the Manifest does not declare, downloading it for this run only as `builder execute --fetch` does. It must precede the positional. `<library>[@<version or range>][/<collection>]:<evaluator>` runs one evaluator, and `<library>[@<version or range>][/<collection>]` runs every evaluator of the library, or of that collection, except the hidden and private ones. A `project-builder.json` in the working directory does not refuse it; `--manifest` does (`execute_fetch_manifest_conflict`). A generator is refused with `validate_fetch_evaluator_required` (exit 2). See [Check a project with a library's evaluators](/guides/run-a-library-once/#check-a-project-with-a-librarys-evaluators).
+
+```sh
+builder validate --fetch @company/checks@^1.0.0
+```
 
 ## `builder mcp`
 

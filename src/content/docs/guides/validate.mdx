@@ -202,8 +202,23 @@ reports their findings together. Generators in the Manifest are not run:
 builder validate
 ```
 
-On the workspace above, it prints the same findings and exits with code 6. In a workspace with no
-evaluator, it exits with code 0 and `{"result":{"role":"evaluation","findings":[]},"warnings":[]}`.
+On the workspace above, it prints the same findings and exits with code 6.
+
+Which evaluators run depends on the CLI version:
+
+- From CLI v0.44.0, the evaluators of the installed `externals` run too, not only those of the
+  local collections. A workspace with no evaluator to run fails with `validate_no_evaluators` and
+  exit code 3: `there is no evaluator to run: neither the local collections nor the externals of the
+  Manifest hold one`. A check that ran nothing never passes. Earlier versions ran only the local
+  evaluators, and with none they exited with code 0 and an empty `findings` list.
+- From CLI v0.46.0, evaluators marked `hidden` or `private` are skipped, as a listing skips them. A
+  `hidden` evaluator still runs when you name it. A `private` one is refused when you name it, with
+  `execute_schematic_not_executable`: `a private schematic cannot be run from the CLI`. When every
+  evaluator is skipped, the run fails with `validate_no_evaluators`.
+
+To check the project with the evaluators of a library the Manifest does not declare, use
+`builder validate --fetch`; see
+[Check a project with a library's evaluators](/guides/run-a-library-once/#check-a-project-with-a-librarys-evaluators).
 
 From CLI v0.20.1, an evaluation that fails while running, for example because it returns
 nothing, does not hide the others. `result` holds the findings of every evaluation that ran, and
@@ -287,7 +302,9 @@ holds the findings of the evaluations that ran (see [Run every evaluation](#run-
 | `execute_schematic_not_found` | 2 | The schematic is not in the collection: `schematic "nope" not found in collection "default"` | Use a name from `suggestions` |
 | `execute_collection_not_found` | 2 | The collection is not in `project-builder.json`: `collection "nocoll" not found in project-builder.json` | Use a collection the Manifest lists |
 | `invalid_input` | 2 | `--commit=always`: `builder validate never commits: --commit accepts only never` | Drop the flag. `builder validate` never commits |
-| `execute_schematic_not_executable` | 2 | `builder execute` on an evaluator: `an evaluator cannot be executed` | Run it with `builder validate` |
+| `execute_schematic_not_executable` | 2 | `builder execute` on an evaluator: `an evaluator cannot be executed`. From CLI v0.46.0, also a `private` schematic named at the CLI: `a private schematic cannot be run from the CLI` | Run an evaluator with `builder validate`. A private schematic runs only when another schematic of its collection invokes it |
+| `validate_no_evaluators` | 3 | CLI v0.44.0 or later, no positional, and no evaluator to run in the local collections or the externals | Add an evaluator, or install a library that ships one with `builder add` |
+| `validate_fetch_evaluator_required` | 2 | CLI v0.48.0 or later: `builder validate --fetch` named a generator | Name an evaluator of the library |
 | `engine_native_developer_fault` | 5 | The factory returned a finding the Findings shape rejects, for example `invalid Result: Result.items[0].path is undefined` | Omit `path` when a finding has none, rather than setting it to `undefined` |
 | `execute_read_ceiling_exceeded` | 5 | CLI v0.26.0 with `@pbuilder/sdk` 0.26.0 or later. The factory read a file over the 8 MiB read cap and did not catch `ReadTooLargeError`: `the schematic read the file "big.txt", 9000051 bytes, over the read ceiling of 8388608 bytes, and did not catch the refusal`. Older pairs report `engine_native_developer_fault` | Catch `ReadTooLargeError` and skip or report the file; see [When nothing catches the read](/guides/evaluations/#when-nothing-catches-the-read) |
 
