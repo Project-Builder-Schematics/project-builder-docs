@@ -235,6 +235,31 @@ The outcome is an error even when a finding has the severity `error`, because an
 gives no verdict: the exit code is the family of that first error (5 here), never 6. With CLI
 v0.20.0 and earlier, the failure hid the other findings and `result` was empty.
 
+## Run one collection or library
+
+From CLI v0.49.0, a name followed by a colon runs every evaluator of one group, each in its own
+Run, and no other evaluator:
+
+```sh
+builder validate --output=json default:
+builder validate @company/checks:
+builder validate @company/checks/forms:
+```
+
+`default:` names a local collection. `@company/checks:` names an external and runs the evaluators
+of every collection the library publishes. `@company/checks/forms:` runs those of one collection of
+the external.
+
+Inside the group, `builder validate` works as it does without a positional. It skips `hidden` and
+`private` evaluators, passes `--include` and `--exclude` to every evaluator it runs, and refuses
+any other input flag with `cli_unknown_flag`. A group with no evaluator to run fails with
+`validate_no_evaluators` and exit code 3. From CLI v0.49.1 the message names the group, for
+example `there is no evaluator to run: "app" holds none`. A name the Manifest does not hold fails with
+`execute_collection_not_found` and exit code 2, before any evaluator runs.
+
+Put `--output` before the name. A flag after the name is an input of the evaluators, so
+`builder validate default: --output=json` is refused with `cli_unknown_flag`.
+
 ## Narrow what is checked
 
 Every evaluator takes `--include` and `--exclude`, each a glob. The scope is what
@@ -300,10 +325,10 @@ holds the findings of the evaluations that ran (see [Run every evaluation](#run-
 | Error code | Exit | Cause | Fix |
 | --- | --- | --- | --- |
 | `execute_schematic_not_found` | 2 | The schematic is not in the collection: `schematic "nope" not found in collection "default"` | Use a name from `suggestions` |
-| `execute_collection_not_found` | 2 | The collection is not in `project-builder.json`: `collection "nocoll" not found in project-builder.json` | Use a collection the Manifest lists |
+| `execute_collection_not_found` | 2 | The collection is not in `project-builder.json`: `collection "nocoll" not found in project-builder.json`. From CLI v0.49.0, also the name of `builder validate <name>:` when it is neither a local collection nor an external or one of its collections | Use a collection or an external the Manifest lists |
 | `invalid_input` | 2 | `--commit=always`: `builder validate never commits: --commit accepts only never` | Drop the flag. `builder validate` never commits |
 | `execute_schematic_not_executable` | 2 | `builder execute` on an evaluator: `an evaluator cannot be executed`. From CLI v0.46.0, also a `private` schematic named at the CLI: `a private schematic cannot be run from the CLI` | Run an evaluator with `builder validate`. A private schematic runs only when another schematic of its collection invokes it |
-| `validate_no_evaluators` | 3 | CLI v0.44.0 or later, no positional, and no evaluator to run in the local collections or the externals | Add an evaluator, or install a library that ships one with `builder add` |
+| `validate_no_evaluators` | 3 | CLI v0.44.0 or later, no positional, and no evaluator to run in the local collections or the externals. From CLI v0.49.0, also `builder validate <name>:` when the group has no evaluator to run. From CLI v0.49.1 the message names the group | Add an evaluator, or install a library that ships one with `builder add` |
 | `validate_fetch_evaluator_required` | 2 | CLI v0.48.0 or later: `builder validate --fetch` named a generator | Name an evaluator of the library |
 | `engine_native_developer_fault` | 5 | The factory returned a finding the Findings shape rejects, for example `invalid Result: Result.items[0].path is undefined` | Omit `path` when a finding has none, rather than setting it to `undefined` |
 | `execute_read_ceiling_exceeded` | 5 | CLI v0.26.0 with `@pbuilder/sdk` 0.26.0 or later. The factory read a file over the 8 MiB read cap and did not catch `ReadTooLargeError`: `the schematic read the file "big.txt", 9000051 bytes, over the read ceiling of 8388608 bytes, and did not catch the refusal`. Older pairs report `engine_native_developer_fault` | Catch `ReadTooLargeError` and skip or report the file; see [When nothing catches the read](/guides/evaluations/#when-nothing-catches-the-read) |
