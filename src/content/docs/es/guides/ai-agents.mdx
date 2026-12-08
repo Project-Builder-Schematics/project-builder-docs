@@ -276,6 +276,6 @@ No le pidas al agente que invente un schematic para algo que hiciste una sola ve
 - `builder execute --dry-run` imprime el plan y no escribe nada, pero todavía no indica la
   versión del SDK ni de dónde salió. Revisa los cambios del agente con `git diff` después
   de la ejecución real.
-- `builder add` y `builder remove` declaran y quitan una biblioteca externa y ejecutan `builder sync`; todavía no ejecutan los schematics de setup o teardown de una biblioteca. `builder execute --fetch` ejecuta una biblioteca que el Manifest no declara. Consulta [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/) y [Ejecutar una biblioteca una vez](/es/guides/run-a-library-once/).
+- `builder add` y `builder remove` declaran y quitan una biblioteca externa y ejecutan `builder sync`; los schematics de setup pendientes de las bibliotecas se ejecutan como parte de ese sync, y los de teardown no se ejecutan. `builder execute --fetch` ejecuta una biblioteca que el Manifest no declara. Consulta [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/) y [Ejecutar una biblioteca una vez](/es/guides/run-a-library-once/).
 - `builder execute` nunca muestra prompts salvo que pases `--interactive`.
   `--non-interactive` está obsoleto en `execute` e `init` y solo imprime una advertencia.

@@ -89,6 +89,18 @@ Un contenedor de schematics asocia nombres de schematic a sus directorios. `buil
 }
 ```
 
+Una colección local puede declarar un `alias`, un string, junto a su `path` o entre sus schematics. Desde la CLI v0.50.0 sustituye el nombre de la colección donde se acepte un nombre y nunca lo reemplaza, así que puedes renombrar una colección sin romper los nombres en uso, o dar un nombre corto a uno largo. Una vez publicada la biblioteca, `<library>/<alias>:<schematic>` direcciona la colección desde fuera, y un invoke dentro de la biblioteca puede nombrar su propia colección por nombre o por alias.
+
+```json
+{
+  "collections": {
+    "web": { "path": "./libs/web/collection.json", "alias": "app" }
+  }
+}
+```
+
+Un alias igual a otro nombre (una colección local, un external, un alias o un `<library>/<collection>`) se rechaza con `invalid_input`, con la misma comprobación que el alias de un external. La colección `default` no admite alias: `invalid_input` con `the collection "default" takes no alias; remove its alias, since the library's name already addresses it once published`. [`builder info`](/es/reference/cli-commands/#builder-info) muestra `web (alias: app)`. Un schematic llamado `alias` sigue siendo un schematic, porque la entrada de un schematic siempre es un objeto.
+
 Dentro de un contenedor de schematics, la clave `schematics` está reservada para registros inline (`{ "schematics": { "<name>": { "factory": "<module>#<export>" } } }`). `builder execute` rechaza un schematic registrado solo inline con `execute_unsupported_registration`, y un nombre registrado de ambas formas con `execute_ambiguous_registration`. Ver [Salida y errores de la CLI](/es/reference/cli-output-and-errors/).
 
 Todas las rutas son relativas al workspace y deben quedar dentro de él.
@@ -178,7 +190,7 @@ Los jobs y las keywords se comparan tras pasar a minúsculas, recortar y colapsa
 |---|---|---|
 | `registry` | string | El id del ecosistema. `npm` es el que lee `builder sync`. Con `npm`, la URL del registro y las credenciales salen de la configuración de npm: las variables de entorno `npm_config_*` (incluida `npm_config_@scope:registry`), luego el `.npmrc` del proyecto junto al Manifest, luego el `.npmrc` del usuario, luego el npmrc global, y si no `https://registry.npmjs.org`. Una credencial se envía solo a URLs de su host y nunca llega al Lock ni a ningún mensaje |
 | `range` | string | El rango de versiones que acepta el workspace. Sync toma la versión más baja que cumple este rango y todos los demás requisitos del cierre |
-| `alias` | string | Opcional. Un segundo nombre que direcciona la colección por defecto de la biblioteca, y `<alias>/<collection>` las demás. Agrega un nombre y nunca reemplaza el nombre del paquete. Solo los externals tienen alias. Un alias igual a otro nombre direccionable se rechaza con `invalid_input` |
+| `alias` | string | Opcional. Un segundo nombre que direcciona la colección por defecto de la biblioteca, y `<alias>/<collection>` las demás. Agrega un nombre y nunca reemplaza el nombre del paquete. Una colección local tiene su propio [`alias`](#collections). Un alias igual a otro nombre direccionable se rechaza con `invalid_input` |
 
 Un external que contiene `exclude` se rechaza. El nombre de una biblioteca, o su alias, direcciona su colección por defecto: `@company/auth:login`, o `ui:button`. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/#ejecutar-un-schematic-de-una-biblioteca) para las direcciones, y [Sync y el Lock](/es/guides/sync-and-the-lock/) para el Lock.
 

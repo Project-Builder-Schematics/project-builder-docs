@@ -50,8 +50,8 @@ declares a title, the jobs it does and optional keywords, and a search starts fr
 declarations before any Dry Run is spent.
 
 The declared metadata and `builder describe` shipped with CLI v0.21.0, and
-`builder selection shortlist` shipped with CLI v0.23.0. It lists the local generators that cover a
-goal's jobs. See [`builder selection shortlist`](/reference/cli-commands/#builder-selection-shortlist)
+`builder selection shortlist` shipped with CLI v0.23.0. It lists the generators that cover a goal's
+jobs, from the local collections and, since CLI v0.45.0, from the libraries the Manifest declares. See [`builder selection shortlist`](/reference/cli-commands/#builder-selection-shortlist)
 and [Selection metadata](/reference/project-builder-json/#selection-metadata).
 
 The rest of the stage is designed and has not shipped: the content a Candidate's Dry Run reports,
@@ -60,6 +60,23 @@ turns a Coverage into a Verdict and Recommendations.
 
 ## Recently shipped
 
+- A local collection can carry one `alias` (CLI v0.50.0). The alias adds a name and never replaces
+  the collection's name, so a collection can be renamed without breaking the names in use, and a
+  long name can get a short one. Once the library is published, `<library>/<alias>:<schematic>`
+  reaches the collection from outside. The collection `default` takes no alias.
+- `builder validate <name>:` runs every evaluator of one local collection or one library
+  (CLI v0.49.0). See [Run one collection or library](/guides/validate/#run-one-collection-or-library).
+- `builder validate --fetch` checks a project with the evaluators of a library the Manifest does
+  not declare (CLI v0.48.0). See
+  [Check a project with a library's evaluators](/guides/run-a-library-once/#check-a-project-with-a-librarys-evaluators).
+- `builder sync` runs the pending setup schematics of the libraries in one Run and records each one
+  in the Lock, so an upgrade does not run it again (CLI v0.47.0). `builder sync --frozen` fails with
+  `sync_setup_pending` when a setup is pending.
+- `builder validate` with no positional runs the evaluators of the declared libraries too, and fails
+  with `validate_no_evaluators` when there is none to run (CLI v0.44.0). It skips evaluators marked
+  `hidden` or `private` (CLI v0.46.0). See [Run every evaluation](/guides/validate/#run-every-evaluation).
+- `builder info` and `builder selection shortlist` list the collections of the libraries the
+  Manifest declares, read from the Lock and the cache (CLI v0.45.0).
 - `builder add` and `builder remove` (CLI v0.42.0). `builder add` declares a library in `externals`,
   checked against the names the Manifest already uses, and runs `builder sync`; both put the
   Manifest back when the sync fails. See [Add and remove libraries](/guides/add-and-remove-libraries/).
@@ -121,16 +138,10 @@ turns a Coverage into a Verdict and Recommendations.
 
 Work that is planned or under way and not in a released version yet:
 
-- Selection reads the collections of installed libraries, and hidden and private schematics
-  (cli#273, cli#274).
-- `builder new schematic --role`, so an evaluation needs no hand edit of `project-builder.json`
-  (cli#269).
-- The skill `builder init` installs teaches agents to run `builder validate` and act on findings
-  and their fixes (cli#268).
-- `create` rejects an unknown or missing option at the call, with a message that names it.
-  Today a typo such as `content` for `template` fails with an unclassified error (sdk#306).
-- The `schema.json` input contract is published, so editors show that `label` is required
-  (sdk#307).
+- `builder remove` runs the teardown schematics of the library it removes.
+- A schematic that extends another, inheriting its schema and factory (architecture#237).
+- The remaining selection rules for installed libraries (cli#273) and for hidden and private
+  schematics (cli#274).
 
 ## Stage 5: External schematics (shipped)
 
@@ -150,8 +161,11 @@ when the Manifest and the Lock disagree. See
 [Add and remove libraries](/guides/add-and-remove-libraries/) and
 [Run a library once with `--fetch`](/guides/run-a-library-once/).
 
-Not available yet: the setup and teardown schematics of a library are not run by `builder add`,
-`builder remove` or `builder sync`.
+Since CLI v0.47.0, `builder sync` runs the pending setup schematics of the libraries, and
+`builder add` and `builder remove` run them through the same sync. Since CLI v0.48.0,
+`builder validate --fetch` checks a project with a library's evaluators without declaring it.
+
+Not available yet: `builder remove` does not run the teardown schematics of a library.
 
 ## Stage 6: Project Builder
 

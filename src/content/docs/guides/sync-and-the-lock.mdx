@@ -89,7 +89,7 @@ folder under your user cache directory). It installs nothing into the workspace:
 | `libraries` | Each external library: exact version, integrity, source, and `requiredBy` |
 | `dialects` | Each published dialect: exact version, integrity, source, and `declaredBy` |
 | `localDialects` | Each local dialect: its `path` and `conformance`, a `hash` of its folder, a hash per file in `files`, and `declaredBy`. The key appears only when the workspace has a local dialect |
-| `setups` | Empty here. Lifecycle setup schematics are not run yet |
+| `setups` | The lifecycle setup schematics already applied, by library and schematic, with the version for information. Empty here because no library declares a setup |
 
 `requiredBy` and `declaredBy` list who asked for the entry. In this workspace, `["."]` is the
 Manifest itself.
@@ -100,14 +100,35 @@ Run `builder sync` again without touching the Manifest. It exits with code 0 and
 `wrote project-builder-lock.json` again, but it resolves to the same versions, does not run the
 fixture, and leaves the Lock byte for byte the same.
 
+## Setup schematics
+
+A library can ship a lifecycle setup schematic, one with the role `setup` in any of its collections.
+From CLI v0.47.0, `builder sync` runs every setup the Lock does not record as applied. After it
+installs the closure, it runs them as the roots of one run, the deepest dependency first, each with
+only its schema defaults, and commits once. It prints one line per setup before the Lock line:
+
+```text
+setup @company/auth:setup applied at 1.0.0
+wrote project-builder-lock.json
+```
+
+On success the Lock records each setup under `setups` by library and schematic. The version is for
+information, so an upgrade of the library does not run its setup again. A setup of a library that
+leaves the closure is dropped from the Lock. A required setup input with no default fails with the
+usual missing-input error.
+
+With `--output=json`, the result gains `setups`, a list of `{ "library", "schematic", "version" }`,
+and leaves it out when no setup ran. If a setup fails, sync fails with `sync_setup_failed`, commits
+nothing and restores the Lock as it was. Teardown schematics are not run by anything.
+
 ## Install from the Lock
 
 ```sh
 builder sync --frozen
 ```
 
-`--frozen` installs what the Lock pins. It never resolves a range, never runs a fixture and never
-writes the Lock. With nothing changed, it exits with code 0 and prints
+`--frozen` installs what the Lock pins. It never resolves a range, never runs a fixture, never runs
+a setup and never writes the Lock. With nothing changed, it exits with code 0 and prints
 `installed what project-builder-lock.json pins`.
 
 This is the command for CI and for a fresh checkout. With an empty builder cache, it fetches the
@@ -190,6 +211,8 @@ Do not commit the builder cache. It lives outside the workspace.
 | Error code | Exit | Cause | Fix |
 | --- | --- | --- | --- |
 | `sync_lock_drift` | 3 | `builder sync --frozen` or `builder execute` after a change to what the Manifest resolves, or `builder sync --frozen` with no Lock | Run `builder sync` to resolve the Manifest and rewrite the Lock |
+| `sync_setup_pending` | 3 | `builder sync --frozen` while a library of the Lock has a setup the Lock does not record as applied | Run `builder sync` to run the pending setups and record them in the Lock |
+| `sync_setup_failed` | 3 | A library setup failed during `builder sync`. Nothing is written and the Lock records no setup of this sync | Fix the setup or the library, then run `builder sync` again |
 | `sync_local_dialect_changed` | 3 | `builder sync --frozen` after a local dialect's folder changed | Run `builder sync` to run the fixture again and rewrite the Lock |
 | `sync_library_own_sdk` | 3 | A library declares or brings its own copy of `@pbuilder/sdk` | Ask the library's author to name the SDK only as a peer dependency. See [Use and publish library schematics](/guides/library-schematics/#write-and-publish-a-library) |
 | `sync_dialect_fails_fixture` | 3 | A dialect fails its conformance fixture | Fix the dialect, or narrow the range of a published one. See the [published dialect errors](/guides/published-dialect/#errors-you-may-see) |

@@ -52,8 +52,9 @@ generador declara un título, los jobs que cubre y keywords opcionales, y la bú
 declaraciones antes de gastar ningún Dry Run.
 
 Los metadatos declarados y `builder describe` se publicaron con la CLI v0.21.0, y
-`builder selection shortlist` con la CLI v0.23.0. Lista los generadores locales que cubren los jobs
-de un objetivo. Consulta
+`builder selection shortlist` con la CLI v0.23.0. Lista los generadores que cubren los jobs de un
+objetivo, de las colecciones locales y, desde la CLI v0.45.0, de las bibliotecas que declara el
+Manifest. Consulta
 [`builder selection shortlist`](/es/reference/cli-commands/#builder-selection-shortlist) y
 [Metadatos de selección](/es/reference/project-builder-json/#metadatos-de-selección).
 
@@ -63,6 +64,26 @@ convierte una Cobertura en un Veredicto y Recomendaciones.
 
 ## Publicado recientemente
 
+- Una colección local puede llevar un `alias` (CLI v0.50.0). El alias agrega un nombre y nunca
+  reemplaza el de la colección, así que una colección se puede renombrar sin romper los nombres en
+  uso, y un nombre largo puede tener uno corto. Una vez publicada la biblioteca,
+  `<library>/<alias>:<schematic>` llega a la colección desde fuera. La colección `default` no admite
+  alias.
+- `builder validate <name>:` ejecuta todos los evaluadores de una colección local o de una
+  biblioteca (CLI v0.49.0). Consulta
+  [Ejecuta los evaluadores de un grupo](/es/guides/validate/#ejecuta-los-evaluadores-de-un-grupo).
+- `builder validate --fetch` comprueba un proyecto con los evaluadores de una biblioteca que el
+  Manifest no declara (CLI v0.48.0). Consulta
+  [Comprobar un proyecto con los evaluadores de una biblioteca](/es/guides/run-a-library-once/#comprobar-un-proyecto-con-los-evaluadores-de-una-biblioteca).
+- `builder sync` ejecuta los schematics de setup pendientes de las bibliotecas en un solo Run y
+  registra cada uno en el Lock, así que una actualización no lo vuelve a ejecutar (CLI v0.47.0).
+  `builder sync --frozen` falla con `sync_setup_pending` cuando hay un setup pendiente.
+- `builder validate` sin argumento posicional ejecuta también los evaluadores de las bibliotecas
+  declaradas, y falla con `validate_no_evaluators` cuando no hay ninguno que ejecutar
+  (CLI v0.44.0). Omite los evaluadores marcados como `hidden` o `private` (CLI v0.46.0). Consulta
+  [Ejecuta todas las evaluaciones](/es/guides/validate/#ejecuta-todas-las-evaluaciones).
+- `builder info` y `builder selection shortlist` listan las colecciones de las bibliotecas que
+  declara el Manifest, leídas del Lock y de la caché (CLI v0.45.0).
 - `builder add` y `builder remove` (CLI v0.42.0). `builder add` declara una biblioteca en
   `externals`, comprobada contra los nombres que el Manifest ya usa, y ejecuta `builder sync`; ambos
   devuelven el Manifest a como estaba cuando el sync falla. Consulta
@@ -133,17 +154,10 @@ convierte una Cobertura en un Veredicto y Recomendaciones.
 
 Trabajo planificado o en curso que todavía no está en una versión publicada:
 
-- La selección lee las colecciones de las bibliotecas instaladas, y los schematics ocultos y
-  privados (cli#273, cli#274).
-- `builder new schematic --role`, para que una evaluación no necesite editar
-  `project-builder.json` a mano (cli#269).
-- El skill que instala `builder init` enseña a los agentes a ejecutar `builder validate` y actuar
-  según los hallazgos y sus fixes (cli#268).
-- `create` rechaza una opción desconocida o que falta en la propia llamada, con un mensaje que la
-  nombra. Hoy un error de escritura como `content` en lugar de `template` falla con un error sin
-  clasificar (sdk#306).
-- Se publica el contrato de entradas de `schema.json`, para que los editores muestren que `label`
-  es obligatorio (sdk#307).
+- `builder remove` ejecuta los schematics de teardown de la biblioteca que quita.
+- Un schematic que extiende a otro y hereda su schema y su factory (architecture#237).
+- Las reglas de selección que faltan para las bibliotecas instaladas (cli#273) y para los
+  schematics ocultos y privados (cli#274).
 
 ## Etapa 5: Schematics externos (publicada)
 
@@ -163,8 +177,13 @@ cuando el Manifest y el Lock no coinciden. Consulta
 [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/) y
 [Ejecutar una biblioteca una vez con `--fetch`](/es/guides/run-a-library-once/).
 
-Todavía no están disponibles: los schematics de setup y teardown de una biblioteca no se ejecutan
-con `builder add`, `builder remove` ni `builder sync`.
+Desde la CLI v0.47.0, `builder sync` ejecuta los schematics de setup pendientes de las bibliotecas,
+y `builder add` y `builder remove` los ejecutan a través del mismo sync. Desde la CLI v0.48.0,
+`builder validate --fetch` comprueba un proyecto con los evaluadores de una biblioteca sin
+declararla.
+
+Todavía no está disponible: `builder remove` no ejecuta los schematics de teardown de una
+biblioteca.
 
 ## Etapa 6: Project Builder
 

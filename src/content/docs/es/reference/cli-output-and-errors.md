@@ -333,7 +333,7 @@ Una ejecución que falla con `engine_native_developer_fault` y una nota sobre un
 | Código | Salida | Mensaje | Remedio |
 |---|---|---|---|
 | `info_ambiguous_registration` | 2 | registration is ambiguous | Note: resuelve la colección a un único modo de registro |
-| `info_collection_not_found` | 2 | collection not found in project-builder.json | Note: verifica en `project-builder.json` el nombre de la colección registrada |
+| `info_collection_not_found` | 2 | collection not found in project-builder.json | Note: verifica en `project-builder.json` el nombre de la colección registrada. Si es una biblioteca declarada que no está instalada, ejecuta `builder sync` |
 | `info_invalid_factory_pointer` | 3 | schematic's factory pointer is empty or missing | Note: edita el factory de `collection.json` a `<module>#<export>` |
 | `info_invalid_factory_pointer` (`path_escapes_manifest_root`) | 3 | schematic's registered path, factory module, or schema.json resolves outside the named manifest root | Note: mantén cada ruta registrada dentro de la raíz del manifiesto |
 | `info_collection_definition_invalid` | 3 | collection definition not found | Fix: verifica que `collection.json` exista en la ruta registrada |
@@ -390,6 +390,8 @@ CLI v0.23.0 o posterior.
 | `sync_integrity_mismatch` | 3 | el registro sirve bytes distintos de los que fija el Lock | Note: revisa el registro del que viene el paquete; ejecuta `builder sync` solo si esperabas los bytes nuevos |
 | `sync_library_own_sdk` | 3 | una biblioteca trae su propia copia del SDK: `the library "<name>" at version <v> fails the sync as bringing its own copy of the SDK` | Note: pide al autor de la biblioteca que nombre `@pbuilder/sdk` solo como peer dependency |
 | `sync_lock_drift` | 3 | el Manifest y el Lock no coinciden | Fix: ejecuta `builder sync` para resolver el Manifest y reescribir `project-builder-lock.json` |
+| `sync_setup_pending` | 3 | the Lock is incomplete: a setup is still pending | Fix: ejecuta `builder sync` para ejecutar los setups pendientes y registrarlos en `project-builder-lock.json` |
+| `sync_setup_failed` | 3 | a library setup failed | Note: no se escribió nada y el Lock no registra ningún setup de este sync; corrige el setup o la biblioteca y vuelve a ejecutar `builder sync` |
 | `sync_lock_write_failed` | 3 | no se pudo escribir project-builder-lock.json | Fix: comprueba que puedes escribir `project-builder-lock.json` junto a `project-builder.json` |
 | `sync_package_invalid` | 3 | un paquete del cierre trae metadatos que sync no puede usar | Note: pide al autor del paquete que corrija su `package.json` o `project-builder.json` |
 | `sync_sdk_not_required` | 3 | nada en el workspace ni en su cierre requiere el SDK, así que el Lock no tiene un SDK que fijar | Fix: declara `@pbuilder/sdk` en el `package.json` del workspace, o define `sdk.version` en `project-builder.json` |

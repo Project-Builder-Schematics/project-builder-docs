@@ -89,6 +89,18 @@ A schematic container maps schematic names to their directories. `builder new sc
 }
 ```
 
+A local collection may declare one `alias`, a string, next to its `path` or among its schematics. From CLI v0.50.0 it stands for the collection name wherever a name is accepted and never replaces it, so you can rename a collection without breaking the names in use, or give a long name a short one. Once the library is published, `<library>/<alias>:<schematic>` addresses the collection from outside, and an invoke inside the library may name its own collection by name or by alias.
+
+```json
+{
+  "collections": {
+    "web": { "path": "./libs/web/collection.json", "alias": "app" }
+  }
+}
+```
+
+An alias equal to another name (a local collection, an external, an alias or a `<library>/<collection>`) is refused with `invalid_input`, by the same check as the alias of an external. The collection `default` takes no alias: `invalid_input` with `the collection "default" takes no alias; remove its alias, since the library's name already addresses it once published`. [`builder info`](/reference/cli-commands/#builder-info) shows `web (alias: app)`. A schematic named `alias` stays a schematic, because a schematic entry is always an object.
+
 Inside a schematic container, the key `schematics` is reserved for inline registrations (`{ "schematics": { "<name>": { "factory": "<module>#<export>" } } }`). `builder execute` rejects a schematic registered only inline with `execute_unsupported_registration`, and a name registered both ways with `execute_ambiguous_registration`. See [CLI output and errors](/reference/cli-output-and-errors/).
 
 All paths are relative to the workspace and must stay inside it.
@@ -178,7 +190,7 @@ Jobs and keywords are compared after lowercasing, trimming and collapsing whites
 |---|---|---|
 | `registry` | string | The ecosystem id. `npm` is the one `builder sync` reads. For `npm`, the registry URL and credentials come from the npm configuration: the `npm_config_*` environment variables (including `npm_config_@scope:registry`), then the project `.npmrc` next to the Manifest, then the user `.npmrc`, then the global npmrc, else `https://registry.npmjs.org`. A credential is sent only to URLs under its host and never reaches the Lock or any message |
 | `range` | string | The version range the workspace accepts. Sync takes the lowest version that satisfies it and every other requirement in the closure |
-| `alias` | string | Optional. A second name that addresses the library's default collection, and `<alias>/<collection>` its others. It adds a name and never replaces the package name. Only externals take an alias. An alias that equals another addressable name is refused with `invalid_input` |
+| `alias` | string | Optional. A second name that addresses the library's default collection, and `<alias>/<collection>` its others. It adds a name and never replaces the package name. A local collection has its own [`alias`](#collections). An alias that equals another addressable name is refused with `invalid_input` |
 
 An external that holds `exclude` is refused. A library's name, or its alias, addresses its default collection: `@company/auth:login`, or `ui:button`. See [Use and publish library schematics](/guides/library-schematics/#run-a-library-schematic) for the addresses, and [Sync and the Lock](/guides/sync-and-the-lock/) for the Lock.
 
