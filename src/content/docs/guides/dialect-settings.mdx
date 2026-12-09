@@ -1,0 +1,262 @@
+---
+title: Configure how a dialect reads your files
+description: Set dialect settings such as the JSX mode of TypeScript or the YAML version in project-builder.json, a collection or a schematic, learn how the levels combine for each file, and fix the errors the CLI raises.
+sidebar:
+  order: 14
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+A dialect is the library a schematic uses to read and edit one kind of file, such as TypeScript or
+YAML. By default a dialect reads every file the same way. A dialect setting changes how it reads
+a file, so that a schematic sees the file the way your toolchain does. A setting never changes
+what a schematic generates, and it never changes how the dialect prints: an unedited file still
+prints byte for byte.
+
+## When to use a setting
+
+Leave the settings alone when the defaults match your files. Write one when a dialect would
+otherwise read a file differently from your toolchain. Two examples:
+
+- A workspace compiles TSX with `"jsx": "react-jsx"`. Set `jsx` to `react-jsx` so a schematic that
+  edits `.tsx` files reads them the same way.
+- A YAML file holds `enabled: yes`. Under YAML 1.1 the dialect reads the value as `true`. Under
+  YAML 1.2, the default, it reads the string `"yes"`. Set `version` to `1.1` when your files
+  follow 1.1.
+
+A Manifest that sets no setting behaves as it did before: every dialect uses its defaults.
+
+## Where settings go
+
+A setting sits under the name of a dialect, in an object called `dialects`. The key is the name of
+the dialect, such as `typescript`, `yaml` or `css`, never the name of the library behind it.
+
+| Level | Where | What it takes |
+|---|---|---|
+| Workspace | `settings.dialects` in `project-builder.json` | every setting |
+| Override | an entry of `settings.overrides` in `project-builder.json` | every setting, for the files it lists |
+| Collection definition | `settings.dialects` in the `collection.json` of a collection, or the `settings` key of a collection the Manifest defines itself | the settings that do not name a workspace file |
+| Schematic | `settings.dialects` in the entry of the schematic | the settings that do not name a workspace file |
+
+`settings.overrides` is an ordered list of `{ files, dialects }` and exists only in the workspace
+Manifest. `files` is a list of workspace-relative patterns.
+
+### Minimal working example
+
+This Manifest reads every TypeScript file with `jsx` set to `preserve`, and the files under
+`apps/web/` with `react-jsx`:
+
+```json title="project-builder.json"
+{
+  "version": "1",
+  "collections": { "app": { "path": "./libs/app/collection.json" } },
+  "settings": {
+    "dialects": {
+      "typescript": { "jsx": "preserve", "tsconfig": "tsconfig.json" }
+    },
+    "overrides": [
+      {
+        "files": ["apps/web/**"],
+        "dialects": { "typescript": { "jsx": "react-jsx" } }
+      }
+    ]
+  }
+}
+```
+
+A Collection definition can give its schematics a default, and one schematic can change it:
+
+```json title="libs/app/collection.json"
+{
+  "version": 1,
+  "settings": { "dialects": { "typescript": { "target": "es2020" } } },
+  "schematics": {
+    "add-page": {
+      "factory": "./add-page/factory.ts#default",
+      "settings": { "dialects": { "typescript": { "target": "es2022" } } }
+    }
+  }
+}
+```
+
+A collection that the Manifest defines itself, with path-mode entries, writes its settings under a
+`settings` key next to its schematics:
+
+```json title="project-builder.json"
+{
+  "collections": {
+    "app": {
+      "settings": { "dialects": { "typescript": { "jsx": "react" } } },
+      "add-page": { "path": "./schematics/add-page" }
+    }
+  }
+}
+```
+
+### Check it
+
+Run the check without running a schematic:
+
+```sh
+builder validate
+```
+
+The CLI reads every level before a Run starts, in `builder execute`, `builder validate` and
+`builder new schematic`. When every setting is valid, the command raises no `invalid_input`
+error and a Run can start. A setting that cannot apply stops the command before anything is
+written (see [Errors](#errors)).
+
+## How the levels combine
+
+For each file a schematic opens, the SDK resolves every setting of the file's dialect in this
+order, from the lowest priority to the highest. Each step wins over the one before it:
+
+1. the default the dialect declares;
+2. the value read from the file a setting such as `tsconfig` names;
+3. `settings.dialects` of the workspace Manifest;
+4. each entry of `settings.overrides` whose `files` match the file, in the order of the list;
+5. `settings.dialects` of the Collection definition of the schematic's collection;
+6. `settings.dialects` of the schematic entry.
+
+Levels merge key by key. A level that sets `jsx` leaves a `target` set below it as it was, and a
+key that no level sets keeps the default of the dialect. Each schematic resolves its own settings:
+a schematic that sets a key does not change the settings of the other schematics of its
+collection. The order of the `overrides` list decides, not how narrow the patterns are: the later
+override wins for each key. An override that matches no file is neither an error nor a warning.
+
+A setting such as `jsx` that is also set at any level wins over the value read from the
+`tsconfig` file.
+
+### Worked example
+
+The workspace Manifest sets `jsx` to `preserve` and `target` to `es2022`, with an override for
+`apps/**` that sets `jsx` to `react`. The collection `app` sets `target` to `es2020`. The schematic
+`add-page` sets nothing.
+
+| File opened by `app:add-page` | `jsx` | `target` |
+|---|---|---|
+| `src/a.tsx` | `preserve` (workspace) | `es2020` (collection wins over workspace) |
+| `apps/web/a.tsx` | `react` (override wins over workspace) | `es2020` (collection) |
+
+If `add-page` also set `jsx` to `react-jsx`, both files would read with `react-jsx`, because the
+schematic entry is the last step. The schematic `app:add-route`, which sets nothing, would keep
+the table above.
+
+## Built-in settings
+
+| Dialect | Setting | Values | Default | Level |
+|---|---|---|---|---|
+| `typescript` | `jsx` | `preserve`, `react`, `react-native`, `react-jsx`, `react-jsxdev` | `preserve` | any |
+| `typescript` | `target` | `es5`, `es2015` to `es2025`, `esnext` | `esnext` | any |
+| `typescript` | `tsconfig` | a path to a file of the workspace | none | workspace and override only |
+| `yaml` | `version` | `1.1`, `1.2` | `1.2` | any |
+
+The dialects `css`, `json`, `msbuild` and `csharp` declare no setting. Only a base dialect takes
+settings: `react`, `angular` and `nestjs` are built on `typescript` and read with its settings,
+which you write under the name `typescript` even for a file one of them edits.
+
+`tsconfig` names a file of the workspace. The TypeScript dialect takes `jsx` and `target` from its
+`compilerOptions`, following relative `extends` paths inside the workspace, and any value set at
+another level wins over them. Only the workspace Manifest and its overrides can set it, because
+the path belongs to one workspace and another workspace may install a collection.
+
+## Settings and libraries
+
+- A library's collection settings travel with it. The `settings.dialects` in the Collection
+  definitions of a library ship in its package and apply above the settings of the consumer's
+  workspace Manifest and overrides.
+- A library's own workspace settings are ignored. If the Manifest inside a published package
+  still holds `settings.dialects` or `settings.overrides`, the CLI does not stop the consumer. It
+  uses the consumer's settings and raises one `warn_library_workspace_setting` for each library
+  and key, such as `settings.dialects.typescript.tsconfig` or `settings.overrides`.
+- Publishing drops `settings.dialects` and `settings.overrides` from the package Manifest and
+  keeps the settings of the Collection definitions. A package built that way raises no warning.
+  This needs SDK 0.32.2 or later for `pbuilder-build`, which the npm release 0.32.4 includes.
+- A child schematic of a library reads with the workspace settings and overrides of the workspace
+  that runs it, and with the settings of its own library's collection and schematic entry.
+
+## Settings for a dialect you wrote
+
+A dialect declared in `dialects`, local or published, can declare its own settings. You declare
+them in `defineDialect`, with the allowed `values` or a `type`, a `default`, and whether the
+setting names a workspace file. The schema is the whole list of settings a workspace can set under
+that dialect. [Authoring a dialect](https://github.com/Project-Builder-Schematics/project-builder-sdk/blob/main/docs/guides/authoring-a-dialect.md)
+in the SDK repository explains how to write it. To write a dialect, see
+[Write a local dialect](/guides/local-dialect/) and [Publish and use a dialect package](/guides/published-dialect/).
+
+The CLI cannot run the TypeScript that declares the schema, so `builder sync` asks the SDK runner
+to load the dialect, without running any factory, and records the schema in the Lock:
+`dialects.<name>.settings` for a published dialect and `localDialects.<name>.settings` for a local
+one. Each setting records its allowed `values` or its `type`, its `default` and whether it names a
+workspace file. The checks before a Run read the Lock and start no runner.
+
+- A dialect that declares no schema is recorded with no settings, and a setting under it is
+  refused.
+- A local dialect whose folder changed has a new hash, so the next `builder sync` reads its
+  schema again.
+- A setting is valid only if the version of the dialect that the Lock pins declares it.
+
+## Errors
+
+A refusal from the checks above is an `invalid_input` error whose message names the level, the
+dialect and the setting. No Run starts and nothing is written. The same check runs in
+`builder execute`, `builder validate` and `builder new schematic`. `builder new` skips the checks
+that read workspace files and the SDK version floor, because it starts no Run.
+
+| What the CLI refuses | What the message names | How to fix it |
+|---|---|---|
+| a key under `settings.dialects` that names no dialect | the key, and the known dialects: those of the SDK and those declared in `dialects` | fix the spelling, or declare the dialect in `dialects` |
+| a setting the dialect does not declare | the dialect and the setting, and the settings the dialect does declare | use one of those, or remove the setting |
+| a value outside the allowed values | the setting and the allowed values | pick one of them |
+| a reading setting under `react`, `angular` or `nestjs` | the base dialect, `typescript`, that takes the setting | write it under `typescript` |
+| a setting under a dialect that declares no schema | that the dialect takes no settings | remove the setting, or add a schema to the dialect |
+| `tsconfig` in a Collection definition or a schematic entry | that the setting belongs to the workspace Manifest | write it in `settings.dialects` or in an override of `project-builder.json` |
+| `settings.overrides` in a Collection definition or a schematic entry | that overrides belong to the workspace Manifest | move it to `project-builder.json` |
+| `autoInstall`, `conflictPolicy`, `depValidation`, `schematicCollections` or `schematicsRoot` in a Collection definition or a schematic entry | the key and the level that takes it, the workspace Manifest | move the key to `project-builder.json` |
+| an override with no `files`, an empty pattern, an absolute pattern or a pattern that leaves the workspace | the override by its position, counted from 1 | write relative patterns inside the workspace |
+| a `tsconfig` path that is absolute, leaves the workspace, does not exist or does not parse | the path as the Manifest wrote it | write a workspace-relative path to a file that exists |
+| a `tsconfig` file whose relative `extends` points at a missing file | the missing `extends` and the file that reaches it | restore the file or fix the `extends` |
+| a setting while the SDK is older than 0.31.0 | the setting and the version 0.31.0 | upgrade the SDK |
+| a setting under an author-defined dialect while the SDK is older than 0.32.0 | the dialect and the version 0.32.0 | upgrade the SDK |
+| a setting that the pinned version of a dialect no longer declares, in `builder sync` or `builder execute` | the setting, the dialect and the version | use a version that declares it, or remove the setting |
+
+One more error comes from `builder sync`:
+
+| Error code | Meaning |
+|---|---|
+| `sync_dialect_describe_failed` | The runner could not load or describe an author-defined dialect. The message shows the runner's own line, and no Lock is written. |
+
+<Aside type="note">
+A setting is never ignored silently: a Run that would hand a setting to an SDK that cannot take it
+is refused before it starts.
+</Aside>
+
+## Limits and versions
+
+- Only settings that change how a file is read exist. A setting that would change how a dialect
+  prints, or an option of the AST library itself, is not declared by any dialect and is refused
+  like any other undeclared setting.
+- A factory cannot set or change dialect settings. They come from the Manifest, the collection
+  and the schematic entry.
+- The CLI reads a `tsconfig` file as JSON with comments and trailing commas and follows each
+  relative `extends` up to 16 levels, checking that each target exists. It does not evaluate the
+  compiler options. An `extends` that names a package, such as `@tsconfig/node20/tsconfig.json`,
+  is not read.
+- The `jsx` setting is passed to the compiler options of the file's project and does not change
+  which files parse. The `target` setting does: an identifier that needs a newer target fails the
+  parse under `es5`.
+- A value in a `tsconfig` file that the table above does not allow, such as `"target": "es3"`,
+  is ignored and the default stands.
+- `.inspect()` and `.modify()` hand you the AST library object of the dialect, built with the
+  resolved settings of that file. A schematic that uses them is tied to the library version the
+  dialect wraps.
+
+| SDK version | What it adds |
+|---|---|
+| older than 0.31.0 | A Manifest that sets no setting keeps working. Any setting, at any level, is refused before the Run starts. |
+| 0.31.0 | Settings of the SDK's dialects reach the runner. |
+| 0.32.0 | `builder sync` reads the settings schema of an author-defined dialect and records it in the Lock. |
+| 0.32.2 | Publishing removes `settings.dialects` and `settings.overrides` from the package Manifest. |
+
+Dialect settings need CLI v0.53.1 or later for everything on this page. For the settings
+of each dialect, see the reference pages in [Dialects](/reference/dialects/typescript/).

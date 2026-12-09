@@ -357,6 +357,10 @@ These checks make sure the dialect code that runs is the code the Lock pins. The
 security boundary.
 </Aside>
 
+## Dialect settings
+
+A dialect you wrote can declare settings, such as an option that changes how it reads a file. Workspaces set them in `project-builder.json`, and `builder sync` records the schema in the Lock. See [Configure how a dialect reads your files](/guides/dialect-settings/).
+
 ## Errors you may see
 
 Each of these stops the sync or the run before it writes anything.

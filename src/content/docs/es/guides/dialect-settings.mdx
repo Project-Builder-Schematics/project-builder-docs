@@ -1,0 +1,269 @@
+---
+title: Configurar cómo un dialecto lee tus archivos
+description: Define ajustes de dialecto como el modo JSX de TypeScript o la versión de YAML en project-builder.json, en una colección o en un schematic, aprende cómo se combinan los niveles para cada archivo y corrige los errores que muestra la CLI.
+sidebar:
+  order: 14
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Un dialecto es la biblioteca que usa un schematic para leer y editar un tipo de archivo, como
+TypeScript o YAML. Por defecto, un dialecto lee todos los archivos de la misma manera. Un ajuste de
+dialecto cambia cómo lee un archivo, de modo que el schematic lo vea como lo ve tu toolchain. Un
+ajuste nunca cambia lo que genera un schematic ni cómo imprime el dialecto: un archivo sin editar
+se imprime byte por byte igual.
+
+## Cuándo usar un ajuste
+
+Deja los ajustes como están cuando los valores por defecto coinciden con tus archivos. Escribe uno
+cuando un dialecto leería un archivo de forma distinta a tu toolchain. Dos ejemplos:
+
+- Un workspace compila TSX con `"jsx": "react-jsx"`. Define `jsx` como `react-jsx` para que un
+  schematic que edita archivos `.tsx` los lea igual.
+- Un archivo YAML contiene `enabled: yes`. Con YAML 1.1 el dialecto lee el valor como `true`. Con
+  YAML 1.2, el valor por defecto, lee la cadena `"yes"`. Define `version` como `1.1` cuando tus
+  archivos siguen 1.1.
+
+Un Manifest sin ajustes se comporta como antes: cada dialecto usa sus valores por defecto.
+
+## Dónde van los ajustes
+
+Un ajuste va bajo el nombre de un dialecto, dentro de un objeto llamado `dialects`. La clave es el
+nombre del dialecto, como `typescript`, `yaml` o `css`, nunca el nombre de la biblioteca que hay
+detrás.
+
+| Nivel | Dónde | Qué acepta |
+|---|---|---|
+| Workspace | `settings.dialects` en `project-builder.json` | todos los ajustes |
+| Override | una entrada de `settings.overrides` en `project-builder.json` | todos los ajustes, para los archivos que lista |
+| Definición de colección | `settings.dialects` en el `collection.json` de una colección, o la clave `settings` de una colección que define el propio Manifest | los ajustes que no nombran un archivo del workspace |
+| Schematic | `settings.dialects` en la entrada del schematic | los ajustes que no nombran un archivo del workspace |
+
+`settings.overrides` es una lista ordenada de `{ files, dialects }` y existe solo en el Manifest
+del workspace. `files` es una lista de patrones relativos al workspace.
+
+### Ejemplo mínimo
+
+Este Manifest lee todos los archivos TypeScript con `jsx` en `preserve`, y los archivos bajo
+`apps/web/` con `react-jsx`:
+
+```json title="project-builder.json"
+{
+  "version": "1",
+  "collections": { "app": { "path": "./libs/app/collection.json" } },
+  "settings": {
+    "dialects": {
+      "typescript": { "jsx": "preserve", "tsconfig": "tsconfig.json" }
+    },
+    "overrides": [
+      {
+        "files": ["apps/web/**"],
+        "dialects": { "typescript": { "jsx": "react-jsx" } }
+      }
+    ]
+  }
+}
+```
+
+Una definición de colección puede dar un valor por defecto a sus schematics, y un schematic puede
+cambiarlo:
+
+```json title="libs/app/collection.json"
+{
+  "version": 1,
+  "settings": { "dialects": { "typescript": { "target": "es2020" } } },
+  "schematics": {
+    "add-page": {
+      "factory": "./add-page/factory.ts#default",
+      "settings": { "dialects": { "typescript": { "target": "es2022" } } }
+    }
+  }
+}
+```
+
+Una colección que define el propio Manifest, con entradas en modo path, escribe sus ajustes bajo
+una clave `settings` junto a sus schematics:
+
+```json title="project-builder.json"
+{
+  "collections": {
+    "app": {
+      "settings": { "dialects": { "typescript": { "jsx": "react" } } },
+      "add-page": { "path": "./schematics/add-page" }
+    }
+  }
+}
+```
+
+### Compruébalo
+
+Ejecuta la comprobación sin correr ningún schematic:
+
+```sh
+builder validate
+```
+
+La CLI lee todos los niveles antes de que empiece una Run, en `builder execute`,
+`builder validate` y `builder new schematic`. Cuando todos los ajustes son válidos, el comando no
+muestra ningún error `invalid_input` y una Run puede empezar. Un ajuste que no se puede aplicar
+detiene el comando antes de escribir nada (consulta [Errores](#errores)).
+
+## Cómo se combinan los niveles
+
+Para cada archivo que abre un schematic, el SDK resuelve cada ajuste del dialecto del archivo en
+este orden, de menor a mayor prioridad. Cada paso gana sobre el anterior:
+
+1. el valor por defecto que declara el dialecto;
+2. el valor leído del archivo que nombra un ajuste como `tsconfig`;
+3. `settings.dialects` del Manifest del workspace;
+4. cada entrada de `settings.overrides` cuyos `files` coinciden con el archivo, en el orden de la
+   lista;
+5. `settings.dialects` de la definición de la colección del schematic;
+6. `settings.dialects` de la entrada del schematic.
+
+Los niveles se combinan clave por clave. Un nivel que define `jsx` deja intacto un `target`
+definido más abajo, y una clave que ningún nivel define conserva el valor por defecto del
+dialecto. Cada schematic resuelve sus propios ajustes: un schematic que define una clave no cambia
+los ajustes de los demás schematics de su colección. Decide el orden de la lista `overrides`, no
+lo estrecho que sea el patrón: el override posterior gana en cada clave. Un override que no
+coincide con ningún archivo no es un error ni una advertencia.
+
+Un ajuste como `jsx` que también está definido en cualquier nivel gana sobre el valor leído del
+archivo `tsconfig`.
+
+### Ejemplo resuelto
+
+El Manifest del workspace define `jsx` como `preserve` y `target` como `es2022`, con un override
+para `apps/**` que define `jsx` como `react`. La colección `app` define `target` como `es2020`. El
+schematic `add-page` no define nada.
+
+| Archivo que abre `app:add-page` | `jsx` | `target` |
+|---|---|---|
+| `src/a.tsx` | `preserve` (workspace) | `es2020` (la colección gana al workspace) |
+| `apps/web/a.tsx` | `react` (el override gana al workspace) | `es2020` (colección) |
+
+Si `add-page` también definiera `jsx` como `react-jsx`, ambos archivos se leerían con `react-jsx`,
+porque la entrada del schematic es el último paso. El schematic `app:add-route`, que no define
+nada, conservaría la tabla anterior.
+
+## Ajustes incluidos
+
+| Dialecto | Ajuste | Valores | Por defecto | Nivel |
+|---|---|---|---|---|
+| `typescript` | `jsx` | `preserve`, `react`, `react-native`, `react-jsx`, `react-jsxdev` | `preserve` | cualquiera |
+| `typescript` | `target` | `es5`, `es2015` a `es2025`, `esnext` | `esnext` | cualquiera |
+| `typescript` | `tsconfig` | una ruta a un archivo del workspace | ninguno | solo workspace y override |
+| `yaml` | `version` | `1.1`, `1.2` | `1.2` | cualquiera |
+
+Los dialectos `css`, `json`, `msbuild` y `csharp` no declaran ningún ajuste. Solo un dialecto base
+acepta ajustes: `react`, `angular` y `nestjs` están construidos sobre `typescript` y leen con sus
+ajustes, que escribes bajo el nombre `typescript` incluso para un archivo que edita uno de ellos.
+
+`tsconfig` nombra un archivo del workspace. El dialecto de TypeScript toma `jsx` y `target` de sus
+`compilerOptions`, siguiendo las rutas `extends` relativas dentro del workspace, y cualquier valor
+definido en otro nivel gana sobre ellos. Solo el Manifest del workspace y sus overrides pueden
+definirlo, porque la ruta pertenece a un workspace y otro workspace puede instalar una colección.
+
+## Ajustes y bibliotecas
+
+- Los ajustes de colección de una biblioteca viajan con ella. Los `settings.dialects` de las
+  definiciones de colección de una biblioteca se publican en su paquete y se aplican por encima de
+  los ajustes y overrides del Manifest del workspace que la consume.
+- Los ajustes de workspace de la propia biblioteca se ignoran. Si el Manifest dentro de un paquete
+  publicado aún contiene `settings.dialects` o `settings.overrides`, la CLI no detiene al
+  consumidor. Usa los ajustes del consumidor y muestra una `warn_library_workspace_setting` por
+  cada biblioteca y clave, como `settings.dialects.typescript.tsconfig` o `settings.overrides`.
+- Al publicar se eliminan `settings.dialects` y `settings.overrides` del Manifest del paquete y se
+  conservan los ajustes de las definiciones de colección. Un paquete construido así no muestra la
+  advertencia. Esto requiere SDK 0.32.2 o posterior para `pbuilder-build`, que incluye la versión
+  0.32.4 de npm.
+- Un schematic hijo de una biblioteca lee con los ajustes y overrides del workspace que lo
+  ejecuta, y con los ajustes de la colección y de la entrada de schematic de su propia biblioteca.
+
+## Ajustes para un dialecto que escribiste
+
+Un dialecto declarado en `dialects`, local o publicado, puede declarar sus propios ajustes. Los
+declaras en `defineDialect`, con los `values` permitidos o un `type`, un `default` y si el ajuste
+nombra un archivo del workspace. El esquema es la lista completa de ajustes que un workspace puede
+definir bajo ese dialecto. [Authoring a dialect](https://github.com/Project-Builder-Schematics/project-builder-sdk/blob/main/docs/guides/authoring-a-dialect.md)
+en el repositorio del SDK explica cómo escribirlo (en inglés). Para escribir un dialecto, consulta
+[Escribir un dialecto local](/es/guides/local-dialect/) y
+[Publicar y usar un paquete de dialecto](/es/guides/published-dialect/).
+
+La CLI no puede ejecutar el TypeScript que declara el esquema, así que `builder sync` le pide al
+runner del SDK que cargue el dialecto, sin ejecutar ningún factory, y registra el esquema en el
+Lock: `dialects.<name>.settings` para un dialecto publicado y `localDialects.<name>.settings` para
+uno local. Cada ajuste registra sus `values` permitidos o su `type`, su `default` y si nombra un
+archivo del workspace. Las comprobaciones previas a una Run leen el Lock y no arrancan ningún
+runner.
+
+- Un dialecto que no declara esquema se registra sin ajustes, y un ajuste bajo él se rechaza.
+- Un dialecto local cuya carpeta cambió tiene un hash nuevo, así que el siguiente `builder sync`
+  vuelve a leer su esquema.
+- Un ajuste es válido solo si la versión del dialecto que fija el Lock lo declara.
+
+## Errores
+
+Un rechazo de las comprobaciones anteriores es un error `invalid_input` cuyo mensaje nombra el
+nivel, el dialecto y el ajuste. No empieza ninguna Run y no se escribe nada. La misma comprobación
+se ejecuta en `builder execute`, `builder validate` y `builder new schematic`. `builder new` omite
+las comprobaciones que leen archivos del workspace y el mínimo de versión del SDK, porque no
+inicia ninguna Run.
+
+| Qué rechaza la CLI | Qué nombra el mensaje | Cómo corregirlo |
+|---|---|---|
+| una clave bajo `settings.dialects` que no nombra ningún dialecto | la clave y los dialectos conocidos: los del SDK y los declarados en `dialects` | corrige la ortografía, o declara el dialecto en `dialects` |
+| un ajuste que el dialecto no declara | el dialecto y el ajuste, y los ajustes que el dialecto sí declara | usa uno de ellos, o quita el ajuste |
+| un valor fuera de los valores permitidos | el ajuste y los valores permitidos | elige uno de ellos |
+| un ajuste de lectura bajo `react`, `angular` o `nestjs` | el dialecto base, `typescript`, que acepta el ajuste | escríbelo bajo `typescript` |
+| un ajuste bajo un dialecto que no declara esquema | que el dialecto no acepta ajustes | quita el ajuste, o añade un esquema al dialecto |
+| `tsconfig` en una definición de colección o en una entrada de schematic | que el ajuste pertenece al Manifest del workspace | escríbelo en `settings.dialects` o en un override de `project-builder.json` |
+| `settings.overrides` en una definición de colección o en una entrada de schematic | que los overrides pertenecen al Manifest del workspace | muévelo a `project-builder.json` |
+| `autoInstall`, `conflictPolicy`, `depValidation`, `schematicCollections` o `schematicsRoot` en una definición de colección o en una entrada de schematic | la clave y el nivel que la acepta, el Manifest del workspace | mueve la clave a `project-builder.json` |
+| un override sin `files`, con un patrón vacío, un patrón absoluto o un patrón que sale del workspace | el override por su posición, contada desde 1 | escribe patrones relativos dentro del workspace |
+| una ruta `tsconfig` absoluta, que sale del workspace, que no existe o que no se puede analizar | la ruta tal como la escribió el Manifest | escribe una ruta relativa al workspace hacia un archivo que exista |
+| un archivo `tsconfig` cuyo `extends` relativo apunta a un archivo que falta | el `extends` que falta y el archivo que llega a él | restaura el archivo o corrige el `extends` |
+| un ajuste mientras el SDK es anterior a 0.31.0 | el ajuste y la versión 0.31.0 | actualiza el SDK |
+| un ajuste bajo un dialecto definido por un autor mientras el SDK es anterior a 0.32.0 | el dialecto y la versión 0.32.0 | actualiza el SDK |
+| un ajuste que la versión fijada de un dialecto ya no declara, en `builder sync` o `builder execute` | el ajuste, el dialecto y la versión | usa una versión que lo declare, o quita el ajuste |
+
+`builder sync` produce un error más:
+
+| Código de error | Significado |
+|---|---|
+| `sync_dialect_describe_failed` | El runner no pudo cargar o describir un dialecto definido por un autor. El mensaje muestra la línea del propio runner y no se escribe ningún Lock. |
+
+<Aside type="note">
+Un ajuste nunca se ignora en silencio: una Run que entregaría un ajuste a un SDK que no puede
+aceptarlo se rechaza antes de empezar.
+</Aside>
+
+## Límites y versiones
+
+- Solo existen ajustes que cambian cómo se lee un archivo. Un ajuste que cambiaría cómo imprime un
+  dialecto, o una opción de la propia biblioteca AST, no lo declara ningún dialecto y se rechaza
+  como cualquier otro ajuste no declarado.
+- Un factory no puede definir ni cambiar los ajustes de dialecto. Vienen del Manifest, de la
+  colección y de la entrada del schematic.
+- La CLI lee un archivo `tsconfig` como JSON con comentarios y comas finales, y sigue cada
+  `extends` relativo hasta 16 niveles, comprobando que cada destino existe. No evalúa las opciones
+  del compilador. Un `extends` que nombra un paquete, como `@tsconfig/node20/tsconfig.json`, no se
+  lee.
+- El ajuste `jsx` se pasa a las opciones del compilador del proyecto del archivo y no cambia qué
+  archivos se analizan. El ajuste `target` sí: un identificador que necesita un target más nuevo
+  falla al analizarse con `es5`.
+- Un valor de un archivo `tsconfig` que la tabla anterior no permite, como `"target": "es3"`, se
+  ignora y se mantiene el valor por defecto.
+- `.inspect()` y `.modify()` te entregan el objeto de la biblioteca AST del dialecto, construido
+  con los ajustes resueltos de ese archivo. Un schematic que los usa queda atado a la versión de
+  la biblioteca que envuelve el dialecto.
+
+| Versión del SDK | Qué añade |
+|---|---|
+| anterior a 0.31.0 | Un Manifest sin ajustes sigue funcionando. Cualquier ajuste, en cualquier nivel, se rechaza antes de empezar la Run. |
+| 0.31.0 | Los ajustes de los dialectos del SDK llegan al runner. |
+| 0.32.0 | `builder sync` lee el esquema de ajustes de un dialecto definido por un autor y lo registra en el Lock. |
+| 0.32.2 | Al publicar se eliminan `settings.dialects` y `settings.overrides` del Manifest del paquete. |
+
+Todo lo de esta página requiere CLI v0.53.1 o posterior. Para los ajustes de cada dialecto,
+consulta las páginas de referencia en [Dialectos](/es/reference/dialects/typescript/).
