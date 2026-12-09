@@ -287,6 +287,19 @@ jwt.verify(token, key, { algorithm: ALG });   // algorithm: not constant, ALG is
 
 From `@pbuilder/sdk` 0.34.0 these queries resolve a value by walking the scopes of the file and no longer ask the TypeScript type checker, so a query does not build a Program per file. Before 0.34.0 a global declared in another file of the same project resolved.
 
+## Types: `.types()`
+
+Needs `@pbuilder/sdk` 0.36.0 or later and CLI v0.57.0 or later. `.types()` returns a read-only type view of the handle's file: `{ path, types }`, where `types` maps each name the file declares or imports at the top level to its type, written as the compiler prints it. The React, NestJS and Angular handles carry it too.
+
+```ts
+import * as ts from "@pbuilder/sdk/typescript";
+
+const view = await ts.find("src/order.ts").types();
+// { path: "src/order.ts", types: { pad: "(s: string) => string", total: "number" } }
+```
+
+A schematic may call it only when its entry in the Collection definition declares `requires: { "typescript": ["types"] }`. Without the declaration the call rejects with `RequirementNotDeclaredError`, which names the missing declaration, and a factory that catches it goes on. The program is built on the first call of a schematic, from the workspace `tsconfig`, and describes the files as they were when the Run started. A package that ships no types resolves to `any`, and the CLI raises `warn_modules_without_types`. [Requiring types from a dialect](/guides/dialect-requirements/) covers the declaration, the checks before the Run, every error and the limits.
+
 ## Idempotency: safe to re-run
 
 Factories re-run against already-generated projects, and the import ops are built for that:

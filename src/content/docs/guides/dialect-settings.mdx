@@ -249,6 +249,9 @@ When the runner answers with something that is not a settings schema, the runner
 - `.inspect()` and `.modify()` hand you the AST library object of the dialect, built with the
   resolved settings of that file. A schematic that uses them is tied to the library version the
   dialect wraps.
+- A setting changes how a dialect reads a file. A schematic that needs more from a dialect, such as
+  the types of your code, declares it in `requires`. See
+  [Requiring types from a dialect](/guides/dialect-requirements/).
 
 | SDK version | What it adds |
 |---|---|

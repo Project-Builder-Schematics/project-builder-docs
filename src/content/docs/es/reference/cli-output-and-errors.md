@@ -465,6 +465,31 @@ El rechazo de un dialecto definido por un autor con un SDK anterior a 0.32.0 y e
 |---|---|
 | `warn_library_workspace_setting` | Una biblioteca instalada contiene `settings.dialects` o `settings.overrides` en su propio Manifest, porque se publicó sin el build de producción o se editó después: `the library "<name>" holds <key> in its own Manifest, which is ignored: the settings of the workspace that runs it apply`. `<key>` es, por ejemplo, `settings.dialects.typescript.tsconfig` o `settings.overrides`. Una advertencia por biblioteca y clave. El comando continúa con los ajustes de tu workspace. Pide al autor de la biblioteca que publique con el build de producción, que quita ambas claves. |
 
+### Comprobaciones de requisitos
+
+CLI v0.57.0 o posterior. Estas comprobaciones leen el `requires` de cada entrada de schematic. `builder new schematic`, `builder sync` y el preflight de `builder execute` y `builder validate` comprueban las entradas al registrar. El preflight comprueba además que el workspace puede cumplir el requisito de cada schematic raíz, y rechaza una Run que lleva un requisito a un SDK anterior a 0.36.0. Un rechazo detiene el comando antes de que empiece cualquier Run y antes de escribir nada. Ver [Requerir tipos a un dialecto](/es/guides/dialect-requirements/) y [Requisitos](/es/reference/project-builder-json/#requisitos).
+
+Cada rechazo es `invalid_input`, código de salida 2, en la operación `config.requires`. El remedio es siempre ``Fix: fix `requires` in the Collection definition entry; docs/requires.md says what it may hold``, y el mensaje nombra la corrección concreta. Los marcadores van entre corchetes angulares.
+
+| Qué rechaza la CLI | Mensaje | Fix |
+|---|---|---|
+| una clave de `requires` que no nombra ningún dialecto | `the schematic "<name>" of the collection "<collection>": requires names the dialect "<dialect>", which is neither one of the SDK nor one declared in dialects; the known dialects are <list>` | corrige la ortografía, o declara el dialecto en `dialects` |
+| una capacidad que el dialecto no ofrece | `the schematic "<name>" of the collection "<collection>": requires the capability "<capability>" of the dialect "<dialect>", which the dialect does not offer; it offers <list>`. La lista es `types` para `typescript` y `none` para cualquier otro dialecto | usa una capacidad que el mensaje lista, o quita la entrada |
+| un `requires` que no es un objeto de listas de strings | `the schematic "<name>" of the collection "<collection>": requires is <value>; write an object whose keys are dialect names and whose values are lists of capabilities, such as { "typescript": ["types"] }` | escribe el objeto que muestra el mensaje |
+| falta el `tsconfig`, o un `extends` relativo suyo | `the schematic "<collection>:<schematic>" requires the capability "types" of the dialect "typescript", and the workspace cannot meet it: the file "<path>" cannot be read: <cause>; add the file, or point settings.dialects.typescript.tsconfig at the tsconfig the project uses`. Para un `extends`: `the file "<file>" extends "<extends>", which cannot be read: <cause>` en lugar del primer motivo | añade el archivo, o apunta `settings.dialects.typescript.tsconfig` al que usa el proyecto |
+| el `tsconfig` no se analiza | el mismo inicio, y después `the file "<path>" does not parse as JSON: <cause>; add the file, or point settings.dialects.typescript.tsconfig at the tsconfig the project uses` | corrige el JSON |
+| una dependencia del `package.json` de la raíz del workspace no tiene carpeta bajo `node_modules` | el mismo inicio, y después `the dependency "<name>" is not installed (there is no folder for it under node_modules); install the dependencies with the package manager, such as npm install` | instala las dependencias |
+| el `package.json` de la raíz del workspace no se analiza | el mismo inicio, y después `package.json does not parse as JSON: <cause>; fix the package.json` | corrige el archivo |
+| una Run que lleva un requisito a un SDK anterior a 0.36.0 | ``a schematic that declares `requires` needs @pbuilder/sdk 0.36.0 or later, the first whose runner takes requirements, and the Run resolves <version>; raise the SDK requirement or remove `requires` `` | sube el requisito del SDK, o quita `requires` |
+
+La comprobación del workspace va antes que la del SDK, así que un workspace que no puede cumplir el requisito se rechaza por ese motivo en cualquier SDK. En `builder validate`, un rechazo de la comprobación del workspace termina la validación en `error`. Solo se comprueban los schematics raíz.
+
+Un factory que llama a `.types()` sin la declaración lo rechaza el SDK, no la CLI, con `RequirementNotDeclaredError` de `@pbuilder/sdk/commons`: `the schematic "<schematic>" did not declare the requirement "types" of the dialect "typescript" — add { "typescript": ["types"] } to the "requires" of its entry in the Collection definition`. Un factory que lo captura sigue adelante, y uno que no lo captura falla.
+
+| Advertencia | Significado |
+|---|---|
+| `warn_modules_without_types` | CLI v0.57.0 o posterior. Una Run construyó el programa con tipos y algunos módulos se resolvieron a `any` porque no incluyen tipos: `these modules ship no types, so their types resolve to any and the schematic may have checked less than expected: <module>, <module>`. Una advertencia para toda la Run, cada módulo una vez. Nunca hace fallar la Run y nunca cambia el resultado de `builder validate`. Una Run que resolvió todos los módulos, o que nunca construyó el programa, no muestra ninguna. |
+
 ### Motor
 
 | Código | Salida | Mensaje | Remedio |

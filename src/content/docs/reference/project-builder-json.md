@@ -173,6 +173,29 @@ From CLI v0.21.0, a generator entry carries what it is chosen by: a `title`, a l
 
 Jobs and keywords are compared after lowercasing, trimming and collapsing whitespace. A generator that declares none of `title`, `jobs` and `keywords` stays executable but is never selectable, and `builder info` names it in `warn_schematic_unselectable`. A generator that declares one of them without both `title` and `jobs` makes the collection definition invalid (reason `selection_metadata_incomplete`, exit code 3), and an empty or duplicate value does too (reason `selection_metadata_invalid`). `builder execute`, `builder validate` and `builder info` refuse it. Only a generator carries selection metadata: the CLI ignores these fields on an evaluation, setup or teardown entry.
 
+### Requirements
+
+CLI v0.57.0 or later, with `@pbuilder/sdk` 0.36.0 or later. A schematic entry may declare `requires`, next to `role` and the selection metadata. Its keys are dialect names and its values are lists of capabilities of that dialect. A capability is something a dialect offers beyond reading and editing a file. The field means the same in a path entry, an inline registration and a `collection.json` entry.
+
+```json
+{
+  "schematics": {
+    "check-types": {
+      "factory": "./check-types/factory.ts#default",
+      "role": "evaluation",
+      "requires": { "typescript": ["types"] }
+    }
+  }
+}
+```
+
+| Dialect | Capabilities it offers |
+|---|---|
+| `typescript` | `types`: the factory may call `.types()` on a handle of the dialect |
+| every other dialect, an author-defined one included | none |
+
+A schematic that declares no `requires` requires nothing. The CLI refuses an unknown dialect, a capability the dialect does not offer and a value that is not an object of lists of strings, all at registration and before any Run, with `invalid_input` at the operation `config.requires`. Before a Run, `builder execute` and `builder validate` also check that the workspace can meet the requirement of each root schematic. [Requiring types from a dialect](/guides/dialect-requirements/) explains the feature, and [Requirement checks](/reference/cli-output-and-errors/#requirement-checks) lists every message.
+
 ## `externals`
 
 `externals` lists the libraries the workspace uses, keyed by package name. A library is a package that ships collections of schematics. `builder sync` resolves each entry, installs it in the builder cache and pins it in the Lock, and `builder execute` runs its schematics.

@@ -173,6 +173,29 @@ Desde la CLI v0.21.0, una entrada de generador lleva aquello por lo que se elige
 
 Los jobs y las keywords se comparan tras pasar a minúsculas, recortar y colapsar espacios. Un generador que no declara ninguno de `title`, `jobs` y `keywords` sigue siendo ejecutable pero nunca es seleccionable, y `builder info` lo nombra en `warn_schematic_unselectable`. Un generador que declara alguno de ellos sin `title` y `jobs` a la vez invalida la definición de colección (razón `selection_metadata_incomplete`, código de salida 3), y un valor vacío o repetido también (razón `selection_metadata_invalid`). `builder execute`, `builder validate` y `builder info` la rechazan. Solo un generador lleva metadatos de selección: la CLI ignora estos campos en una entrada de evaluación, setup o teardown.
 
+### Requisitos
+
+CLI v0.57.0 o posterior, con `@pbuilder/sdk` 0.36.0 o posterior. Una entrada de schematic puede declarar `requires`, junto a `role` y los metadatos de selección. Sus claves son nombres de dialectos y sus valores son listas de capacidades de ese dialecto. Una capacidad es algo que un dialecto ofrece además de leer y editar un archivo. El campo significa lo mismo en una entrada de ruta, un registro inline y una entrada de `collection.json`.
+
+```json
+{
+  "schematics": {
+    "check-types": {
+      "factory": "./check-types/factory.ts#default",
+      "role": "evaluation",
+      "requires": { "typescript": ["types"] }
+    }
+  }
+}
+```
+
+| Dialecto | Capacidades que ofrece |
+|---|---|
+| `typescript` | `types`: el factory puede llamar a `.types()` sobre un handle del dialecto |
+| cualquier otro dialecto, incluido uno definido por un autor | ninguna |
+
+Un schematic que no declara `requires` no requiere nada. La CLI rechaza un dialecto desconocido, una capacidad que el dialecto no ofrece y un valor que no es un objeto de listas de strings, siempre al registrar y antes de cualquier Run, con `invalid_input` en la operación `config.requires`. Antes de una Run, `builder execute` y `builder validate` comprueban además que el workspace puede cumplir el requisito de cada schematic raíz. [Requerir tipos a un dialecto](/es/guides/dialect-requirements/) explica la función, y [Comprobaciones de requisitos](/es/reference/cli-output-and-errors/#comprobaciones-de-requisitos) lista cada mensaje.
+
 ## `externals`
 
 `externals` lista las bibliotecas que usa el workspace, con su nombre de paquete como clave. Una biblioteca es un paquete que incluye colecciones de schematics. `builder sync` resuelve cada entrada, la instala en la caché de builder y la fija en el Lock, y `builder execute` ejecuta sus schematics.

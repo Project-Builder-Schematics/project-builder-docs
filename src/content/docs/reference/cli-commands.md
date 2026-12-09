@@ -536,6 +536,14 @@ From v0.21.0, `info` also shows each generator's selection metadata and whether 
 
 From v0.45.0, `info` also reads the libraries the Manifest declares under `externals`, from the Lock and the cache, with no registry call. `<collection>` may be a library: `builder info @company/auth` lists the schematics of its default collection, addressed by the library's name or its alias, and `builder info @company/auth/forms` lists another collection, `<library>/<collection>`. A schematic of a library is shown the same way, for example `builder info @company/auth:login`. A declared library the Lock does not pin, or whose cache copy is missing, fails with `info_collection_not_found` and the suggestion to run `builder sync`. A local collection with an alias shows it, as `web (alias: app)`, and with `--output=json` the result carries an `aliases` map from collection name to alias, left out when no collection has one.
 
+From v0.57.0, `builder info <collection>:<schematic>` also shows what the schematic requires of a dialect, one line for each dialect with its capabilities, so you see what the workspace must provide before a Run. A schematic that declares no `requires` shows none. With `--output=json` the result has a `requires` object, such as `{ "typescript": ["types"] }`, and omits it when the schematic requires nothing. See [Requiring types from a dialect](/guides/dialect-requirements/).
+
+```text
+app:check-types [evaluation]
+  requires:
+    typescript: types
+```
+
 ### Flags
 
 | Flag | Effect |
