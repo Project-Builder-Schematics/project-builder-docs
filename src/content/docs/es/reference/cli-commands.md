@@ -60,7 +60,7 @@ builder init [directory] [flags]
 
 Un `init` exitoso produce:
 
-1. **`project-builder.json`** en la raíz del proyecto, el archivo ancla del workspace (schema v1, con `$schema` apuntando al paquete del SDK instalado localmente).
+1. **`project-builder.json`** en la raíz del proyecto, el archivo ancla del workspace (schema v1). Su `$schema` es la ruta, relativa al archivo, del `schemas/project-builder.schema.json` de la raíz del SDK que resuelve, como `./node_modules/@pbuilder/sdk/schemas/project-builder.schema.json`. Si aún no hay raíz del SDK, contiene esa ruta para el SDK que instala `init`, y `init --force` conserva el `$schema` de un archivo existente (CLI v0.58.0 o posterior). Ver [El schema de la definición de colección](/es/guides/collection-definition-schema/#apunta-un-archivo-a-su-schema).
 2. **`schematics/.gitkeep`**, una carpeta esqueleto para la autoría de schematics locales (que luego completa `builder new schematic`).
 3. **`.claude/skills/pbuilder/`**, el conjunto de artefactos de skill de IA incluido: `SKILL.md` (router) más `use.md`, `choose.md`, `create.md`. Se escribe solo para un workspace que usa Claude Code: uno con un directorio `.claude/` o un archivo `CLAUDE.md`, o cuando pasas `--agent claude-code`. Para cualquier otro workspace `init` no escribe archivos de skill. Un refresco con `--force` encuentra el directorio `.claude/` que escribió antes y conserva la skill.
 4. **Un bloque de referencia delimitado en `AGENTS.md`** (preferido) o `CLAUDE.md`, idempotente y exacto línea a línea. `init` lo escribe en `AGENTS.md` cuando ese archivo existe, en `CLAUDE.md` cuando solo existe ese, y en un `AGENTS.md` nuevo cuando no existe ninguno. El bloque nombra `.claude/skills/pbuilder/SKILL.md` cuando `init` escribió la skill, y el comando de instalación de abajo cuando no la escribió.
@@ -483,7 +483,7 @@ builder new c <name> [flags]
 
 **Modo por defecto** produce 2 salidas:
 
-1. `schematics/<name>/collection.json`: esqueleto `{"version": 1, "schematics": {}}`.
+1. `schematics/<name>/collection.json`: esqueleto `{"version": 1, "schematics": {}}`. Desde CLI v0.58.0 empieza con un `$schema` que contiene la ruta, relativa al archivo, del `schemas/collection.schema.json` de la raíz del SDK que resuelve, como `../../node_modules/@pbuilder/sdk/schemas/collection.schema.json`. Un `$schema` existente conserva su valor, y si no se resuelve ninguna raíz del SDK el archivo no tiene ninguno.
 2. `project-builder.json`: agrega `collections.<name>: { "path": "./schematics/<name>/collection.json" }`.
 
 **Modo publicable (`--publishable`)** produce el esqueleto de la colección más los stubs de ciclo de vida `add/` y `remove/` (cada uno con `factory.ts`, `schema.json` y `schema.generated.ts`), convirtiendo la colección en el esqueleto de un paquete npm publicable.
@@ -495,7 +495,7 @@ builder new c <name> [flags]
 | `--force` | Sobrescribir una colección existente con el mismo nombre. |
 | `--dry-run` | Previsualizar las operaciones planificadas sin escribir ningún archivo. |
 | `--publishable` | Generar los stubs de ciclo de vida `add/` y `remove/`. |
-| `--inline` | Incrustar la definición de la colección inline. Entra en conflicto con `--publishable`; combinarlos es un error de conflicto de modos. |
+| `--inline` | Registra la colección en `project-builder.json` como una colección vacía, `"<name>": {}`, y no escribe ningún `collection.json` (CLI v0.58.0 o posterior; las versiones anteriores aceptaban el flag y lo ignoraban). Entra en conflicto con `--publishable`; combinarlos es un error de conflicto de modos. |
 
 ### Ejemplos
 

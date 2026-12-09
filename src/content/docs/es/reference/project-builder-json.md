@@ -19,6 +19,8 @@ sidebar:
 
 Una vez instalado `@pbuilder/sdk`, los editores con soporte de JSON schema (VS Code, los IDE de JetBrains y cualquier editor con un language server de JSON) validan el archivo y autocompletan sus claves. Con una [raíz externa del SDK](/es/reference/cli-commands/#sdk-externo-sdkroot), `node_modules/@pbuilder/sdk` es un enlace a esa raíz, así que la misma ruta sigue resolviendo.
 
+Un `collection.json` tiene su propio schema, `collection.schema.json`, que `builder new collection` escribe en el archivo que crea (CLI v0.58.0 y `@pbuilder/sdk` 0.37.0 o posterior). El Manifest y cada `collection.json` comparten una sola definición de lo que contiene una colección, y esa definición es cerrada: un editor marca una clave que ninguna regla le da y la CLI advierte con `warn_collection_definition_unknown_key`. [El schema de la definición de colección](/es/guides/collection-definition-schema/) lista cada clave y explica la advertencia.
+
 ## Ejemplo
 
 ```json title="project-builder.json"
@@ -48,7 +50,7 @@ Una vez instalado `@pbuilder/sdk`, los editores con soporte de JSON schema (VS C
 
 | Clave | Tipo | Lo que escribe `init` | Propósito |
 |---|---|---|---|
-| `$schema` | string | la ruta de arriba | Indica a los editores dónde está el schema. La CLI no lo lee. |
+| `$schema` | string | la ruta de arriba | Indica a los editores dónde está el schema. La CLI no lo lee. Desde CLI v0.58.0 es la ruta del schema de la raíz del SDK que resuelve, y `builder init --force` conserva el que ya está. |
 | `version` | string | `"1"` | Versión del formato de configuración. |
 | `collections` | object | `{}` | Colecciones por nombre. Ver [`collections`](#collections). |
 | `externals` | object | `{}` | Bibliotecas externas por nombre de paquete, cada una `{ "registry": "npm", "range": "<rango semver>" }` con un `"alias"` opcional. [`builder sync`](/es/reference/cli-commands/#builder-sync) las resuelve y las fija en el Lock, y `builder execute` ejecuta sus schematics. Ver [`externals`](#externals). |
@@ -100,6 +102,8 @@ Una colección local puede declarar un `alias`, un string, junto a su `path` o e
 ```
 
 Un alias igual a otro nombre (una colección local, un external, un alias o un `<library>/<collection>`) se rechaza con `invalid_input`, con la misma comprobación que el alias de un external. La colección `default` no admite alias: `invalid_input` con `the collection "default" takes no alias; remove its alias, since the library's name already addresses it once published`. [`builder info`](/es/reference/cli-commands/#builder-info) muestra `web (alias: app)`. Un schematic llamado `alias` sigue siendo un schematic, porque la entrada de un schematic siempre es un objeto.
+
+Una colección que el Manifest define por sí mismo puede estar vacía: `builder new collection <name> --inline` registra `"<name>": {}` (CLI v0.58.0 o posterior). Cada clave que puede contener una definición, una entrada de ruta o una entrada inline está en [El schema de la definición de colección](/es/guides/collection-definition-schema/#las-claves-de-una-definición-de-colección).
 
 Dentro de un contenedor de schematics, la clave `schematics` está reservada para registros inline (`{ "schematics": { "<name>": { "factory": "<module>#<export>" } } }`). `builder execute` rechaza un schematic registrado solo inline con `execute_unsupported_registration`, y un nombre registrado de ambas formas con `execute_ambiguous_registration`. Ver [Salida y errores de la CLI](/es/reference/cli-output-and-errors/).
 
@@ -404,7 +408,7 @@ Ambas claves son opcionales e independientes. `init` nunca escribe `sdk`.
 
 Volver a ejecutar `builder init --force` sobre un workspace existente reescribe el archivo:
 
-- `$schema`, `version` y `skill` vuelven a los valores que escribe `init`.
+- `version` y `skill` vuelven a los valores que escribe `init`. `$schema` se conserva si el archivo tiene uno (CLI v0.58.0 o posterior; las versiones anteriores lo restablecían).
 - `collections`, `externals`, `dialects`, `glob` y `settings` conservan tus valores.
 - `dependencies` se mueve a `externals`, sin cambiar sus valores.
 - `sdk` y toda clave desconocida de nivel superior se conservan tal cual.

@@ -176,6 +176,7 @@ A failed `init` leaves the outputs written before the failure on disk. Once fixe
 | `new_codegen_failed` | 4 | @pbuilder/sdk installation could not be resolved for code generation | Fix: reinstall the SDK: `bun add -d @pbuilder/sdk`; or re-run with `--verbose` to see the full subprocess output |
 | `new_codegen_failed` | 4 | pbuilder-codegen failed | Fix: re-run with `--verbose` to see the codegen output. If it reports `refusing symbolic-link output`, reinstalling does not help — see [Symbolic-link outputs](/guides/type-generation/#symbolic-link-outputs) |
 | `new_collection_exists` | 2 | collection already exists | Fix: run with `--force` to overwrite |
+| `new_collection_refused` (`manifest_unparseable`) | 2 | the collection's definition could not be parsed | Note: fix `collection.json`, then run `builder new schematic` again. The detail names the schematic and the value; see [Collection definition checks](#collection-definition-checks) |
 | `new_invalid_extends` | 2 | `--extends` value does not match the required grammar | Note: `--extends` must be in the form `@scope/pkg:collection` |
 | `new_invalid_language` | 2 | `--language` value is not supported | Note: `--language` accepts `ts` or `js` |
 | `new_invalid_name` | 2 | schematic name is invalid | Note: names may not contain path separators, shell metacharacters, or null bytes |
@@ -489,6 +490,24 @@ A factory that calls `.types()` without the declaration is refused by the SDK, n
 | Warning | Meaning |
 |---|---|
 | `warn_modules_without_types` | CLI v0.57.0 or later. A Run built the type-aware program and some modules resolved to `any` because they ship no types: `these modules ship no types, so their types resolve to any and the schematic may have checked less than expected: <module>, <module>`. One warning for the whole Run, each module once. It never fails the Run and never changes the outcome of `builder validate`. A Run that resolved every module, or that never built the program, raises none. |
+
+### Collection definition checks
+
+CLI v0.58.0 or later. The SDK publishes one closed schema for the Collection definition, and the CLI checks the same list of keys at registration. See [The schema of the Collection definition](/guides/collection-definition-schema/).
+
+| Warning | Meaning |
+|---|---|
+| `warn_collection_definition_unknown_key` | A Collection definition, in the Manifest or in a `collection.json`, holds a key that no rule gives it. The key is kept and registration goes on. One warning for each key. The message names the key and its place: `the key "<key>" of the collection <collection> is not part of the Collection definition; it is kept, and an editor that reads the schema flags it`, or `the key "<key>" of the schematic <collection>:<schematic> is not part of the Collection definition; it is kept, and an editor that reads the schema flags it`. `builder new schematic`, `builder info` and `builder execute` report it. Fix: rename the key to the one you meant, or delete it. |
+
+`builder new schematic` refuses a collection whose entries declare a value the CLI cannot accept, as `builder execute` already did. The error is `new_collection_refused` with reason `manifest_unparseable`, exit code 2, the message `the collection's definition could not be parsed` and the remedy `fix collection.json, then run builder new schematic again`. The detail names the schematic. One bad entry refuses the whole collection, and the first one in name order is reported.
+
+| What an entry holds | Detail |
+|---|---|
+| a `role` outside the four | `schematic "<name>" declares the role "<value>"; a role is generator, setup, teardown or evaluation` |
+| a generator without both a `title` and `jobs` | `schematic "<name>": a generator needs both a title and Jobs` |
+| a `jobs` that is not a list of strings | `schematic "<name>": jobs must be a list of strings` |
+| a keyword declared twice | `schematic "<name>": the keyword "<keyword>" is declared twice` |
+| a field of the wrong type, such as a `hidden` that is not a boolean | no detail |
 
 ### Engine
 
