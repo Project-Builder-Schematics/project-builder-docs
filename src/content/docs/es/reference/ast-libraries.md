@@ -24,6 +24,10 @@ Cada [dialecto](/es/concepts/dialects/) parsea su tipo de archivo con una librer
 
 La columna de versión es la dependencia que declara el `package.json` del SDK, no una comprobación en tiempo de ejecución de lo que instaló tu gestor de paquetes. Tampoco tiene relación con el compilador de TypeScript que usa el SDK para su propio desarrollo.
 
+## Ajustes que toma cada dialecto
+
+Un ajuste de dialecto cambia cómo lee un archivo la biblioteca y se escribe bajo el nombre del dialecto, nunca el de la biblioteca. TypeScript toma `jsx`, `target` y `tsconfig`, y YAML toma `version`. React, NestJS y Angular leen los ajustes de TypeScript, así que se escriben bajo `typescript`. JSON y CSS no declaran ninguno. La referencia lista todos los ajustes que declaran los dialectos del SDK. Ver [`settings.dialects`](/es/reference/project-builder-json/#settingsdialects) para los valores y los valores por defecto, y [Configurar cómo un dialecto lee tus archivos](/es/guides/dialect-settings/) para saber dónde escribirlos.
+
 Hay dialectos de HTML, Vue y Svelte planificados; hasta que existan, edita esos archivos con [`find` de `@pbuilder/sdk/commons`](/es/concepts/dialects/#archivos-sin-dialecto).
 
 ## `astLibrary`
