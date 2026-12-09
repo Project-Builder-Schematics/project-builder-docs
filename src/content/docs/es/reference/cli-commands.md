@@ -206,6 +206,8 @@ Antes de resolver ningún nombre, `execute` compara el Manifest con el Lock. Cua
 
 Desde v0.20.0, `execute` también le pasa al motor cada schematic de cada colección que define el Manifest, como entradas de ruta o mediante un `collection.json`, para que un schematic pueda ejecutar otro con `invoke`. Las entradas inline y los schematics que la CLI no puede resolver quedan fuera, e invocar uno falla como schematic desconocido de su colección. Un schematic de una biblioteca invoca las colecciones de su propia biblioteca; consulta [Invocar un schematic de una biblioteca](/es/guides/invoke/#invocar-un-schematic-de-una-biblioteca). Un evaluador invocado corre en solo lectura. Consulta [Invocar otro schematic](/es/guides/invoke/).
 
+Desde la CLI v0.53.0, `execute` comprueba los ajustes de dialecto de todos los niveles antes de que empiece el Run y rechaza con `invalid_input` un ajuste que no puede aplicarse; ver [Comprobaciones de los ajustes de dialecto](/es/reference/cli-output-and-errors/#comprobaciones-de-los-ajustes-de-dialecto) y la guía [Configurar cómo un dialecto lee tus archivos](/es/guides/dialect-settings/). Un Manifest que no define ninguno no cambia nada.
+
 ### Requisito del SDK
 
 `execute` ejecuta el schematic con el `@pbuilder/sdk` instalado en `node_modules/@pbuilder/sdk` del workspace, o con un SDK fuera del proyecto (ver [Origen del SDK](#origen-del-sdk)). Una declaración en `package.json` no instala nada: el paquete debe estar presente, completo y legible. Declararlo no es obligatorio; ver [Evaluar sin adoptar el SDK](/es/guides/evaluate-without-sdk/).
@@ -417,6 +419,8 @@ Dos modos, controlados por `--inline`.
 
 La generación de tipos se delega a `pbuilder-codegen`, que viene dentro de `@pbuilder/sdk`. `new schematic` toma la raíz del SDK de la primera fuente entre `--sdk-root`, `BUILDER_SDK_ROOT`, [`sdk.root`](#sdk-externo-sdkroot) y la instalación del workspace, y la comprueba igual que `execute`. Ejecuta el archivo que el `package.json` de la raíz declara como `bin.pbuilder-codegen`, con un Node.js (del `PATH` o de `NODE_BINARY`) que cumpla el `engines.node` de la raíz; la CLI no tiene una ruta de codegen ni un piso de Node.js propios.
 
+Desde la CLI v0.53.0, `new schematic` comprueba los ajustes de dialecto del Manifest y de las definiciones de colección antes de escribir nada. Omite las comprobaciones que leen archivos del workspace y el mínimo de versión del SDK, porque no inicia ningún Run. Ver [Comprobaciones de los ajustes de dialecto](/es/reference/cli-output-and-errors/#comprobaciones-de-los-ajustes-de-dialecto).
+
 Los fallos son estrictos. Una raíz indicada pero rechazada, o que no declara `bin.pbuilder-codegen` (un archivo bajo la raíz) y `engines.node`, falla con `new_sdk_codegen_undeclared`; un Node.js fuera del rango de `engines.node` falla con `new_node_unsupported`. Ambos fallan antes de escribir ningún archivo. Solo cuando no hay ninguna raíz del SDK el paso de codegen se omite con una advertencia (`warn_codegen_sdk_missing`) y deja `schema.generated.ts` desactualizado o ausente. Para regenerar los tipos más tarde, para un schematic o para todas las colecciones registradas, ver [Generación de tipos](/es/guides/type-generation/).
 
 `new schematic` todavía no tiene la opción `--role` (`cli_unknown_flag`). Para crear un evaluador, añade `"role": "evaluation"` a su entrada en `project-builder.json` y vuelve a ejecutar codegen; consulta [Escribir un evaluador](/es/guides/evaluations/#crear-el-schematic).
@@ -616,6 +620,8 @@ builder sync --frozen
 builder sync --manifest ../app-schematics
 ```
 
+Desde la CLI v0.53.0, sync también comprueba los ajustes de dialecto contra el Lock. Para cada dialecto definido por un autor pide al runner del SDK, sin ejecutar ninguna factory, el schema de ajustes que declara el dialecto, y lo registra en el Lock bajo `dialects.<name>.settings` (publicado) o `localDialects.<name>.settings` (local). Un dialecto que el runner no puede cargar falla con `sync_dialect_describe_failed` y no se escribe ningún Lock. También falla el sync si la versión fijada de un dialecto ya no declara un ajuste. Ver [Configurar cómo un dialecto lee tus archivos](/es/guides/dialect-settings/) y [Comprobaciones de los ajustes de dialecto](/es/reference/cli-output-and-errors/#comprobaciones-de-los-ajustes-de-dialecto).
+
 ### Schematics de setup
 
 Desde v0.47.0, tras instalar la clausura, `builder sync` reúne cada schematic de setup del ciclo de vida (rol `setup`, en cualquier colección de una biblioteca, `default` primero) que el Lock no registra como aplicado. Los ejecuta como raíces de una sola ejecución, primero la dependencia más profunda, cada uno solo con los valores por defecto de su schema, y hace un único commit. Un input de setup obligatorio sin valor por defecto falla con el error habitual de input faltante. La ejecución imprime una línea por setup antes de la línea del Lock, por ejemplo `setup @company/auth:setup applied at 1.0.0`, y con `--output=json` el resultado añade `setups`, una lista de `{library, schematic, version}` que se omite cuando no se ejecutó ninguno. El Lock registra cada setup por biblioteca y schematic; la versión es informativa, así que una actualización no lo vuelve a ejecutar. El registro de una biblioteca que sale de la clausura se quita del Lock.
@@ -668,7 +674,7 @@ builder remove @company/auth
 
 ## `builder validate`
 
-`builder validate` indica si el código del workspace está alineado con sus schematics. Ejecuta el schematic en un Dry Run y no escribe nada en el workspace. Las entradas del schematic van después del posicional como flags, igual que en `builder execute`. `--manifest` y `--sdk-root` funcionan como en `execute` y deben ir antes del posicional.
+`builder validate` indica si el código del workspace está alineado con sus schematics. Ejecuta el schematic en un Dry Run y no escribe nada en el workspace. Las entradas del schematic van después del posicional como flags, igual que en `builder execute`. `--manifest` y `--sdk-root` funcionan como en `execute` y deben ir antes del posicional. Desde la CLI v0.53.0 ejecuta las mismas comprobaciones de ajustes de dialecto que `execute` antes de que empiece el Run; ver [Comprobaciones de los ajustes de dialecto](/es/reference/cli-output-and-errors/#comprobaciones-de-los-ajustes-de-dialecto).
 
 ```sh
 builder validate <collection>:<schematic> [--<input>=<value> ...]

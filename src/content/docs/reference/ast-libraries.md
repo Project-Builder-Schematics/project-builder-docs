@@ -24,6 +24,10 @@ Each [dialect](/concepts/dialects/) parses its file type with an AST library of 
 
 The version column is the dependency the SDK's `package.json` declares, not a runtime check of what your package manager installed. It is also unrelated to the TypeScript compiler the SDK uses for its own development.
 
+## Settings each dialect takes
+
+A dialect setting changes how the library reads a file and is written under the dialect's name, never the library's. TypeScript takes `jsx`, `target` and `tsconfig`, and YAML takes `version`. React, NestJS and Angular read the TypeScript settings, so write them under `typescript`. JSON and CSS declare none. The reference lists every setting the SDK dialects declare. See [`settings.dialects`](/reference/project-builder-json/#settingsdialects) for the values and defaults, and [Dialect settings](/guides/dialect-settings/) for where to write them.
+
 HTML and dialects for Vue and Svelte are planned; until they ship, edit those files with [`find` from `@pbuilder/sdk/commons`](/concepts/dialects/#files-without-a-dialect).
 
 ## `astLibrary`

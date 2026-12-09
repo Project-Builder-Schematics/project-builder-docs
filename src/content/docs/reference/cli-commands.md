@@ -206,6 +206,8 @@ Before it resolves any name, `execute` compares the Manifest with the Lock. When
 
 From v0.20.0, `execute` also hands the engine every schematic of every collection the Manifest defines, as path entries or through a `collection.json`, so a schematic can run another one with `invoke`. Inline entries and schematics the CLI cannot resolve are left out, and invoking one fails as an unknown schematic of its collection. A schematic of a library invokes the collections of its own library; see [Invoke a library schematic](/guides/invoke/#invoke-a-library-schematic). An invoked evaluator runs read-only. See [Invoke another schematic](/guides/invoke/).
 
+From CLI v0.53.0, `execute` checks the dialect settings of every level before the Run starts and refuses a setting that cannot apply with `invalid_input`; see [Dialect settings checks](/reference/cli-output-and-errors/#dialect-settings-checks) and the guide [Dialect settings](/guides/dialect-settings/). A Manifest that sets none changes nothing.
+
 ### SDK requirement
 
 `execute` runs the schematic against the `@pbuilder/sdk` installed at `node_modules/@pbuilder/sdk` in the workspace, or against an SDK outside the project (see [SDK source](#sdk-source)). A declaration in `package.json` does not install anything: the package must be present, complete and readable. Declaring it is not required; see [Evaluate without adopting the SDK](/guides/evaluate-without-sdk/).
@@ -417,6 +419,8 @@ Two modes, controlled by `--inline`.
 
 Type generation is delegated to `pbuilder-codegen`, which ships inside `@pbuilder/sdk`. `new schematic` takes the SDK root from the first of `--sdk-root`, `BUILDER_SDK_ROOT`, [`sdk.root`](#external-sdk-root-sdkroot) and the workspace's install, and checks it the way `execute` does. It runs the file the root's `package.json` declares as `bin.pbuilder-codegen`, with a Node.js (from `PATH` or `NODE_BINARY`) that satisfies the root's `engines.node`; the CLI holds no codegen path and no Node.js floor of its own.
 
+From CLI v0.53.0, `new schematic` checks the dialect settings in the Manifest and the Collection definitions before it writes anything. It skips the checks that read workspace files and the SDK version floor, because it starts no Run. See [Dialect settings checks](/reference/cli-output-and-errors/#dialect-settings-checks).
+
 Failures are strict. A root that is given but refused, or that does not declare `bin.pbuilder-codegen` (a file under the root) and `engines.node`, fails with `new_sdk_codegen_undeclared`; a Node.js outside the `engines.node` range fails with `new_node_unsupported`. Both fail before any file is written. Only when no SDK root is present at all does the codegen step skip with a warning (`warn_codegen_sdk_missing`) and leave `schema.generated.ts` stale or absent. To regenerate types later, for one schematic or every registered collection, see [Type generation](/guides/type-generation/).
 
 `new schematic` has no `--role` flag yet (`cli_unknown_flag`). To create an evaluator, add `"role": "evaluation"` to its entry in `project-builder.json` and run codegen again; see [Write an evaluator](/guides/evaluations/#create-the-schematic).
@@ -616,6 +620,8 @@ builder sync --frozen
 builder sync --manifest ../app-schematics
 ```
 
+From CLI v0.53.0, sync also checks the dialect settings against the Lock. For each author-defined dialect it asks the SDK runner, without running a factory, for the settings schema the dialect declares, and records it in the Lock under `dialects.<name>.settings` (published) or `localDialects.<name>.settings` (local). A dialect the runner cannot load fails with `sync_dialect_describe_failed` and no Lock is written. A setting that the pinned version of a dialect no longer declares fails the sync too. See [Dialect settings](/guides/dialect-settings/) and [Dialect settings checks](/reference/cli-output-and-errors/#dialect-settings-checks).
+
 ### Setup schematics
 
 From v0.47.0, after it installs the closure, `builder sync` collects every lifecycle setup schematic (role `setup`, in any collection of a library, `default` first) that the Lock does not record as applied. It runs them as the roots of one run, the deepest dependency first, each with only its schema defaults, and commits once. A required setup input with no default fails with the usual missing-input error. The run prints one line per setup before the Lock line, for example `setup @company/auth:setup applied at 1.0.0`, and with `--output=json` the result gains `setups`, a list of `{library, schematic, version}` that is left out when none ran. The Lock records each setup by library and schematic; the version is for information, so an upgrade does not run it again. The record of a library that leaves the closure is dropped from the Lock.
@@ -668,7 +674,7 @@ builder remove @company/auth
 
 ## `builder validate`
 
-`builder validate` tells whether the code in the workspace is aligned with its schematics. It runs the schematic in a Dry Run and writes nothing to the workspace. The schematic's inputs follow the positional as flags, as on `builder execute`. `--manifest` and `--sdk-root` work as they do on `execute` and must precede the positional.
+`builder validate` tells whether the code in the workspace is aligned with its schematics. It runs the schematic in a Dry Run and writes nothing to the workspace. The schematic's inputs follow the positional as flags, as on `builder execute`. `--manifest` and `--sdk-root` work as they do on `execute` and must precede the positional. From CLI v0.53.0 it runs the same dialect settings checks as `execute` before the Run starts; see [Dialect settings checks](/reference/cli-output-and-errors/#dialect-settings-checks).
 
 ```sh
 builder validate <collection>:<schematic> [--<input>=<value> ...]

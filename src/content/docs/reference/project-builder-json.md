@@ -212,6 +212,104 @@ The CLI does not act on `autoInstall`, `conflictPolicy` or `depValidation` yet, 
 
 A missing or `null` `settings` means all defaults. Unknown keys inside `settings` are dropped when `init --force` rewrites the file.
 
+The two dialect keys are documented in [`settings.dialects`](#settingsdialects) and [`settings.overrides`](#settingsoverrides). Both need CLI v0.53.0 or later, and the SDK versions listed under [SDK versions](#sdk-versions-for-dialect-settings).
+
+| Key | Type | Where it is accepted |
+|---|---|---|
+| `dialects` | object | the workspace Manifest, a Collection definition and a schematic entry |
+| `overrides` | array | the workspace Manifest only |
+| `autoInstall`, `conflictPolicy`, `depValidation`, `schematicCollections`, `schematicsRoot` | as above | the workspace Manifest only |
+
+A Collection definition or a schematic entry that holds `overrides`, or any of the five keys of the last row, is refused with `invalid_input`; see [CLI output and errors](/reference/cli-output-and-errors/#dialect-settings-checks).
+
+### `settings.dialects`
+
+`settings.dialects` sets how a [dialect](/concepts/dialects/) reads a file. Each key is the name of a dialect, such as `typescript` or `yaml`, never the name of the AST library behind it. The value is an object of that dialect's settings. The dialect is one of the SDK or one declared in the top-level [`dialects`](#top-level-keys) key; any other name is refused.
+
+```json
+{
+  "settings": {
+    "dialects": {
+      "typescript": { "jsx": "react-jsx", "tsconfig": "tsconfig.json" },
+      "yaml": { "version": "1.1" }
+    }
+  }
+}
+```
+
+The same shape is accepted in three places:
+
+| Level | Where | Settings it takes |
+|---|---|---|
+| Workspace | `settings.dialects` in `project-builder.json` | every setting |
+| Collection definition | `settings.dialects` in a `collection.json`, or the `settings` key of a collection the Manifest defines itself, next to its schematics | the settings that do not name a workspace file |
+| Schematic | `settings.dialects` in the entry of a schematic | the settings that do not name a workspace file |
+
+Without any `settings.dialects`, every dialect uses its defaults and the CLI hands the Run no settings.
+
+#### Settings of the SDK dialects
+
+| Dialect | Setting | Values | Default | Accepted at |
+|---|---|---|---|---|
+| `typescript` | `jsx` | `preserve`, `react`, `react-native`, `react-jsx`, `react-jsxdev` | `preserve` | every level |
+| `typescript` | `target` | `es5`, `es2015` to `es2025`, `esnext` | `esnext` | every level |
+| `typescript` | `tsconfig` | a path, relative to the workspace root, to a file of the workspace | none | the workspace Manifest and its overrides only |
+| `yaml` | `version` | `1.1`, `1.2` | `1.2` | every level |
+
+The `json` and `css` dialects declare no setting. `react`, `angular` and `nestjs` are composed on `typescript` and declare none of their own, so a TypeScript setting is written under `typescript` even for a file one of them edits; under the composed name it is refused. Every setting changes how a file is read and none changes how it is printed. An option of the AST library itself is refused like any undeclared setting.
+
+`tsconfig` makes the TypeScript dialect take `jsx` and `target` from that file, following its relative `extends`, as defaults beneath every other level. A package name in `extends`, such as `@tsconfig/node20/tsconfig.json`, is not read. A dialect an author wrote can declare settings of its own; see [Settings for a dialect you wrote](/guides/dialect-settings/#settings-for-a-dialect-you-wrote).
+
+### `settings.overrides`
+
+`settings.overrides` is an ordered list of `{ "files", "dialects" }` entries that set dialect settings for the files they match. It exists only in the workspace Manifest.
+
+```json
+{
+  "settings": {
+    "dialects": { "typescript": { "jsx": "preserve" } },
+    "overrides": [
+      {
+        "files": ["apps/web/**", "libs/ui/**"],
+        "dialects": { "typescript": { "jsx": "react-jsx", "tsconfig": "apps/web/tsconfig.json" } }
+      }
+    ]
+  }
+}
+```
+
+| Field | Value |
+|---|---|
+| `files` | A non-empty list of patterns relative to the workspace root. A pattern matches path segments: `*` any characters inside one segment, `**` any number of segments, `?` one character, `{a,b}` either alternative. There is no negation. |
+| `dialects` | The shape of `settings.dialects`, checked the same way. An override may set `tsconfig`. |
+
+For one file, every override whose patterns match applies, in the order of the list, merged key by key, so the later override wins for each key. An override that matches no file is neither an error nor a warning. An override with no `files`, an empty pattern, an absolute pattern or a pattern that leaves the workspace with `..` is refused, and the message names the override by its position, counted from 1.
+
+### Order of precedence
+
+For each file a schematic opens, a setting resolves from the lowest priority to the highest:
+
+1. the default the dialect declares;
+2. the value read from the file `tsconfig` names;
+3. `settings.dialects` of the workspace Manifest;
+4. each matching entry of `settings.overrides`, in order;
+5. `settings.dialects` of the Collection definition of the schematic's collection;
+6. `settings.dialects` of the schematic entry.
+
+Levels merge key by key. A setting set at any level wins over the value read from `tsconfig`. The guide [Dialect settings](/guides/dialect-settings/) explains the order with examples.
+
+### What publishing strips
+
+The production build of a library copies the Manifest into the package and removes all of `settings.dialects` and all of `settings.overrides`, reading settings such as `jsx` included, together with `settings.schematicCollections`, `glob.exclude`, `sdk.root` and `settings.astCache`. The workspace that installs the library applies its own settings. The `settings.dialects` of the Collection definitions it copies stay, so the defaults of a library ship with it. The Manifest of the workspace is not changed. A package whose Manifest still holds `settings.dialects` or `settings.overrides` does not stop the consumer: the CLI ignores them and raises `warn_library_workspace_setting`, once for each library and key.
+
+### SDK versions for dialect settings
+
+| `@pbuilder/sdk` | Effect |
+|---|---|
+| older than 0.31.0 | Refuses every dialect setting, at any level, before the Run starts. A Manifest that sets none keeps working. |
+| 0.31.0 | Takes the settings of the SDK dialects. |
+| 0.32.0 | Also reports the settings schema of a dialect an author wrote, which `builder sync` records in the Lock. Before it, a setting under an author-defined dialect is refused. |
+
 ### `astCache`
 
 `settings.astCache` bounds how many parsed files (ASTs) a run keeps in memory at once. A dialect handle keeps the AST of its file so later ops do not parse it again. Without a bound, an evaluation that opens thousands of files holds every AST until the run ends. With a limit, the run drops the least recently used AST when it would hold more than the limit, and the handle parses its file again the next time you use it. Use it to keep the memory of a large evaluation flat. See [Evaluate a large codebase](/guides/evaluations/#evaluate-a-large-codebase).

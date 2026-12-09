@@ -425,6 +425,46 @@ See [Add and remove libraries](/guides/add-and-remove-libraries/#errors-you-may-
 |---|---|
 | `warn_fix_schematic_unresolved` | CLI v0.20.1 or later. A finding's `fix` names a schematic that does not resolve in the Manifest: `a finding's fix names the schematic "<name>", which does not resolve in the Manifest`. The finding is reported unchanged. |
 
+### Dialect settings checks
+
+CLI v0.53.0 or later. These checks read `settings.dialects` and `settings.overrides` before any Run starts. `builder execute` and `builder validate` run them in their preflight, `builder new schematic` runs them without the checks that read workspace files and the SDK version floor, and `builder sync` runs them against the Lock it is about to write. A refusal stops the command before anything is written. See [Dialect settings](/guides/dialect-settings/) and [`settings.dialects`](/reference/project-builder-json/#settingsdialects).
+
+Each refusal is `invalid_input`, exit code 2, raised at the operation `config.dialect_settings`. Its message starts with the level that holds the setting and a colon: `the workspace Manifest: `, `the override at position <n>: ` (counted from 1), `the Collection definition of "<collection>": ` or `the schematic "<name>" of the collection "<collection>": `. The remedy is always `Fix: fix the dialect settings in project-builder.json or in the Collection definition; docs/dialect-settings.md lists every setting and where it is written`. Placeholders are in angle brackets.
+
+| What the CLI refuses | Message after the level | Fix |
+|---|---|---|
+| a key under `settings.dialects` that names no dialect | `settings.dialects names the dialect "<dialect>", which is neither one of the SDK nor one declared in dialects; the known dialects are <list>` | fix the spelling, or declare the dialect in `dialects` |
+| a setting the dialect does not declare | `the dialect "<dialect>" declares no setting "<setting>"; it declares <list>` | use a listed setting, or remove it |
+| a value outside the allowed values | `the setting "<setting>" of the dialect "<dialect>" is <value>, which is not one of the allowed values: <values>` | pick an allowed value |
+| a value of the wrong type | `the setting "<setting>" of the dialect "<dialect>" must be a <type>, not <value>` | write a value of that type |
+| a reading setting under `react`, `angular` or `nestjs` | `the setting "<setting>" is refused under the composed dialect "<dialect>": reading settings belong to its base dialect "<base>", so write it under "<base>"` | write it under the base dialect |
+| a setting under an author-defined dialect that declares no schema | `the dialect "<dialect>" takes no settings, since it declares no settings schema` | remove the setting, or add a schema to the dialect |
+| `tsconfig` in a Collection definition or a schematic entry | `the setting "<setting>" of the dialect "<dialect>" names a file of the workspace, so it belongs to the workspace Manifest; set it in settings.dialects or settings.overrides of project-builder.json` | move it to `project-builder.json` |
+| `settings.overrides` in a Collection definition or a schematic entry | `overrides belong to the workspace Manifest: remove settings.overrides here and write it in project-builder.json` | move it to `project-builder.json` |
+| `autoInstall`, `conflictPolicy`, `depValidation`, `schematicCollections` or `schematicsRoot` in a Collection definition or a schematic entry | `the setting "<key>" is taken only by the workspace Manifest, the level that takes it; remove it here and write it in project-builder.json` | move the key to `project-builder.json` |
+| `settings.dialects` that is not an object of objects | `settings.dialects must be an object that holds, for each dialect, an object of its settings` | fix the shape |
+| `settings.overrides` that is not a list | `settings.overrides must be a list of entries, each with files and dialects` | fix the shape |
+| an override that is not an object | `the override at position <n> must be an object with files and dialects` | fix the entry |
+| an override with no `files` | `the override at position <n> has no files; list at least one pattern` | list a pattern |
+| an override pattern that is empty, absolute or leaves the workspace | `the override at position <n> has the pattern "<pattern>", which <reason>` | write a relative pattern inside the workspace |
+| a settings file path that is absolute or leaves the workspace | `the setting "<setting>" of the dialect "<dialect>": the path "<path>" is absolute or leaves the workspace; write it relative to the workspace root` | write a workspace-relative path |
+| a settings file that does not exist or cannot be read | `the setting "<setting>" of the dialect "<dialect>": the file "<path>" cannot be read: <cause>` | write the path of a file that exists |
+| a settings file that does not parse | `the setting "<setting>" of the dialect "<dialect>": the file "<path>" does not parse as JSON: <cause>` | fix the JSON |
+| a settings file whose relative `extends` is missing | `the setting "<setting>" of the dialect "<dialect>": the extends "<extends>" of the file "<file>": the file "<file>" extends "<extends>", which cannot be read: <cause>` | restore the file or fix the `extends` |
+| a setting while the SDK is older than 0.31.0 (workspace check) | `the setting "<setting>" of the dialect "<dialect>" needs @pbuilder/sdk 0.31.0 or later, the first whose runner takes dialect settings, and the workspace resolves <version>; raise the SDK requirement or remove the setting` | raise the SDK requirement or remove the setting |
+| a setting that reaches a Run on an SDK older than 0.31.0 (for example one in a library's Collection definition) | `a dialect setting needs @pbuilder/sdk 0.31.0 or later, the first whose runner takes dialect settings, and the Run resolves <version>; raise the SDK requirement or remove the setting` | raise the SDK requirement or remove the setting |
+| a setting under an author-defined dialect while the SDK is older than 0.32.0 | `the dialect "<dialect>" takes no settings on @pbuilder/sdk <version>: its settings schema is read from SDK 0.32.0 or later, the first whose runner reports settings schemas; raise the SDK requirement or remove the settings of "<dialect>"` | raise the SDK requirement or remove the settings |
+
+The refusal for an author-defined dialect on an SDK older than 0.32.0 and the refusal for a setting that the pinned version of a dialect no longer declares are also `invalid_input` at `config.dialect_settings`, with no level in front of the message. The second reads: `the version <version> of the dialect "<dialect>" that the workspace pins no longer declares the setting "<setting>"; remove the setting or pin a version that declares it`. It is raised by `builder sync` and by the preflight of `builder execute`; remove the setting or pin a version that declares it.
+
+| Code | Exit | Message | Remedy |
+|---|---|---|---|
+| `sync_dialect_describe_failed` | 3 | `the settings the dialect "<dialect>" declares could not be read: <runner line>`. The runner line is the runner's own, as it reported it. When the runner answers with something that is not a settings schema, the line is `the runner reported settings that are not a settings schema` | Note: `builder sync` asked the SDK runner to load an author-defined dialect and read its settings schema, and it could not. No Lock is written. Fix the dialect so that it loads, then re-run `builder sync` |
+
+| Warning | Meaning |
+|---|---|
+| `warn_library_workspace_setting` | An installed library holds `settings.dialects` or `settings.overrides` in its own Manifest, because it was published without the production build or edited afterwards: `the library "<name>" holds <key> in its own Manifest, which is ignored: the settings of the workspace that runs it apply`. `<key>` is such as `settings.dialects.typescript.tsconfig` or `settings.overrides`. One warning for each library and key. The command continues with the settings of your workspace. Ask the library's author to publish with the production build, which strips both keys. |
+
 ### Engine
 
 | Code | Exit | Message | Remedy |

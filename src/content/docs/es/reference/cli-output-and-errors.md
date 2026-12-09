@@ -425,6 +425,46 @@ Consulta [Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/#err
 |---|---|
 | `warn_fix_schematic_unresolved` | CLI v0.20.1 o posterior. El `fix` de un hallazgo nombra un schematic que no se resuelve en el Manifest: `a finding's fix names the schematic "<name>", which does not resolve in the Manifest`. El hallazgo se informa sin cambios. |
 
+### Comprobaciones de los ajustes de dialecto
+
+CLI v0.53.0 o posterior. Estas comprobaciones leen `settings.dialects` y `settings.overrides` antes de que empiece cualquier Run. `builder execute` y `builder validate` las ejecutan en su preflight, `builder new schematic` las ejecuta sin las comprobaciones que leen archivos del workspace ni el mínimo de versión del SDK, y `builder sync` las ejecuta contra el Lock que va a escribir. Un rechazo detiene el comando antes de escribir nada. Ver [Configurar cómo un dialecto lee tus archivos](/es/guides/dialect-settings/) y [`settings.dialects`](/es/reference/project-builder-json/#settingsdialects).
+
+Cada rechazo es `invalid_input`, código de salida 2, en la operación `config.dialect_settings`. Su mensaje empieza con el nivel que contiene el ajuste y dos puntos: `the workspace Manifest: `, `the override at position <n>: ` (contado desde 1), `the Collection definition of "<collection>": ` o `the schematic "<name>" of the collection "<collection>": `. El remedio es siempre `Fix: fix the dialect settings in project-builder.json or in the Collection definition; docs/dialect-settings.md lists every setting and where it is written`. Los marcadores van entre corchetes angulares.
+
+| Qué rechaza la CLI | Mensaje tras el nivel | Fix |
+|---|---|---|
+| una clave bajo `settings.dialects` que no nombra ningún dialecto | `settings.dialects names the dialect "<dialect>", which is neither one of the SDK nor one declared in dialects; the known dialects are <list>` | corrige la ortografía, o declara el dialecto en `dialects` |
+| un ajuste que el dialecto no declara | `the dialect "<dialect>" declares no setting "<setting>"; it declares <list>` | usa un ajuste de la lista, o quítalo |
+| un valor fuera de los valores permitidos | `the setting "<setting>" of the dialect "<dialect>" is <value>, which is not one of the allowed values: <values>` | elige un valor permitido |
+| un valor de tipo incorrecto | `the setting "<setting>" of the dialect "<dialect>" must be a <type>, not <value>` | escribe un valor de ese tipo |
+| un ajuste de lectura bajo `react`, `angular` o `nestjs` | `the setting "<setting>" is refused under the composed dialect "<dialect>": reading settings belong to its base dialect "<base>", so write it under "<base>"` | escríbelo bajo el dialecto base |
+| un ajuste bajo un dialecto definido por un autor que no declara schema | `the dialect "<dialect>" takes no settings, since it declares no settings schema` | quita el ajuste, o añade un schema al dialecto |
+| `tsconfig` en una definición de colección o en una entrada de schematic | `the setting "<setting>" of the dialect "<dialect>" names a file of the workspace, so it belongs to the workspace Manifest; set it in settings.dialects or settings.overrides of project-builder.json` | muévelo a `project-builder.json` |
+| `settings.overrides` en una definición de colección o en una entrada de schematic | `overrides belong to the workspace Manifest: remove settings.overrides here and write it in project-builder.json` | muévelo a `project-builder.json` |
+| `autoInstall`, `conflictPolicy`, `depValidation`, `schematicCollections` o `schematicsRoot` en una definición de colección o en una entrada de schematic | `the setting "<key>" is taken only by the workspace Manifest, the level that takes it; remove it here and write it in project-builder.json` | mueve la clave a `project-builder.json` |
+| un `settings.dialects` que no es un objeto de objetos | `settings.dialects must be an object that holds, for each dialect, an object of its settings` | corrige la forma |
+| un `settings.overrides` que no es una lista | `settings.overrides must be a list of entries, each with files and dialects` | corrige la forma |
+| un override que no es un objeto | `the override at position <n> must be an object with files and dialects` | corrige la entrada |
+| un override sin `files` | `the override at position <n> has no files; list at least one pattern` | indica al menos un patrón |
+| un patrón de override vacío, absoluto o que sale del workspace | `the override at position <n> has the pattern "<pattern>", which <reason>` | escribe un patrón relativo dentro del workspace |
+| la ruta de un archivo de ajustes que es absoluta o sale del workspace | `the setting "<setting>" of the dialect "<dialect>": the path "<path>" is absolute or leaves the workspace; write it relative to the workspace root` | escribe una ruta relativa al workspace |
+| un archivo de ajustes que no existe o no se puede leer | `the setting "<setting>" of the dialect "<dialect>": the file "<path>" cannot be read: <cause>` | escribe la ruta de un archivo que exista |
+| un archivo de ajustes que no se interpreta | `the setting "<setting>" of the dialect "<dialect>": the file "<path>" does not parse as JSON: <cause>` | corrige el JSON |
+| un archivo de ajustes cuyo `extends` relativo no existe | `the setting "<setting>" of the dialect "<dialect>": the extends "<extends>" of the file "<file>": the file "<file>" extends "<extends>", which cannot be read: <cause>` | restaura el archivo o corrige el `extends` |
+| un ajuste con un SDK anterior a 0.31.0 (comprobación del workspace) | `the setting "<setting>" of the dialect "<dialect>" needs @pbuilder/sdk 0.31.0 or later, the first whose runner takes dialect settings, and the workspace resolves <version>; raise the SDK requirement or remove the setting` | sube el requisito del SDK o quita el ajuste |
+| un ajuste que llega a un Run con un SDK anterior a 0.31.0 (por ejemplo uno de la definición de colección de una biblioteca) | `a dialect setting needs @pbuilder/sdk 0.31.0 or later, the first whose runner takes dialect settings, and the Run resolves <version>; raise the SDK requirement or remove the setting` | sube el requisito del SDK o quita el ajuste |
+| un ajuste bajo un dialecto definido por un autor con un SDK anterior a 0.32.0 | `the dialect "<dialect>" takes no settings on @pbuilder/sdk <version>: its settings schema is read from SDK 0.32.0 or later, the first whose runner reports settings schemas; raise the SDK requirement or remove the settings of "<dialect>"` | sube el requisito del SDK o quita los ajustes |
+
+El rechazo de un dialecto definido por un autor con un SDK anterior a 0.32.0 y el de un ajuste que la versión fijada de un dialecto ya no declara también son `invalid_input` en `config.dialect_settings`, sin el nivel delante del mensaje. El segundo dice: `the version <version> of the dialect "<dialect>" that the workspace pins no longer declares the setting "<setting>"; remove the setting or pin a version that declares it`. Lo emiten `builder sync` y el preflight de `builder execute`; quita el ajuste o fija una versión que lo declare.
+
+| Código | Salida | Mensaje | Remedio |
+|---|---|---|---|
+| `sync_dialect_describe_failed` | 3 | `the settings the dialect "<dialect>" declares could not be read: <runner line>`. La línea del runner es la del propio runner, tal como la informó. Cuando el runner responde algo que no es un schema de ajustes, la línea es `the runner reported settings that are not a settings schema` | Note: `builder sync` pidió al runner del SDK que cargara un dialecto definido por un autor y leyera su schema de ajustes, y no pudo. No se escribe ningún Lock. Corrige el dialecto para que cargue y vuelve a ejecutar `builder sync` |
+
+| Advertencia | Significado |
+|---|---|
+| `warn_library_workspace_setting` | Una biblioteca instalada contiene `settings.dialects` o `settings.overrides` en su propio Manifest, porque se publicó sin el build de producción o se editó después: `the library "<name>" holds <key> in its own Manifest, which is ignored: the settings of the workspace that runs it apply`. `<key>` es, por ejemplo, `settings.dialects.typescript.tsconfig` o `settings.overrides`. Una advertencia por biblioteca y clave. El comando continúa con los ajustes de tu workspace. Pide al autor de la biblioteca que publique con el build de producción, que quita ambas claves. |
+
 ### Motor
 
 | Código | Salida | Mensaje | Remedio |
