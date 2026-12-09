@@ -314,7 +314,7 @@ El build de producción de una biblioteca copia el Manifest en el paquete y quit
 
 `settings.astCache` limita cuántos archivos analizados (ASTs) conserva en memoria una ejecución a la vez. Un handle de dialecto conserva el AST de su archivo para que las ops siguientes no lo analicen de nuevo. Sin límite, una evaluación que abre miles de archivos conserva todos los ASTs hasta que termina la ejecución. Con un límite, la ejecución descarta el AST usado hace más tiempo cuando conservaría más que el límite, y el handle vuelve a analizar su archivo la próxima vez que lo usas. Úsalo para mantener estable la memoria de una evaluación grande. Consulta [Evaluar una base de código grande](/es/guides/evaluations/#evaluar-una-base-de-código-grande).
 
-Rige desde la CLI vX.Y.Z <!-- TODO: CLI version --> y con `@pbuilder/sdk` 0.34.0 o posterior.
+Rige desde la CLI v0.55.0 y con `@pbuilder/sdk` 0.34.0 o posterior.
 
 Tiene un solo campo, `limit`: un entero positivo o el string `"unbounded"`. Dónde lo escribes decide su forma:
 
@@ -352,14 +352,17 @@ Aquí `hex-boundaries` conserva como máximo 2 ASTs vivos. Cualquier otra evalua
 
 **Cómo se ve el éxito.** Nada de lo que puedes leer cambia. El límite cambia el tiempo y la memoria que gasta una ejecución, y el mismo schematic escribe los mismos bytes e informa los mismos hallazgos con cualquier límite. El AST de un handle con ediciones pendientes nunca se descarta, así que una ejecución puede conservar por un momento más ASTs vivos que el límite. Un archivo descartado conserva todas las ediciones hechas sobre él.
 
-**Errores.** La CLI rechaza estos valores y nombra la clave o el valor en el fallo:
+**Errores.** `builder execute`, `builder validate` y `builder new schematic` rechazan estos valores con el código `invalid_input` en `config.ast_cache`. El mensaje empieza por el lugar donde está escrito el valor: `the workspace Manifest: `, `the Collection definition of "app": ` o `the schematic "check" of the collection "app": `. Los ejemplos usan la clave o el valor de cada caso.
 
-| Caso | Se rechaza |
+| Caso | Mensaje |
 |---|---|
-| Una clave de rol (`evaluation` o `generator`) en la entrada de un schematic | Al registrarlo, nombrando la clave |
-| Una clave de rol distinta de `evaluation` y `generator` (como `setup` o `teardown`) en el Manifest o en la definición de una colección | Nombrando la clave |
-| Un `limit` que no es un entero positivo ni `"unbounded"`, como `0`, `-1`, `1.5` o `"many"` | Donde se escriba, nombrando el valor |
-| Algún nivel fija un límite y el SDK es anterior a 0.34.0 | La CLI rechaza la ejecución antes de que empiece. El fallo nombra `settings.astCache` y la versión 0.34.0, la primera que lo admite |
+| Una clave de rol en la entrada de un schematic | `a schematic entry takes a plain settings.astCache limit and no role key, so the key "evaluation" is refused; write { "limit": ... } here, or the role keys in the Collection definition or the workspace Manifest` |
+| Una clave de rol distinta de `evaluation` y `generator` en el Manifest o en la definición de una colección | `settings.astCache names the role key "setup", which only evaluation and generator take; the lifecycle roles setup and teardown use the key generator` |
+| Un `limit` que no es un entero positivo ni `"unbounded"`, como `0`, `-1`, `1.5` o `"many"` | `the AST cache limit 0 is neither a positive integer nor "unbounded"; write a whole number of 1 or more, or "unbounded"` |
+| `settings.astCache` no es un objeto con claves de rol | `settings.astCache must be an object keyed by role, evaluation and generator` |
+| Una clave de rol sin `limit` | `settings.astCache.evaluation needs a limit` |
+| Un campo distinto de `limit` bajo una clave de rol | `settings.astCache.evaluation takes only the field limit, not "size"` |
+| Algún nivel fija un límite y el SDK es anterior a 0.34.0. La ejecución se rechaza antes de empezar | `settings.astCache needs @pbuilder/sdk 0.34.0 or later, the first whose runner takes an AST cache limit, and the Run resolves 0.33.0; raise the SDK requirement or remove settings.astCache` |
 
 Con un SDK anterior a 0.34.0 y sin límite en ningún nivel, la ejecución empieza y conserva todos los ASTs, como antes de que existiera el ajuste.
 

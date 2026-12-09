@@ -314,7 +314,7 @@ The production build of a library copies the Manifest into the package and remov
 
 `settings.astCache` bounds how many parsed files (ASTs) a run keeps in memory at once. A dialect handle keeps the AST of its file so later ops do not parse it again. Without a bound, an evaluation that opens thousands of files holds every AST until the run ends. With a limit, the run drops the least recently used AST when it would hold more than the limit, and the handle parses its file again the next time you use it. Use it to keep the memory of a large evaluation flat. See [Evaluate a large codebase](/guides/evaluations/#evaluate-a-large-codebase).
 
-It takes effect with CLI vX.Y.Z <!-- TODO: CLI version --> and `@pbuilder/sdk` 0.34.0 or later.
+It takes effect with CLI v0.55.0 and `@pbuilder/sdk` 0.34.0 or later.
 
 It has one field, `limit`: a positive integer or the string `"unbounded"`. Where you write it decides its shape:
 
@@ -352,14 +352,17 @@ Here `hex-boundaries` keeps at most 2 live ASTs. Any other evaluation keeps at m
 
 **What success looks like.** Nothing you can read changes. The limit changes the time and memory a run spends, and the same schematic writes the same bytes and reports the same findings with any limit. The AST of a handle with pending edits is never dropped, so a run can briefly hold more live ASTs than the limit. A file that was dropped keeps every edit made to it.
 
-**Errors.** The CLI refuses these values and names the key or value in the failure:
+**Errors.** `builder execute`, `builder validate` and `builder new schematic` refuse these values with the code `invalid_input` at `config.ast_cache`. The message starts with where the value is written: `the workspace Manifest: `, `the Collection definition of "app": ` or `the schematic "check" of the collection "app": `. The examples below use the key or value of each case.
 
-| Case | Refused |
+| Case | Message |
 |---|---|
-| A role key (`evaluation` or `generator`) in a schematic entry | At registration, naming the key |
-| A role key other than `evaluation` and `generator` (such as `setup` or `teardown`) in the Manifest or a collection definition | Naming the key |
-| A `limit` that is not a positive integer or `"unbounded"`, such as `0`, `-1`, `1.5` or `"many"` | Wherever it is written, naming the value |
-| Any level sets a limit and the SDK is older than 0.34.0 | The CLI refuses the run before it starts. The failure names `settings.astCache` and the version 0.34.0, the first that takes it |
+| A role key in a schematic entry | `a schematic entry takes a plain settings.astCache limit and no role key, so the key "evaluation" is refused; write { "limit": ... } here, or the role keys in the Collection definition or the workspace Manifest` |
+| A role key other than `evaluation` and `generator` in the Manifest or a collection definition | `settings.astCache names the role key "setup", which only evaluation and generator take; the lifecycle roles setup and teardown use the key generator` |
+| A `limit` that is not a positive integer or `"unbounded"`, such as `0`, `-1`, `1.5` or `"many"` | `the AST cache limit 0 is neither a positive integer nor "unbounded"; write a whole number of 1 or more, or "unbounded"` |
+| `settings.astCache` is not an object keyed by role | `settings.astCache must be an object keyed by role, evaluation and generator` |
+| A role key without a `limit` | `settings.astCache.evaluation needs a limit` |
+| A field other than `limit` under a role key | `settings.astCache.evaluation takes only the field limit, not "size"` |
+| Any level sets a limit and the SDK is older than 0.34.0. The run is refused before it starts | `settings.astCache needs @pbuilder/sdk 0.34.0 or later, the first whose runner takes an AST cache limit, and the Run resolves 0.33.0; raise the SDK requirement or remove settings.astCache` |
 
 With an SDK older than 0.34.0 and no limit at any level, the run starts and keeps every AST, as before the setting existed.
 
