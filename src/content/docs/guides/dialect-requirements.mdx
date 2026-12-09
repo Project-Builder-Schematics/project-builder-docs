@@ -1,0 +1,250 @@
+---
+title: Requiring types from a dialect
+description: Declare requires in a Collection definition entry so a schematic can ask the typescript dialect for types with .types(), see what the CLI checks before the Run, and fix every error and warning it raises.
+sidebar:
+  order: 15
+---
+
+Most dialect work reads a file and edits it. A schematic that checks types needs more: a
+TypeScript program that resolves the types of your code and of your dependencies. That program
+takes time to build and needs a `tsconfig` and installed dependencies, so a schematic asks for it
+in advance. It names what it needs in `requires`, the CLI checks the workspace before the Run
+starts, and the factory can then call `.types()`.
+
+This feature needs CLI v0.57.0 or later and `@pbuilder/sdk` 0.36.0 or later. A Manifest whose
+schematics declare no `requires` behaves as before, on any version.
+
+## What `requires` is
+
+`requires` is a field of the schematic's entry in its Collection definition. Its keys are dialect
+names and its values are lists of capabilities. A capability is something a dialect offers beyond
+reading and editing a file.
+
+```json
+{ "typescript": ["types"] }
+```
+
+Only the `typescript` dialect offers a capability today, and it offers `types`. Every other
+dialect offers none, an author-defined dialect included. The field means the same in every form
+of the Collection definition: an entry in `project-builder.json`, in path or inline mode, or an
+entry of a `collection.json`.
+
+The declaration does two things:
+
+- The CLI checks, before any Run, that the workspace can supply what the schematic needs.
+- The SDK lets the factory of that schematic, and only that one, call `.types()`.
+
+A declaration alone costs nothing. The program is built the first time a factory asks, so a
+schematic that declares `types` and never asks builds no program.
+
+## When to use it
+
+Declare `types` when a schematic has to judge code by its types, which a walk over the syntax
+cannot tell:
+
+- An evaluator that checks that a value is a `number`, or that a function returns what a
+  convention requires.
+- A schematic that needs to know which names of a file resolve to `any`.
+- A generator that picks what to write from the type of an existing declaration.
+
+If the schematic only reads and edits syntax, leave `requires` out. The workspace then needs no
+`tsconfig` and no installed dependencies for it to run.
+
+## A complete example
+
+The evaluator `check-types` fails when `total` in `src/order.ts` is not a `number`. It has three
+parts.
+
+The Collection definition entry declares the role and the requirement:
+
+```json title="libs/app/collection.json"
+{
+  "version": 1,
+  "schematics": {
+    "check-types": {
+      "factory": "./check-types/factory.ts#default",
+      "role": "evaluation",
+      "requires": { "typescript": ["types"] }
+    }
+  }
+}
+```
+
+The factory calls `.types()` on a `typescript` handle:
+
+```ts title="libs/app/check-types/factory.ts"
+import * as ts from "@pbuilder/sdk/typescript";
+import type { Input, Result } from "./schema.generated.ts";
+
+export default async (input: Input): Promise<Result> => {
+  const view = await ts.find("src/order.ts").types();
+  const items: Result["items"] = [];
+  if (view.types.total !== "number") {
+    items.push({
+      rule: "total-is-number",
+      message: `total has the type ${view.types.total}`,
+      severity: "error",
+      path: view.path,
+    });
+  }
+  return { items };
+};
+```
+
+`.types()` returns plain data, `{ path, types }`. `types` maps each name that the file declares
+or imports at the top level to its type, written as the compiler prints it. Imports, variables
+(destructured ones included), functions, classes, interfaces, type aliases and enums are covered.
+For a file that holds `export const total = 1 + 2;` and `import { pad } from "pad";`, the view is:
+
+```json
+{
+  "path": "src/order.ts",
+  "types": { "pad": "(s: string) => string", "total": "number" }
+}
+```
+
+A child schematic can return the view as its Result, and the parent receives the same JSON.
+`.types()` is also on the React, NestJS and Angular handles, which are built on `typescript`.
+
+For the evaluator itself, see [Write an evaluator](/guides/evaluations/). In a test,
+`runFactoryForTest` takes a `requires` option that declares the capabilities for the factory under
+test.
+
+## What success looks like
+
+`builder info` shows the requirement before you run anything, one line for each dialect:
+
+```text
+app:check-types [evaluation]
+  requires:
+    typescript: types
+```
+
+With `--output=json`, the result has a `requires` object, such as `{ "typescript": ["types"] }`.
+It is left out when the schematic requires nothing.
+
+`builder validate app:check-types` then runs the evaluator, and `builder execute` runs a
+generator that declares `requires`, once the workspace meets the requirement. The checks that
+decide this are next.
+
+## What the CLI checks before the Run
+
+For each root schematic of the request, `builder execute` and `builder validate` check the
+workspace against its `requires` before any Run starts. For `typescript: ["types"]`, the
+workspace needs:
+
+- A `tsconfig`. It is the file that `settings.dialects.typescript.tsconfig` names, or
+  `tsconfig.json` at the workspace root when no level names one. The file must parse, and so must
+  every file it extends through a relative path. The setting is read from the schematic's own
+  layer first and from the workspace Manifest next. A per-path override never applies. See
+  [Dialect settings](/guides/dialect-settings/).
+- Installed dependencies. Every package that the `package.json` at the workspace root lists
+  under `dependencies` or `devDependencies` needs a folder with its name under `node_modules`. A
+  workspace with no `package.json` has nothing to install.
+
+A schematic that requires nothing is never checked, so a workspace without a `tsconfig` runs it
+as before. A workspace that cannot meet a requirement refuses the request and nothing is written.
+In `builder validate` the validation ends in `error`, so an evaluator that could not run never
+counts as a pass.
+
+## Errors and how to fix them
+
+Every refusal below is `invalid_input`, exit code 2, at the operation `config.requires`. The
+remedy line is ``Fix: fix `requires` in the Collection definition entry; docs/requires.md says what it may hold``,
+and the message adds the specific fix. Placeholders are in angle brackets. The full list is in
+[CLI output and errors](/reference/cli-output-and-errors/#requirement-checks).
+
+### At registration
+
+The CLI refuses these before any Run. The check runs in `builder new schematic`, `builder sync`
+and the preflight of `builder execute` and `builder validate`. The message starts with
+`the schematic "<name>" of the collection "<collection>": `.
+
+| You wrote | Message after that prefix | How to fix it |
+|---|---|---|
+| a key that names no dialect, such as `{ "toml": ["types"] }` | `requires names the dialect "toml", which is neither one of the SDK nor one declared in dialects; the known dialects are <list>` | fix the spelling, or declare the dialect in `dialects` |
+| a capability the dialect does not offer, such as `{ "typescript": ["typez"] }` | `requires the capability "typez" of the dialect "typescript", which the dialect does not offer; it offers types` | use `types` |
+| a capability on a dialect that offers none, such as `{ "yaml": ["types"] }` | `requires the capability "types" of the dialect "yaml", which the dialect does not offer; it offers none` | remove the entry |
+| a value that is not an object of lists of strings, such as `["types"]` | `requires is <value>; write an object whose keys are dialect names and whose values are lists of capabilities, such as { "typescript": ["types"] }` | write `{ "typescript": ["types"] }` |
+
+### Before the Run
+
+| What the CLI refuses | Message | How to fix it |
+|---|---|---|
+| the `tsconfig` is missing | `the schematic "<collection>:<schematic>" requires the capability "types" of the dialect "typescript", and the workspace cannot meet it: the file "<path>" cannot be read: <cause>; add the file, or point settings.dialects.typescript.tsconfig at the tsconfig the project uses` | add the file, or set `settings.dialects.typescript.tsconfig` |
+| a file the `tsconfig` extends through a relative path cannot be read | the same start, then `the file "<file>" extends "<extends>", which cannot be read: <cause>; add the file, or point ...` | restore the file or fix the `extends` |
+| the `tsconfig` is not valid JSON | the same start, then `the file "<path>" does not parse as JSON: <cause>; add the file, or point ...` | fix the JSON |
+| a dependency has no folder under `node_modules` | the same start, then `the dependency "<name>" is not installed (there is no folder for it under node_modules); install the dependencies with the package manager, such as npm install` | run the package manager, such as `npm install` |
+| the `package.json` at the root is not valid JSON | the same start, then `package.json does not parse as JSON: <cause>; fix the package.json` | fix the file |
+| the Run resolves an SDK older than 0.36.0 | ``a schematic that declares `requires` needs @pbuilder/sdk 0.36.0 or later, the first whose runner takes requirements, and the Run resolves <version>; raise the SDK requirement or remove `requires` `` | raise the SDK requirement, or remove `requires` |
+
+The workspace check comes first. A workspace that cannot meet the requirement is refused for that
+reason on any SDK version.
+
+### In the factory
+
+A factory that calls `.types()` without the declaration gets a rejection from the SDK, not from
+the CLI:
+
+```text
+the schematic "<schematic>" did not declare the requirement "types" of the dialect "typescript" — add { "typescript": ["types"] } to the "requires" of its entry in the Collection definition
+```
+
+The error is `RequirementNotDeclaredError`, exported from `@pbuilder/sdk/commons`. It concerns
+that call only. A factory that catches it goes on and the Run does not fail, and one that does
+not catch it fails. Add the declaration to fix it.
+
+Each schematic declares for itself. A child schematic never takes the requirement of its parent,
+and a parent never takes the requirement of its child. A child that calls `.types()` fails if its
+own entry has no `requires`, even when the parent declared it.
+
+Two more rejections come from `.types()` itself:
+
+- A file the `tsconfig` leaves out, or that the Run created, is not in the program. The call
+  rejects and names the path.
+- A file over the read ceiling rejects with `ReadTooLargeError`, which names the path, the size
+  and the limit. A factory that does not catch it fails with `execute_read_ceiling_exceeded`. See
+  [A read over the read cap](/reference/cli-output-and-errors/#a-read-over-the-read-cap).
+
+## The warning `warn_modules_without_types`
+
+A dependency that ships no types, and has no `@types` package, resolves to `any` in the program.
+A schematic that checks types may then have checked less than you expect. When a Run built the
+program and some modules resolved to `any`, the CLI raises one warning that lists them, each once:
+
+```text
+warn_modules_without_types: these modules ship no types, so their types resolve to any and the schematic may have checked less than expected: left-pad, chalk
+```
+
+The warning never fails the Run and never changes the outcome of `builder validate`. A Run whose
+program resolved every module raises none, and neither does a Run that never built a program. To
+silence it, install the `@types` package of each module the warning lists, or accept the gap.
+
+## Limits
+
+- One program for each schematic that asks. The root schematic and each child schematic it
+  invokes build their own program, on their first `.types()` call, and reuse it for later calls.
+  A schematic that did not declare `types` builds none and cannot use another's.
+- The files as they were when the Run started. The program never sees edits that the Run has
+  staged, files it created or files it deleted. A type view describes the code before the Run's
+  changes.
+- Options from the workspace `tsconfig`. The compiler options come from the file the
+  `tsconfig` setting names, or `tsconfig.json`, and from its `extends` chain. A per-path override
+  never applies, because one program cannot hold two sets of options.
+- Reads go through the tree. The program reads sources, the `tsconfig`, the `package.json`
+  files and the `.d.ts` files under `node_modules` through the Run, never from disk. Each file
+  has the 8 MiB read ceiling.
+- Only root schematics are checked. The CLI cannot know which children a factory will invoke,
+  so it checks the workspace for the root schematics only. A child that declares `types` in a
+  workspace that cannot meet it fails when it asks.
+- Yarn Plug'n'Play is not covered. It has no `node_modules`, so the dependency check cannot
+  pass.
+- `types` is the only capability. `typescript` is the only dialect that offers one.
+- Types, not diagnostics. `.types()` prints types. It does not report compiler errors, and it
+  does not follow a `lib` or `types` entry that the `tsconfig` lists for a package the workspace
+  lacks.
+
+| Version | What it adds |
+|---|---|
+| CLI v0.57.0 | `requires`, the checks before the Run, `builder info` output and `warn_modules_without_types` |
+| `@pbuilder/sdk` 0.36.0 | `.types()` and the `--requires` argument of the runner |

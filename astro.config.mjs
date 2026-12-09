@@ -137,6 +137,8 @@ export default defineConfig({
 						'guides/type-generation',
 						'guides/pending-directives',
 						'guides/error-handling',
+						'guides/dialect-settings',
+						'guides/dialect-requirements',
 						'guides/local-dialect',
 						'guides/published-dialect',
 					],

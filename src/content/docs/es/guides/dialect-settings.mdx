@@ -255,6 +255,9 @@ Cuando el runner responde algo que no es un esquema de ajustes, la línea del ru
 - `.inspect()` y `.modify()` te entregan el objeto de la biblioteca AST del dialecto, construido
   con los ajustes resueltos de ese archivo. Un schematic que los usa queda atado a la versión de
   la biblioteca que envuelve el dialecto.
+- Un ajuste cambia cómo un dialecto lee un archivo. Un schematic que necesita más de un dialecto,
+  como los tipos de tu código, lo declara en `requires`. Consulta
+  [Requerir tipos a un dialecto](/es/guides/dialect-requirements/).
 
 | Versión del SDK | Qué añade |
 |---|---|

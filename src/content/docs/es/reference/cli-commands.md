@@ -536,6 +536,14 @@ Desde v0.21.0, `info` también muestra los metadatos de selección de cada gener
 
 Desde v0.45.0, `info` también lee las bibliotecas que el Manifest declara en `externals`, desde el Lock y la caché, sin consultar ningún registro. `<collection>` puede ser una biblioteca: `builder info @company/auth` lista los schematics de su colección por defecto, direccionada por el nombre de la biblioteca o su alias, y `builder info @company/auth/forms` lista otra colección, `<library>/<collection>`. Un schematic de una biblioteca se muestra igual, por ejemplo `builder info @company/auth:login`. Una biblioteca declarada que el Lock no fija, o cuya copia en la caché falta, falla con `info_collection_not_found` y la sugerencia de ejecutar `builder sync`. Una colección local con alias lo muestra, como `web (alias: app)`, y con `--output=json` el resultado lleva un mapa `aliases` de nombre de colección a alias, omitido cuando ninguna colección tiene uno.
 
+Desde v0.57.0, `builder info <collection>:<schematic>` muestra además lo que el schematic requiere de un dialecto, una línea por dialecto con sus capacidades, para que veas qué debe aportar el workspace antes de una Run. Un schematic que no declara `requires` no muestra ninguna. Con `--output=json` el resultado lleva un objeto `requires`, como `{ "typescript": ["types"] }`, y se omite cuando el schematic no requiere nada. Ver [Requerir tipos a un dialecto](/es/guides/dialect-requirements/).
+
+```text
+app:check-types [evaluation]
+  requires:
+    typescript: types
+```
+
 ### Flags
 
 | Flag | Efecto |
