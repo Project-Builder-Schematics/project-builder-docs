@@ -1,0 +1,259 @@
+---
+title: The schema of the Collection definition
+description: Get editor completion and validation in project-builder.json and collection.json, point a file at its schema, know every key it accepts, and read the warning and the refusals the CLI raises for a key or a value that does not fit.
+sidebar:
+  order: 16
+---
+
+A Collection definition lists the schematics of one collection and says how each one behaves: its
+factory, its role, the metadata Selection reads, its settings and what it requires of a dialect. It
+lives in `project-builder.json` or in a `collection.json` of its own. These are plain JSON files, so
+a misspelled key does not stop you while you type. It surfaces later, when a schematic ignores
+what you wrote.
+
+The SDK publishes a JSON Schema for both files. An editor that reads it completes the keys and
+flags the ones that do not belong. The CLI uses the same list of keys when it registers your
+collections, so a key the editor flags is also one the CLI warns about.
+
+This needs `@pbuilder/sdk` 0.37.0 or later for `collection.schema.json`, and CLI v0.58.0 or later
+for the `$schema` that `builder init` and `builder new collection` write and for the warning.
+Use `@pbuilder/sdk` 0.37.1 or later: 0.37.0 types `version` as a string, so an editor flags the
+integer `1` that `builder new collection` writes.
+The CLI still reads a Collection definition on older versions. It only lacks these helpers.
+
+## What you get
+
+- **Completion.** An editor with JSON schema support (VS Code, the JetBrains IDEs and any editor
+  that runs a JSON language server) suggests the keys valid at the position of the cursor. Most editors show the description the
+  schema gives each key.
+- **Validation.** The editor underlines a key that no rule gives the definition, a `role` outside
+  the four, a `jobs` that is not a list, and other shape errors, before you run anything.
+- **A warning in the CLI.** `builder` keeps an unknown key and tells you about it with
+  `warn_collection_definition_unknown_key`, so a typo is visible even from a terminal or a CI log.
+
+The schema is advice for the editor. The CLI decides what a workspace accepts, when it registers
+the collections, and the two agree on the list of keys.
+
+## Point a file at its schema
+
+Two keys in your files tell the editor which schema to use. Both are called `$schema`.
+
+| File | Written by | Points at |
+|---|---|---|
+| `project-builder.json` | `builder init` | `schemas/project-builder.schema.json` of the SDK |
+| `collection.json` | `builder new collection <name>` | `schemas/collection.schema.json` of the SDK |
+
+The value is a path relative to the file, so it works on any machine that has the SDK installed.
+In the usual layout, with `@pbuilder/sdk` in the `node_modules` of the project root:
+
+```json title="project-builder.json"
+{
+  "$schema": "./node_modules/@pbuilder/sdk/schemas/project-builder.schema.json"
+}
+```
+
+```json title="schematics/forms/collection.json"
+{
+  "$schema": "../../node_modules/@pbuilder/sdk/schemas/collection.schema.json",
+  "version": 1,
+  "schematics": {}
+}
+```
+
+A few rules about what the commands write:
+
+- Both commands point at the SDK root they resolve. With an
+  [external SDK root](/guides/external-sdk-root/) the path climbs to that root, still relative to
+  the file.
+- A file that already has a `$schema` keeps it. `builder init --force` does not rewrite the one in
+  your Manifest, and `builder new collection` keeps the one in a `collection.json` that exists.
+  Point it at your own copy of the schema if you want.
+- If `builder init` finds no SDK root yet, it writes the path of the SDK that `init` installs,
+  `./node_modules/@pbuilder/sdk/schemas/project-builder.schema.json`. If `builder new collection`
+  finds none, it writes no `$schema` at all, because the key only helps an editor.
+- A collection in inline mode has no file of its own, so it gets no `$schema`. Its keys sit inside the
+  Manifest, whose own `$schema` covers them.
+
+### Add it to an existing file
+
+Files created before these versions have no `$schema`. Add it by hand as the first key, with the
+path from the file to the SDK. For the Manifest at the project root, use the value above. For a
+`collection.json` two folders below the root, as `builder new collection` creates it, use the
+second one. A `collection.json` in another folder needs one `../` for each level between it and
+the project root. Upgrade `@pbuilder/sdk` to 0.37.0 or later first, since earlier versions do not
+ship `collection.schema.json`.
+
+## The keys of a Collection definition
+
+A Collection definition has two levels: the collection, and each schematic entry under
+`schematics`. The same keys are valid in the Manifest and in a `collection.json`, because the schema
+writes the shape once and both files use it.
+
+### Collection level
+
+| Key | What it holds |
+|---|---|
+| `schematics` | The schematics of the collection, by name. Each value is a schematic entry. |
+| `settings` | `dialects`, the settings that change how a dialect reads a file, and `astCache`, which takes a `limit` for each role (`evaluation`, `generator`). See [Dialect settings](/guides/dialect-settings/). |
+| `version` | The format version at the root of a `collection.json`. `builder new collection` writes the integer `1`, and a string such as `"1"` is accepted too. |
+| `$schema` | The path or URL of the schema, in a `collection.json`. |
+
+### Schematic entry
+
+| Key | What it holds |
+|---|---|
+| `factory` | The factory of the schematic, for example `./check/factory.ts#default`, in inline mode and in a `collection.json`. |
+| `path` | The directory of the schematic, in path mode. |
+| `inputs` | An object. The CLI writes it in every inline entry it registers. |
+| `role` | `generator` (the default), `setup`, `teardown` or `evaluation`. See [Roles](/reference/project-builder-json/#roles). |
+| `verifiedBy` | The evaluators that verify a generator, each as a qualified `collection:schematic`. The schema accepts it. The CLI does not read it yet. |
+| `title`, `jobs`, `keywords`, `description` | The metadata that Selection reads. `title`, each job and each keyword are non-empty strings. See [Selection metadata](/reference/project-builder-json/#selection-metadata). |
+| `hidden`, `private` | Booleans. `hidden` keeps the schematic out of Selection. `private` lets only its own collection invoke or extend it. |
+| `settings` | `dialects`, and `astCache` as one `{ "limit": ... }`, because a schematic has a single role. |
+| `requires` | What the schematic requires of a dialect, such as `{ "typescript": ["types"] }`. See [Requiring types from a dialect](/guides/dialect-requirements/). |
+
+`factory` belongs to inline mode and to a `collection.json`, and `path` to path mode. The other
+keys mean the same in every mode.
+
+### Inside the Manifest
+
+A collection of `project-builder.json` can be written in three ways, and the schema accepts all of
+them:
+
+```json title="project-builder.json"
+{
+  "collections": {
+    "widgets": { "path": "./libs/widgets/collection.json" },
+    "app": {
+      "alias": "main",
+      "settings": { "dialects": {} },
+      "schematics": {
+        "check": { "factory": "./check/factory.ts#default", "role": "evaluation" }
+      },
+      "api-endpoint": { "path": "./schematics/api-endpoint" }
+    }
+  }
+}
+```
+
+- `widgets` points at a `collection.json`. The file holds the definition.
+- `app` defines itself in the Manifest. Its `schematics` map is the inline mode.
+- `app` also holds `alias` and a path-mode entry, `api-endpoint`, next to the definition keys. A
+  Manifest collection may hold both beside the definition. `alias` is not part of the Collection
+  definition itself, so a `collection.json` that holds it is flagged.
+
+A key of a collection whose value is an object with a `path` is a path-mode schematic and uses the
+same entry keys as any other. Any other key the collection holds, beyond `alias`, `settings`,
+`schematics` and `version`, is unknown.
+
+## The schema is closed
+
+The collection and each schematic entry set `additionalProperties: false`. Any key outside the
+tables above is flagged. If you write `requiers` where you meant `requires`, the editor underlines
+it in the Manifest and in a `collection.json`.
+
+```json title="schematics/forms/collection.json"
+{
+  "$schema": "../../node_modules/@pbuilder/sdk/schemas/collection.schema.json",
+  "setings": {},
+  "schematics": {
+    "check": {
+      "factory": "./check/factory.ts#default",
+      "requiers": { "typescript": ["types"] },
+      "title": "Check",
+      "jobs": ["check things"]
+    }
+  }
+}
+```
+
+The editor flags `setings` and `requiers`. The CLI also tells you, because it checks the same keys
+when it registers the collection.
+
+### The warning `warn_collection_definition_unknown_key`
+
+The CLI accepts and keeps an unknown key, so registration goes on and the command succeeds. It
+raises one warning for each unknown key. The message names the key and where it sits: the
+collection, or the schematic by its qualified name.
+
+For the file above, `builder info forms` reports two warnings:
+
+```json
+[
+  {
+    "code": "warn_collection_definition_unknown_key",
+    "message": "the key \"setings\" of the collection forms is not part of the Collection definition; it is kept, and an editor that reads the schema flags it"
+  },
+  {
+    "code": "warn_collection_definition_unknown_key",
+    "message": "the key \"requiers\" of the schematic forms:check is not part of the Collection definition; it is kept, and an editor that reads the schema flags it"
+  }
+]
+```
+
+The place reads `the collection <name>` for a key at collection level and `the schematic
+<collection>:<schematic>` for a key of an entry. `builder new schematic`, `builder info` and
+`builder execute` report the warning. A typo therefore never stops a Run, and it stays visible
+until you fix it. To fix it, rename the key to the one you meant, or delete it. The CLI never
+rewrites it for you.
+
+### What the schema does not check
+
+The schema checks shape. It does not know your workspace. A `requires` that names a dialect your
+Manifest does not declare is valid for the schema, and the CLI refuses it at registration with
+`invalid_input` at `config.requires`. See [Requirement
+checks](/reference/cli-output-and-errors/#requirement-checks) for the messages.
+
+## What `builder new schematic` refuses
+
+Before it writes anything, `builder new schematic` reads the collection it creates in. If an
+entry of that collection holds a value the CLI cannot accept, the command stops with
+`new_collection_refused`, reason `manifest_unparseable`, exit code 2. The detail line names the
+schematic that holds the problem. These are the same checks `builder execute` already made at the
+start of a Run (see [Roles](/reference/project-builder-json/#roles)).
+
+| What an entry holds | Detail line |
+|---|---|
+| a `role` outside the four | `schematic "check" declares the role "deploy"; a role is generator, setup, teardown or evaluation` |
+| a generator without both a `title` and `jobs` | `schematic "check": a generator needs both a title and Jobs` |
+| a `jobs` that is not a list of strings | `schematic "check": jobs must be a list of strings` |
+| a keyword or job declared twice | `schematic "check": the keyword "a" is declared twice` |
+| a field of the wrong type, `"hidden": "yes"` for example | no detail line, only `new_collection_refused` |
+
+The remedy reads `fix collection.json, then run builder new schematic again`. For an inline
+collection the same refusal applies to the entry in `project-builder.json`, so fix the entry there.
+One bad entry refuses the whole collection, not only that schematic. The CLI reports the first
+bad entry in name order.
+
+## `builder new collection --inline`
+
+`builder new collection <name> --inline` registers an empty collection in `project-builder.json`
+and writes no file:
+
+```json title="project-builder.json"
+{
+  "collections": {
+    "forms": {}
+  }
+}
+```
+
+Earlier CLIs accepted `--inline` and ignored it. From v0.58.0 the collection exists in the Manifest,
+and `builder new schematic forms:<name> --inline` can add entries to it. The schematics you add
+follow the same keys as above.
+
+## Shared fixtures
+
+The SDK ships `conformance/collection-definitions/`, a set of definitions that the SDK and the CLI
+test suites both read. It keeps the schema and the CLI in agreement: a key added on one side only
+makes a fixture fail. It is aimed at the people who maintain the SDK and the CLI, so you do not need
+it to write a schematic.
+
+## See also
+
+- [`project-builder.json`](/reference/project-builder-json/) lists every key of the Manifest.
+- [CLI output and errors](/reference/cli-output-and-errors/#collection-definition-checks) lists the
+  warning and the refusals above.
+- [Dialect settings](/guides/dialect-settings/) and
+  [Requiring types from a dialect](/guides/dialect-requirements/) cover the keys `settings` and
+  `requires`.

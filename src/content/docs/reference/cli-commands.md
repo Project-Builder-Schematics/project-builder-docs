@@ -60,7 +60,7 @@ builder init [directory] [flags]
 
 A successful `init` produces:
 
-1. **`project-builder.json`** at the project root, the workspace anchor file (schema v1, `$schema` pointed at the locally-installed SDK package).
+1. **`project-builder.json`** at the project root, the workspace anchor file (schema v1). Its `$schema` is the path, relative to the file, of the `schemas/project-builder.schema.json` of the SDK root that resolves, as in `./node_modules/@pbuilder/sdk/schemas/project-builder.schema.json`. With no SDK root yet it holds that path for the SDK that `init` installs, and `init --force` keeps the `$schema` of an existing file (CLI v0.58.0 or later). See [The schema of the Collection definition](/guides/collection-definition-schema/#point-a-file-at-its-schema).
 2. **`schematics/.gitkeep`**, a skeleton folder for local schematic authoring (later filled in by `builder new schematic`).
 3. **`.claude/skills/pbuilder/`**, the bundled AI skill artefact set: `SKILL.md` (router) plus `use.md`, `choose.md`, `create.md`. Written only for a workspace that uses Claude Code: one with a `.claude/` directory or a `CLAUDE.md` file, or when you pass `--agent claude-code`. For any other workspace `init` writes no skill files. A `--force` refresh finds the `.claude/` directory it wrote before and keeps the skill.
 4. **A fenced reference block in `AGENTS.md`** (preferred) or `CLAUDE.md`, idempotent and line-exact. `init` writes it to `AGENTS.md` when that file exists, to `CLAUDE.md` when only that file exists, and to a new `AGENTS.md` when neither exists. The block names `.claude/skills/pbuilder/SKILL.md` when `init` wrote the skill, and the install command below when it did not.
@@ -483,7 +483,7 @@ builder new c <name> [flags]
 
 **Default mode** produces 2 outputs:
 
-1. `schematics/<name>/collection.json`: skeleton `{"version": 1, "schematics": {}}`.
+1. `schematics/<name>/collection.json`: skeleton `{"version": 1, "schematics": {}}`. From CLI v0.58.0 it starts with a `$schema` holding the path, relative to the file, of the `schemas/collection.schema.json` of the SDK root that resolves, such as `../../node_modules/@pbuilder/sdk/schemas/collection.schema.json`. An existing `$schema` keeps its value, and when no SDK root resolves the file has none.
 2. `project-builder.json`: adds `collections.<name>: { "path": "./schematics/<name>/collection.json" }`.
 
 **Publishable mode (`--publishable`)** produces the collection skeleton plus `add/` and `remove/` lifecycle stubs (each with `factory.ts`, `schema.json`, and `schema.generated.ts`), turning the collection into a publishable npm package skeleton.
@@ -495,7 +495,7 @@ builder new c <name> [flags]
 | `--force` | Overwrite an existing collection of the same name. |
 | `--dry-run` | Preview planned operations without writing any files. |
 | `--publishable` | Generate `add/` and `remove/` lifecycle stubs. |
-| `--inline` | Embed the collection definition inline. Conflicts with `--publishable`; combining them is a mode-conflict error. |
+| `--inline` | Register the collection in `project-builder.json` as an empty collection, `"<name>": {}`, and write no `collection.json` (CLI v0.58.0 or later; earlier versions accepted the flag and ignored it). Conflicts with `--publishable`; combining them is a mode-conflict error. |
 
 ### Examples
 

@@ -139,6 +139,7 @@ export default defineConfig({
 						'guides/error-handling',
 						'guides/dialect-settings',
 						'guides/dialect-requirements',
+						'guides/collection-definition-schema',
 						'guides/local-dialect',
 						'guides/published-dialect',
 					],

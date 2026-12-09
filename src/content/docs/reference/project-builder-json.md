@@ -19,6 +19,8 @@ sidebar:
 
 Once `@pbuilder/sdk` is installed, editors with JSON schema support (VS Code, JetBrains IDEs, and any editor running a JSON language server) validate the file and autocomplete its keys. With an [external SDK root](/reference/cli-commands/#external-sdk-root-sdkroot), `node_modules/@pbuilder/sdk` is a link to that root, so the same path still resolves.
 
+A `collection.json` has its own schema, `collection.schema.json`, which `builder new collection` writes into the file it creates (CLI v0.58.0 and `@pbuilder/sdk` 0.37.0 or later). The Manifest and every `collection.json` share one definition of what a collection holds, and that definition is closed, so an editor flags a key that no rule gives it and the CLI warns with `warn_collection_definition_unknown_key`. [The schema of the Collection definition](/guides/collection-definition-schema/) lists every key and explains the warning.
+
 ## Example
 
 ```json title="project-builder.json"
@@ -48,7 +50,7 @@ Once `@pbuilder/sdk` is installed, editors with JSON schema support (VS Code, Je
 
 | Key | Type | Written by `init` | Purpose |
 |---|---|---|---|
-| `$schema` | string | the path above | Points editors at the schema. The CLI does not read it. |
+| `$schema` | string | the path above | Points editors at the schema. The CLI does not read it. From CLI v0.58.0 it is the path of the schema of the SDK root that resolves, and `builder init --force` keeps the one that is there. |
 | `version` | string | `"1"` | Config format version. |
 | `collections` | object | `{}` | Collections by name. See [`collections`](#collections). |
 | `externals` | object | `{}` | External libraries by package name, each `{ "registry": "npm", "range": "<semver range>" }` with an optional `"alias"`. [`builder sync`](/reference/cli-commands/#builder-sync) resolves them and pins them in the Lock, and `builder execute` runs their schematics. See [`externals`](#externals). |
@@ -100,6 +102,8 @@ A local collection may declare one `alias`, a string, next to its `path` or amon
 ```
 
 An alias equal to another name (a local collection, an external, an alias or a `<library>/<collection>`) is refused with `invalid_input`, by the same check as the alias of an external. The collection `default` takes no alias: `invalid_input` with `the collection "default" takes no alias; remove its alias, since the library's name already addresses it once published`. [`builder info`](/reference/cli-commands/#builder-info) shows `web (alias: app)`. A schematic named `alias` stays a schematic, because a schematic entry is always an object.
+
+A collection that the Manifest defines itself may be empty: `builder new collection <name> --inline` registers `"<name>": {}` (CLI v0.58.0 or later). Every key that a definition, a path entry or an inline entry may hold is listed in [The schema of the Collection definition](/guides/collection-definition-schema/#the-keys-of-a-collection-definition).
 
 Inside a schematic container, the key `schematics` is reserved for inline registrations (`{ "schematics": { "<name>": { "factory": "<module>#<export>" } } }`). `builder execute` rejects a schematic registered only inline with `execute_unsupported_registration`, and a name registered both ways with `execute_ambiguous_registration`. See [CLI output and errors](/reference/cli-output-and-errors/).
 
@@ -404,7 +408,7 @@ Both keys are optional and independent. `init` never writes `sdk`.
 
 Re-running `builder init --force` on an existing workspace rewrites the file:
 
-- `$schema`, `version` and `skill` are reset to the values `init` writes.
+- `version` and `skill` are reset to the values `init` writes. `$schema` is kept when the file has one (CLI v0.58.0 or later; earlier versions reset it).
 - `collections`, `externals`, `dialects`, `glob` and `settings` keep your values.
 - `dependencies` is moved to `externals`, with its values unchanged.
 - `sdk` and every unknown top-level key are kept as they are.

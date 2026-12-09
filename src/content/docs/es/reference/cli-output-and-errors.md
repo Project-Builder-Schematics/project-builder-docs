@@ -176,6 +176,7 @@ Un `init` fallido deja en disco las salidas escritas antes del fallo. Una vez co
 | `new_codegen_failed` | 4 | @pbuilder/sdk installation could not be resolved for code generation | Fix: reinstala el SDK: `bun add -d @pbuilder/sdk`; o re-ejecuta con `--verbose` para ver la salida completa del subproceso |
 | `new_codegen_failed` | 4 | pbuilder-codegen failed | Fix: re-ejecuta con `--verbose` para ver la salida del codegen. Si indica `refusing symbolic-link output`, reinstalar no ayuda — ver [Salidas que son enlaces simbólicos](/es/guides/type-generation/#salidas-que-son-enlaces-simbólicos) |
 | `new_collection_exists` | 2 | collection already exists | Fix: ejecuta con `--force` para sobrescribir |
+| `new_collection_refused` (`manifest_unparseable`) | 2 | the collection's definition could not be parsed | Note: corrige `collection.json` y vuelve a ejecutar `builder new schematic`. El detalle nombra el schematic y el valor; ver [Comprobaciones de la definición de colección](#comprobaciones-de-la-definición-de-colección) |
 | `new_invalid_extends` | 2 | `--extends` value does not match the required grammar | Note: `--extends` debe tener la forma `@scope/pkg:collection` |
 | `new_invalid_language` | 2 | `--language` value is not supported | Note: `--language` acepta `ts` o `js` |
 | `new_invalid_name` | 2 | schematic name is invalid | Note: los nombres no pueden contener separadores de ruta, metacaracteres de shell ni bytes nulos |
@@ -489,6 +490,24 @@ Un factory que llama a `.types()` sin la declaración lo rechaza el SDK, no la C
 | Advertencia | Significado |
 |---|---|
 | `warn_modules_without_types` | CLI v0.57.0 o posterior. Una Run construyó el programa con tipos y algunos módulos se resolvieron a `any` porque no incluyen tipos: `these modules ship no types, so their types resolve to any and the schematic may have checked less than expected: <module>, <module>`. Una advertencia para toda la Run, cada módulo una vez. Nunca hace fallar la Run y nunca cambia el resultado de `builder validate`. Una Run que resolvió todos los módulos, o que nunca construyó el programa, no muestra ninguna. |
+
+### Comprobaciones de la definición de colección
+
+CLI v0.58.0 o posterior. El SDK publica un schema cerrado para la definición de colección, y la CLI comprueba la misma lista de claves al registrar. Ver [El schema de la definición de colección](/es/guides/collection-definition-schema/).
+
+| Advertencia | Significado |
+|---|---|
+| `warn_collection_definition_unknown_key` | Una definición de colección, en el Manifest o en un `collection.json`, contiene una clave que ninguna regla le da. La clave se conserva y el registro continúa. Una advertencia por cada clave. El mensaje nombra la clave y su lugar: `the key "<key>" of the collection <collection> is not part of the Collection definition; it is kept, and an editor that reads the schema flags it`, o `the key "<key>" of the schematic <collection>:<schematic> is not part of the Collection definition; it is kept, and an editor that reads the schema flags it`. `builder new schematic`, `builder info` y `builder execute` la informan. Corrección: renombra la clave a la que querías, o bórrala. |
+
+`builder new schematic` rechaza una colección cuyas entradas declaran un valor que la CLI no puede aceptar, como ya hacía `builder execute`. El error es `new_collection_refused` con motivo `manifest_unparseable`, código de salida 2, el mensaje `the collection's definition could not be parsed` y el remedio `fix collection.json, then run builder new schematic again`. El detalle nombra el schematic. Una entrada incorrecta rechaza la colección entera, y se informa de la primera por orden de nombre.
+
+| Qué contiene una entrada | Detalle |
+|---|---|
+| un `role` fuera de los cuatro | `schematic "<name>" declares the role "<value>"; a role is generator, setup, teardown or evaluation` |
+| un generador sin `title` y `jobs` a la vez | `schematic "<name>": a generator needs both a title and Jobs` |
+| un `jobs` que no es una lista de strings | `schematic "<name>": jobs must be a list of strings` |
+| una keyword declarada dos veces | `schematic "<name>": the keyword "<keyword>" is declared twice` |
+| un campo de tipo incorrecto, como un `hidden` que no es booleano | sin detalle |
 
 ### Motor
 
