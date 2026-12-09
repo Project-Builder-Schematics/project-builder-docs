@@ -279,6 +279,22 @@ declaración no cambia nada, y cualquier otro miembro llamado `name`, incluido u
 `initializer` tiene que parsear como una expresión y se inserta tal cual, igual que
 `{ expression }`. La op no agrega imports.
 
+## Las queries resuelven un valor dentro de su propio archivo
+
+`calls`, `assignments` y `jsxAttributes` informan cada valor que encuentran con su `text` fuente y una marca `constant`. Un valor es constante cuando se resuelve, dentro de su propio archivo, a literales. Un identificador declarado en el mismo archivo con `const`, o con `let` o `var`, con inicializador y sin asignación posterior, se resuelve a su inicializador. Un global declarado en otro archivo no se resuelve, así que un valor que depende de él no es constante.
+
+```ts
+// types.d.ts
+declare const ALG: string;
+
+// a.ts
+const own = "HS256";
+jwt.verify(token, key, { algorithm: own });   // algorithm: constante, value "HS256"
+jwt.verify(token, key, { algorithm: ALG });   // algorithm: no constante, ALG se declara en otro archivo
+```
+
+Desde `@pbuilder/sdk` 0.34.0 estas queries resuelven un valor recorriendo los scopes del archivo y ya no consultan el type checker de TypeScript, así que una query no construye un Program por archivo. Antes de la 0.34.0 se resolvía un global declarado en otro archivo del mismo proyecto.
+
 ## Idempotencia: seguro de re-ejecutar
 
 Los factories se re-ejecutan contra proyectos ya generados, y las ops de import están

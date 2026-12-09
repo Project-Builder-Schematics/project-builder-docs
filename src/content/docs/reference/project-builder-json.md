@@ -204,12 +204,68 @@ Older files name this key `dependencies`. It is still read, with `warn_manifest_
 | `conflictPolicy` | string | `"child-wins"` | `child-wins`, `strict` |
 | `depValidation` | string | `"dev"` | `dev`, `strict` |
 | `schematicCollections` | string[] | `["default"]` | Collection names, in order |
+| `astCache` | object | `evaluation` 16, `generator` unbounded | A `limit` per role. See [`astCache`](#astcache). |
 
 `schematicCollections` is the ordered list of collections searched for a schematic given without a collection, and its first entry is the collection `builder new schematic` writes to. An absent or empty list means `["default"]`.
 
 The CLI does not act on `autoInstall`, `conflictPolicy` or `depValidation` yet, and it does not check their values. The schema lists the documented values so editors can flag a typo.
 
 A missing or `null` `settings` means all defaults. Unknown keys inside `settings` are dropped when `init --force` rewrites the file.
+
+### `astCache`
+
+`settings.astCache` bounds how many parsed files (ASTs) a run keeps in memory at once. A dialect handle keeps the AST of its file so later ops do not parse it again. Without a bound, an evaluation that opens thousands of files holds every AST until the run ends. With a limit, the run drops the least recently used AST when it would hold more than the limit, and the handle parses its file again the next time you use it. Use it to keep the memory of a large evaluation flat. See [Evaluate a large codebase](/guides/evaluations/#evaluate-a-large-codebase).
+
+It takes effect with CLI vX.Y.Z <!-- TODO: CLI version --> and `@pbuilder/sdk` 0.34.0 or later.
+
+It has one field, `limit`: a positive integer or the string `"unbounded"`. Where you write it decides its shape:
+
+| Where | Shape |
+|---|---|
+| `settings.astCache` in the workspace Manifest | Keyed by role: `evaluation` and `generator` |
+| `settings.astCache` in a collection definition | Keyed by role: `evaluation` and `generator` |
+| `settings.astCache` in a schematic entry | Plain `{ "limit": ... }`, because a schematic has one role |
+
+```json title="project-builder.json"
+{
+  "settings": {
+    "astCache": {
+      "evaluation": { "limit": 8 },
+      "generator": { "limit": "unbounded" }
+    }
+  },
+  "collections": {
+    "default": {
+      "hex-boundaries": {
+        "path": "./schematics/hex-boundaries",
+        "role": "evaluation",
+        "settings": { "astCache": { "limit": 2 } }
+      }
+    }
+  }
+}
+```
+
+Here `hex-boundaries` keeps at most 2 live ASTs. Any other evaluation keeps at most 8, and a generator keeps all of them.
+
+**Defaults.** With no limit at any level, an `evaluation` schematic keeps 16 live ASTs and a `generator` keeps them all (`"unbounded"`). The lifecycle roles `setup` and `teardown` use the `generator` key and its default, and have no key of their own.
+
+**Which value wins.** A schematic gets the most specific limit that exists: its own entry, then the key of its role in its collection definition, then the key of its role in the workspace Manifest, then the default of its role. The key of one role never reaches a schematic of the other role. A schematic of a library takes its limit from its own role and levels, and a schematic that another one invokes keeps its own limit, never its caller's.
+
+**What success looks like.** Nothing you can read changes. The limit changes the time and memory a run spends, and the same schematic writes the same bytes and reports the same findings with any limit. The AST of a handle with pending edits is never dropped, so a run can briefly hold more live ASTs than the limit. A file that was dropped keeps every edit made to it.
+
+**Errors.** The CLI refuses these values and names the key or value in the failure:
+
+| Case | Refused |
+|---|---|
+| A role key (`evaluation` or `generator`) in a schematic entry | At registration, naming the key |
+| A role key other than `evaluation` and `generator` (such as `setup` or `teardown`) in the Manifest or a collection definition | Naming the key |
+| A `limit` that is not a positive integer or `"unbounded"`, such as `0`, `-1`, `1.5` or `"many"` | Wherever it is written, naming the value |
+| Any level sets a limit and the SDK is older than 0.34.0 | The CLI refuses the run before it starts. The failure names `settings.astCache` and the version 0.34.0, the first that takes it |
+
+With an SDK older than 0.34.0 and no limit at any level, the run starts and keeps every AST, as before the setting existed.
+
+**Limits.** A library build strips `settings.astCache` from the workspace Manifest, because that limit is sized to the machine and codebase that build the library, and a consumer sets its own. The limits in the collection definitions the build copies stay, so a library ships its own defaults.
 
 ## `sdk`
 

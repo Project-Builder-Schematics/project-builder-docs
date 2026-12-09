@@ -204,12 +204,68 @@ Los archivos antiguos llaman `dependencies` a esta clave. Todavía se lee, con `
 | `conflictPolicy` | string | `"child-wins"` | `child-wins`, `strict` |
 | `depValidation` | string | `"dev"` | `dev`, `strict` |
 | `schematicCollections` | string[] | `["default"]` | Nombres de colección, en orden |
+| `astCache` | object | `evaluation` 16, `generator` sin límite | Un `limit` por rol. Consulta [`astCache`](#astcache). |
 
 `schematicCollections` es la lista ordenada de colecciones donde se busca un schematic indicado sin colección, y su primera entrada es la colección en la que escribe `builder new schematic`. Una lista ausente o vacía equivale a `["default"]`.
 
 La CLI todavía no actúa sobre `autoInstall`, `conflictPolicy` ni `depValidation`, y no valida sus valores. El schema lista los valores documentados para que los editores marquen un error de tipeo.
 
 Un `settings` ausente o `null` equivale a todos los valores por defecto. Las claves desconocidas dentro de `settings` se pierden cuando `init --force` reescribe el archivo.
+
+### `astCache`
+
+`settings.astCache` limita cuántos archivos analizados (ASTs) conserva en memoria una ejecución a la vez. Un handle de dialecto conserva el AST de su archivo para que las ops siguientes no lo analicen de nuevo. Sin límite, una evaluación que abre miles de archivos conserva todos los ASTs hasta que termina la ejecución. Con un límite, la ejecución descarta el AST usado hace más tiempo cuando conservaría más que el límite, y el handle vuelve a analizar su archivo la próxima vez que lo usas. Úsalo para mantener estable la memoria de una evaluación grande. Consulta [Evaluar una base de código grande](/es/guides/evaluations/#evaluar-una-base-de-código-grande).
+
+Rige desde la CLI vX.Y.Z <!-- TODO: CLI version --> y con `@pbuilder/sdk` 0.34.0 o posterior.
+
+Tiene un solo campo, `limit`: un entero positivo o el string `"unbounded"`. Dónde lo escribes decide su forma:
+
+| Dónde | Forma |
+|---|---|
+| `settings.astCache` en el Manifest del workspace | Por rol: `evaluation` y `generator` |
+| `settings.astCache` en la definición de una colección | Por rol: `evaluation` y `generator` |
+| `settings.astCache` en la entrada de un schematic | `{ "limit": ... }` simple, porque un schematic tiene un solo rol |
+
+```json title="project-builder.json"
+{
+  "settings": {
+    "astCache": {
+      "evaluation": { "limit": 8 },
+      "generator": { "limit": "unbounded" }
+    }
+  },
+  "collections": {
+    "default": {
+      "hex-boundaries": {
+        "path": "./schematics/hex-boundaries",
+        "role": "evaluation",
+        "settings": { "astCache": { "limit": 2 } }
+      }
+    }
+  }
+}
+```
+
+Aquí `hex-boundaries` conserva como máximo 2 ASTs vivos. Cualquier otra evaluación conserva como máximo 8, y un generador los conserva todos.
+
+**Valores por defecto.** Sin límite en ningún nivel, un schematic `evaluation` conserva 16 ASTs vivos y un `generator` los conserva todos (`"unbounded"`). Los roles de ciclo de vida `setup` y `teardown` usan la clave `generator` y su valor por defecto, y no tienen clave propia.
+
+**Qué valor gana.** Un schematic recibe el límite más específico que exista: su propia entrada, luego la clave de su rol en la definición de su colección, luego la clave de su rol en el Manifest del workspace y por último el valor por defecto de su rol. La clave de un rol nunca llega a un schematic del otro rol. Un schematic de una librería toma su límite de su propio rol y sus propios niveles, y un schematic que otro invoca conserva su propio límite, nunca el de quien lo invoca.
+
+**Cómo se ve el éxito.** Nada de lo que puedes leer cambia. El límite cambia el tiempo y la memoria que gasta una ejecución, y el mismo schematic escribe los mismos bytes e informa los mismos hallazgos con cualquier límite. El AST de un handle con ediciones pendientes nunca se descarta, así que una ejecución puede conservar por un momento más ASTs vivos que el límite. Un archivo descartado conserva todas las ediciones hechas sobre él.
+
+**Errores.** La CLI rechaza estos valores y nombra la clave o el valor en el fallo:
+
+| Caso | Se rechaza |
+|---|---|
+| Una clave de rol (`evaluation` o `generator`) en la entrada de un schematic | Al registrarlo, nombrando la clave |
+| Una clave de rol distinta de `evaluation` y `generator` (como `setup` o `teardown`) en el Manifest o en la definición de una colección | Nombrando la clave |
+| Un `limit` que no es un entero positivo ni `"unbounded"`, como `0`, `-1`, `1.5` o `"many"` | Donde se escriba, nombrando el valor |
+| Algún nivel fija un límite y el SDK es anterior a 0.34.0 | La CLI rechaza la ejecución antes de que empiece. El fallo nombra `settings.astCache` y la versión 0.34.0, la primera que lo admite |
+
+Con un SDK anterior a 0.34.0 y sin límite en ningún nivel, la ejecución empieza y conserva todos los ASTs, como antes de que existiera el ajuste.
+
+**Límites.** El build de una librería quita `settings.astCache` del Manifest del workspace, porque ese límite se dimensiona para la máquina y la base de código que construyen la librería, y cada consumidor fija el suyo. Los límites de las definiciones de colección que el build copia se conservan, así que una librería publica sus propios valores por defecto.
 
 ## `sdk`
 

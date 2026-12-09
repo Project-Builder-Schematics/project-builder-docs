@@ -401,6 +401,43 @@ export default async (input: Input): Promise<Result> => {
 `builder validate default:gate` reports the `no-todo` finding with `"source":"default:review"`
 and the `gate` finding with `"source":"default:gate"`.
 
+## Evaluate a large codebase
+
+A dialect handle keeps the AST of its file so the next op or query on it does not parse the file again. Before `@pbuilder/sdk` 0.34.0 the run kept that AST until it ended, so memory grew with the number of files an evaluation opened. In one evaluation that opened 3,500 files with `inspect`, the run retained 371 MB of heap after garbage collection on SDK 0.33.0.
+
+From SDK 0.34.0 the run keeps a limited number of live ASTs. When it would hold more, it drops the one used least recently, and the handle parses its file again the next time you use it. With a limit of 16, the same evaluation retained 52 MB. An evaluation keeps at most 16 ASTs by default, and a generator keeps all of them. The limit takes effect with the CLI release that implements it; see [`astCache`](/reference/project-builder-json/#astcache) for the version and every rule.
+
+Set the limit under `settings.astCache` in `project-builder.json`:
+
+```json title="project-builder.json"
+{
+  "settings": {
+    "astCache": { "evaluation": { "limit": 8 } }
+  }
+}
+```
+
+When to change it:
+
+- Lower it when the run runs out of memory or the heap grows with the file count. A smaller limit keeps fewer ASTs in memory.
+- Raise it, or set `"unbounded"` on one schematic, when your evaluation goes back to files it already used. Each return to a dropped file parses it again. A file you finish with before you move to the next one is never parsed again, so the default costs nothing extra there.
+- Set it on one schematic when only that evaluation scans the whole repository: `"settings": { "astCache": { "limit": 4 } }` in its entry.
+
+The limit never changes what the evaluation reports. A dropped AST costs a parse and nothing else, and the AST of a handle with pending edits is never dropped.
+
+### Query cost
+
+`calls`, `assignments` and `jsxAttributes` read values from one file at a time and resolve a value only inside that file, so they build no type information. `calls` reads the arguments of the calls it returns, so what you pass decides the work:
+
+```ts
+import * as ts from "@pbuilder/sdk/typescript";
+
+const verifies = await ts.find("src/auth.ts").calls("jwt.verify");
+const everyCall = await ts.find("src/auth.ts").calls();
+```
+
+`calls("jwt.verify")` reads the arguments of the calls whose callee is written `jwt.verify` and nothing else. `calls()` with no callee reads the arguments of every call and `new` expression in the file, so use it only when you need all of them. On 2,000 files, parse plus `calls()` used about 28% less CPU in `@pbuilder/sdk` 0.34.0 than before, with the same entries.
+
 ## Limits
 
 These hold for the SDK and CLI versions above.

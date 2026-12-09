@@ -409,6 +409,43 @@ export default async (input: Input): Promise<Result> => {
 `builder validate default:gate` informa del hallazgo `no-todo` con `"source":"default:review"` y
 del hallazgo `gate` con `"source":"default:gate"`.
 
+## Evaluar una base de código grande
+
+Un handle de dialecto conserva el AST de su archivo para que la siguiente op o query sobre él no analice el archivo de nuevo. Antes de `@pbuilder/sdk` 0.34.0 la ejecución conservaba ese AST hasta terminar, así que la memoria crecía con el número de archivos que abría una evaluación. En una evaluación que abrió 3.500 archivos con `inspect`, la ejecución retuvo 371 MB de heap después del garbage collection con el SDK 0.33.0.
+
+Desde el SDK 0.34.0 la ejecución conserva un número limitado de ASTs vivos. Cuando conservaría más, descarta el usado hace más tiempo, y el handle vuelve a analizar su archivo la próxima vez que lo usas. Con un límite de 16, la misma evaluación retuvo 52 MB. Una evaluación conserva como máximo 16 ASTs por defecto, y un generador los conserva todos. El límite rige con la versión de la CLI que lo implementa; consulta [`astCache`](/es/reference/project-builder-json/#astcache) para la versión y todas las reglas.
+
+Fija el límite en `settings.astCache` de `project-builder.json`:
+
+```json title="project-builder.json"
+{
+  "settings": {
+    "astCache": { "evaluation": { "limit": 8 } }
+  }
+}
+```
+
+Cuándo cambiarlo:
+
+- Bájalo cuando la ejecución se queda sin memoria o el heap crece con el número de archivos. Un límite menor conserva menos ASTs en memoria.
+- Súbelo, o fija `"unbounded"` en un schematic, cuando tu evaluación vuelve a archivos que ya usó. Cada regreso a un archivo descartado lo analiza de nuevo. Un archivo que terminas antes de pasar al siguiente nunca se analiza dos veces, así que el valor por defecto no cuesta nada extra ahí.
+- Fíjalo en un solo schematic cuando solo esa evaluación recorre todo el repositorio: `"settings": { "astCache": { "limit": 4 } }` en su entrada.
+
+El límite nunca cambia lo que informa la evaluación. Un AST descartado cuesta un análisis y nada más, y el AST de un handle con ediciones pendientes nunca se descarta.
+
+### Costo de las queries
+
+`calls`, `assignments` y `jsxAttributes` leen valores de un archivo a la vez y resuelven un valor solo dentro de ese archivo, así que no construyen información de tipos. `calls` lee los argumentos de las llamadas que devuelve, así que lo que le pasas decide el trabajo:
+
+```ts
+import * as ts from "@pbuilder/sdk/typescript";
+
+const verifies = await ts.find("src/auth.ts").calls("jwt.verify");
+const everyCall = await ts.find("src/auth.ts").calls();
+```
+
+`calls("jwt.verify")` lee los argumentos de las llamadas cuyo callee se escribe `jwt.verify` y nada más. `calls()` sin callee lee los argumentos de cada llamada y de cada expresión `new` del archivo, así que úsalo solo cuando necesites todas. Sobre 2.000 archivos, el análisis más `calls()` usó cerca de un 28 % menos de CPU en `@pbuilder/sdk` 0.34.0 que antes, con las mismas entradas.
+
 ## Límites
 
 Valen para las versiones del SDK y de la CLI de arriba.

@@ -271,6 +271,22 @@ have exactly one class named `className`. A property with the same declaration i
 any other member named `name`, a method included, rejects. `initializer` must parse as one
 expression and is inserted verbatim, like `{ expression }`. The op adds no import.
 
+## Queries resolve a value inside its own file
+
+`calls`, `assignments` and `jsxAttributes` report each value they find with its source `text` and a `constant` flag. A value is constant when it resolves, inside its own file, to literals. An identifier declared in the same file with `const`, or with `let` or `var`, an initializer and no later assignment, resolves to its initializer. A global declared in another file does not resolve, so a value that depends on it is not constant.
+
+```ts
+// types.d.ts
+declare const ALG: string;
+
+// a.ts
+const own = "HS256";
+jwt.verify(token, key, { algorithm: own });   // algorithm: constant, value "HS256"
+jwt.verify(token, key, { algorithm: ALG });   // algorithm: not constant, ALG is declared in another file
+```
+
+From `@pbuilder/sdk` 0.34.0 these queries resolve a value by walking the scopes of the file and no longer ask the TypeScript type checker, so a query does not build a Program per file. Before 0.34.0 a global declared in another file of the same project resolved.
+
 ## Idempotency: safe to re-run
 
 Factories re-run against already-generated projects, and the import ops are built for that:
