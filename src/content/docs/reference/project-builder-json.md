@@ -256,7 +256,7 @@ Without any `settings.dialects`, every dialect uses its defaults and the CLI han
 | `typescript` | `tsconfig` | a path, relative to the workspace root, to a file of the workspace | none | the workspace Manifest and its overrides only |
 | `yaml` | `version` | `1.1`, `1.2` | `1.2` | every level |
 
-The `json` and `css` dialects declare no setting. `react`, `angular` and `nestjs` are composed on `typescript` and declare none of their own, so a TypeScript setting is written under `typescript` even for a file one of them edits; under the composed name it is refused. Only settings that change how a file is read exist: none changes how it is printed, and an option of the AST library itself is refused like any undeclared setting.
+The `json` and `css` dialects declare no setting. `react`, `angular` and `nestjs` are composed on `typescript` and declare none of their own, so a TypeScript setting is written under `typescript` even for a file one of them edits; under the composed name it is refused. Every setting changes how a file is read and none changes how it is printed. An option of the AST library itself is refused like any undeclared setting.
 
 `tsconfig` makes the TypeScript dialect take `jsx` and `target` from that file, following its relative `extends`, as defaults beneath every other level. A package name in `extends`, such as `@tsconfig/node20/tsconfig.json`, is not read. A dialect an author wrote can declare settings of its own; see [Settings for a dialect you wrote](/guides/dialect-settings/#settings-for-a-dialect-you-wrote).
 

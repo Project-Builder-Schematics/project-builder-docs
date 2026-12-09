@@ -198,7 +198,7 @@ workspace file. The checks before a Run read the Lock and start no runner.
 
 A refusal from these checks stops the command before any Run starts and before anything is written. It is an `invalid_input` error whose message starts with the level that holds the setting, followed by a colon, for example `the schematic "<name>" of the collection "<collection>": ` or `the override at position <n>: `. The fix line is always: `fix the dialect settings in project-builder.json or in the Collection definition; docs/dialect-settings.md lists every setting and where it is written`. The same check runs in `builder execute`, `builder validate` and `builder new schematic`. `builder new` skips the checks that read workspace files and the SDK version floor, because it starts no Run.
 
-The message column shows each message with its placeholders in angle brackets. For the `tsconfig` file rows, the message is also prefixed with `the setting "<setting>" of the dialect "<dialect>": `. The code that the source gives the last two rows was not confirmed, so none is listed.
+The message column shows each message with its placeholders in angle brackets. For the `tsconfig` file rows, the message is also prefixed with `the setting "<setting>" of the dialect "<dialect>": `. The last two rows, the SDK older than 0.32.0 and the pinned version, have no level in front of the message. They are also `invalid_input` errors at the operation `config.dialect_settings`, because both go through the same error constructor as the rest.
 
 | What the CLI refuses | Message | How to fix it |
 |---|---|---|

@@ -256,7 +256,7 @@ Sin ningún `settings.dialects`, cada dialecto usa sus valores por defecto y la 
 | `typescript` | `tsconfig` | una ruta, relativa a la raíz del workspace, a un archivo del workspace | ninguno | solo el Manifest del workspace y sus overrides |
 | `yaml` | `version` | `1.1`, `1.2` | `1.2` | todos los niveles |
 
-Los dialectos `json` y `css` no declaran ningún ajuste. `react`, `angular` y `nestjs` se componen sobre `typescript` y no declaran ninguno propio, así que un ajuste de TypeScript se escribe bajo `typescript` incluso para un archivo que edita uno de ellos; bajo el nombre del dialecto compuesto se rechaza. Solo existen ajustes que cambian cómo se lee un archivo: ninguno cambia cómo se imprime, y una opción de la propia biblioteca AST se rechaza como cualquier ajuste no declarado.
+Los dialectos `json` y `css` no declaran ningún ajuste. `react`, `angular` y `nestjs` se componen sobre `typescript` y no declaran ninguno propio, así que un ajuste de TypeScript se escribe bajo `typescript` incluso para un archivo que edita uno de ellos; bajo el nombre del dialecto compuesto se rechaza. Todos los ajustes cambian cómo se lee un archivo y ninguno cambia cómo se imprime. Una opción de la propia biblioteca AST se rechaza como cualquier ajuste no declarado.
 
 `tsconfig` hace que el dialecto TypeScript tome `jsx` y `target` de ese archivo, siguiendo sus `extends` relativos, como valores por defecto por debajo de todos los demás niveles. Un nombre de paquete en `extends`, como `@tsconfig/node20/tsconfig.json`, no se lee. Un dialecto que escribió un autor puede declarar ajustes propios; ver [Ajustes para un dialecto que escribiste](/es/guides/dialect-settings/#ajustes-para-un-dialecto-que-escribiste).
 
