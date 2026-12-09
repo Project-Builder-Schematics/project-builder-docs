@@ -17,8 +17,9 @@ así que una clave que el editor marca es también una por la que la CLI adviert
 
 Para `collection.schema.json` necesitas `@pbuilder/sdk` 0.37.0 o posterior. Para el `$schema` que
 escriben `builder init` y `builder new collection`, y para la advertencia, necesitas CLI v0.58.0 o
-posterior. En versiones anteriores la CLI sigue leyendo una definición de colección. Solo le faltan
-estas ayudas.
+posterior. Usa `@pbuilder/sdk` 0.37.1 o posterior: la 0.37.0 tipa `version` como string, así que un
+editor marca el entero `1` que escribe `builder new collection`. En versiones anteriores la CLI
+sigue leyendo una definición de colección. Solo le faltan estas ayudas.
 
 ## Qué obtienes
 
@@ -96,7 +97,7 @@ schema escribe la forma una sola vez y los dos archivos la usan.
 |---|---|
 | `schematics` | Los schematics de la colección, por nombre. Cada valor es una entrada de schematic. |
 | `settings` | `dialects`, los ajustes que cambian cómo un dialecto lee un archivo, y `astCache`, que lleva un `limit` por rol (`evaluation`, `generator`). Ver [Ajustes de dialecto](/es/guides/dialect-settings/). |
-| `version` | Un string. Las CLI anteriores lo escribían en la raíz de un `collection.json`. |
+| `version` | La versión de formato en la raíz de un `collection.json`. `builder new collection` escribe el entero `1`, y también se acepta un string como `"1"`. |
 | `$schema` | La ruta o la URL del schema, en un `collection.json`. |
 
 ### Entrada de schematic
@@ -147,13 +148,6 @@ tres:
 Una clave de una colección cuyo valor es un objeto con `path` es un schematic de modo ruta y usa
 las mismas claves de entrada que cualquier otro. Cualquier otra clave que la colección contenga,
 además de `alias`, `settings`, `schematics` y `version`, es desconocida.
-
-### Una nota sobre `version`
-
-El schema tipa `version` como string, por ejemplo `"1"`. El esqueleto que escribe
-`builder new collection` contiene el número `1`. La CLI acepta los dos, pero un editor que sigue el
-schema marca el número. Cámbialo a `"1"` si quieres que el editor se calle. Hoy es una diferencia
-entre los dos productos.
 
 ## El schema es cerrado
 

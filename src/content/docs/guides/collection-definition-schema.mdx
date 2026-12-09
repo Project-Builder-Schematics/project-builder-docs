@@ -17,6 +17,8 @@ collections, so a key the editor flags is also one the CLI warns about.
 
 This needs `@pbuilder/sdk` 0.37.0 or later for `collection.schema.json`, and CLI v0.58.0 or later
 for the `$schema` that `builder init` and `builder new collection` write and for the warning.
+Use `@pbuilder/sdk` 0.37.1 or later: 0.37.0 types `version` as a string, so an editor flags the
+integer `1` that `builder new collection` writes.
 The CLI still reads a Collection definition on older versions. It only lacks these helpers.
 
 ## What you get
@@ -93,7 +95,7 @@ writes the shape once and both files use it.
 |---|---|
 | `schematics` | The schematics of the collection, by name. Each value is a schematic entry. |
 | `settings` | `dialects`, the settings that change how a dialect reads a file, and `astCache`, which takes a `limit` for each role (`evaluation`, `generator`). See [Dialect settings](/guides/dialect-settings/). |
-| `version` | A string. Earlier CLIs wrote it at the root of a `collection.json`. |
+| `version` | The format version at the root of a `collection.json`. `builder new collection` writes the integer `1`, and a string such as `"1"` is accepted too. |
 | `$schema` | The path or URL of the schema, in a `collection.json`. |
 
 ### Schematic entry
@@ -143,13 +145,6 @@ them:
 A key of a collection whose value is an object with a `path` is a path-mode schematic and uses the
 same entry keys as any other. Any other key the collection holds, beyond `alias`, `settings`,
 `schematics` and `version`, is unknown.
-
-### A note on `version`
-
-The schema types `version` as a string, such as `"1"`. The skeleton that `builder new collection`
-writes holds the number `1`. The CLI accepts both, but an editor that follows the schema flags the
-number. Change it to `"1"` if you want the editor quiet. This is a mismatch between the two
-products today.
 
 ## The schema is closed
 
