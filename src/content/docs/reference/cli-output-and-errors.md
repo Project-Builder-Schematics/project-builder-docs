@@ -427,7 +427,7 @@ See [Add and remove libraries](/guides/add-and-remove-libraries/#errors-you-may-
 
 ### Dialect settings checks
 
-CLI v0.53.1 or later. These checks read `settings.dialects` and `settings.overrides` before any Run starts. `builder execute` and `builder validate` run them in their preflight, `builder new schematic` runs them without the checks that read workspace files and the SDK version floor, and `builder sync` runs them against the Lock it is about to write. A refusal stops the command before anything is written. See [Dialect settings](/guides/dialect-settings/) and [`settings.dialects`](/reference/project-builder-json/#settingsdialects).
+CLI v0.53.0 or later. These checks read `settings.dialects` and `settings.overrides` before any Run starts. `builder execute` and `builder validate` run them in their preflight, `builder new schematic` runs them without the checks that read workspace files and the SDK version floor, and `builder sync` runs them against the Lock it is about to write. A refusal stops the command before anything is written. See [Dialect settings](/guides/dialect-settings/) and [`settings.dialects`](/reference/project-builder-json/#settingsdialects).
 
 Each refusal is `invalid_input`, exit code 2, raised at the operation `config.dialect_settings`. Its message starts with the level that holds the setting and a colon: `the workspace Manifest: `, `the override at position <n>: ` (counted from 1), `the Collection definition of "<collection>": ` or `the schematic "<name>" of the collection "<collection>": `. The remedy is always `Fix: fix the dialect settings in project-builder.json or in the Collection definition; docs/dialect-settings.md lists every setting and where it is written`. Placeholders are in angle brackets.
 

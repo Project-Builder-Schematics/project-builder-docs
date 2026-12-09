@@ -212,7 +212,7 @@ The CLI does not act on `autoInstall`, `conflictPolicy` or `depValidation` yet, 
 
 A missing or `null` `settings` means all defaults. Unknown keys inside `settings` are dropped when `init --force` rewrites the file.
 
-The two dialect keys are documented in [`settings.dialects`](#settingsdialects) and [`settings.overrides`](#settingsoverrides). Both need CLI v0.53.1 or later, and the SDK versions listed under [SDK versions](#sdk-versions-for-dialect-settings).
+The two dialect keys are documented in [`settings.dialects`](#settingsdialects) and [`settings.overrides`](#settingsoverrides). Both need CLI v0.53.0 or later, and the SDK versions listed under [SDK versions](#sdk-versions-for-dialect-settings).
 
 | Key | Type | Where it is accepted |
 |---|---|---|

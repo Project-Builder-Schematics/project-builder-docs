@@ -212,7 +212,7 @@ La CLI todavía no actúa sobre `autoInstall`, `conflictPolicy` ni `depValidatio
 
 Un `settings` ausente o `null` equivale a todos los valores por defecto. Las claves desconocidas dentro de `settings` se pierden cuando `init --force` reescribe el archivo.
 
-Las dos claves de dialecto se documentan en [`settings.dialects`](#settingsdialects) y [`settings.overrides`](#settingsoverrides). Ambas requieren la CLI v0.53.1 o posterior y las versiones del SDK de [Versiones del SDK para los ajustes de dialecto](#versiones-del-sdk-para-los-ajustes-de-dialecto).
+Las dos claves de dialecto se documentan en [`settings.dialects`](#settingsdialects) y [`settings.overrides`](#settingsoverrides). Ambas requieren la CLI v0.53.0 o posterior y las versiones del SDK de [Versiones del SDK para los ajustes de dialecto](#versiones-del-sdk-para-los-ajustes-de-dialecto).
 
 | Clave | Tipo | Dónde se acepta |
 |---|---|---|
