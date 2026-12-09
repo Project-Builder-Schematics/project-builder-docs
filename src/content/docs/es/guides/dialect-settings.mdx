@@ -5,8 +5,6 @@ sidebar:
   order: 14
 ---
 
-import { Aside } from '@astrojs/starlight/components';
-
 Un dialecto es la biblioteca que usa un schematic para leer y editar un tipo de archivo, como
 TypeScript o YAML. Por defecto, un dialecto lee todos los archivos de la misma manera. Un ajuste de
 dialecto cambia cómo lee un archivo, de modo que el schematic lo vea como lo ve tu toolchain. Un
@@ -124,8 +122,8 @@ este orden, de menor a mayor prioridad. Cada paso gana sobre el anterior:
 Los niveles se combinan clave por clave. Un nivel que define `jsx` deja intacto un `target`
 definido más abajo, y una clave que ningún nivel define conserva el valor por defecto del
 dialecto. Cada schematic resuelve sus propios ajustes: un schematic que define una clave no cambia
-los ajustes de los demás schematics de su colección. Decide el orden de la lista `overrides`, no
-lo estrecho que sea el patrón: el override posterior gana en cada clave. Un override que no
+los ajustes de los demás schematics de su colección. Decide la posición en la lista `overrides`: un override
+amplio escrito después de uno estrecho gana en cada clave que define. Un override que no
 coincide con ningún archivo no es un error ni una advertencia.
 
 Un ajuste como `jsx` que también está definido en cualquier nivel gana sobre el valor leído del
@@ -204,39 +202,39 @@ runner.
 
 ## Errores
 
-Un rechazo de las comprobaciones anteriores es un error `invalid_input` cuyo mensaje nombra el
-nivel, el dialecto y el ajuste. No empieza ninguna Run y no se escribe nada. La misma comprobación
-se ejecuta en `builder execute`, `builder validate` y `builder new schematic`. `builder new` omite
-las comprobaciones que leen archivos del workspace y el mínimo de versión del SDK, porque no
-inicia ninguna Run.
+Un rechazo de estas comprobaciones detiene el comando antes de que empiece cualquier Run y antes de escribir nada. Es un error `invalid_input` cuyo mensaje empieza con el nivel que contiene el ajuste, seguido de dos puntos, por ejemplo `the schematic "<name>" of the collection "<collection>": ` o `the override at position <n>: `. La línea de corrección es siempre: `fix the dialect settings in project-builder.json or in the Collection definition; docs/dialect-settings.md lists every setting and where it is written`. La misma comprobación se ejecuta en `builder execute`, `builder validate` y `builder new schematic`. `builder new` omite las comprobaciones que leen archivos del workspace y el mínimo de versión del SDK, porque no inicia ninguna Run.
 
-| Qué rechaza la CLI | Qué nombra el mensaje | Cómo corregirlo |
+La columna de mensajes muestra cada mensaje en inglés, tal como lo imprime la CLI, con los marcadores entre ángulos. En las filas de archivos `tsconfig`, el mensaje lleva además el prefijo `the setting "<setting>" of the dialect "<dialect>": `. No se confirmó el código que el código fuente da a las dos últimas filas, así que no se lista ninguno.
+
+| Qué rechaza la CLI | Mensaje | Cómo corregirlo |
 |---|---|---|
-| una clave bajo `settings.dialects` que no nombra ningún dialecto | la clave y los dialectos conocidos: los del SDK y los declarados en `dialects` | corrige la ortografía, o declara el dialecto en `dialects` |
-| un ajuste que el dialecto no declara | el dialecto y el ajuste, y los ajustes que el dialecto sí declara | usa uno de ellos, o quita el ajuste |
-| un valor fuera de los valores permitidos | el ajuste y los valores permitidos | elige uno de ellos |
-| un ajuste de lectura bajo `react`, `angular` o `nestjs` | el dialecto base, `typescript`, que acepta el ajuste | escríbelo bajo `typescript` |
-| un ajuste bajo un dialecto que no declara esquema | que el dialecto no acepta ajustes | quita el ajuste, o añade un esquema al dialecto |
-| `tsconfig` en una definición de colección o en una entrada de schematic | que el ajuste pertenece al Manifest del workspace | escríbelo en `settings.dialects` o en un override de `project-builder.json` |
-| `settings.overrides` en una definición de colección o en una entrada de schematic | que los overrides pertenecen al Manifest del workspace | muévelo a `project-builder.json` |
-| `autoInstall`, `conflictPolicy`, `depValidation`, `schematicCollections` o `schematicsRoot` en una definición de colección o en una entrada de schematic | la clave y el nivel que la acepta, el Manifest del workspace | mueve la clave a `project-builder.json` |
-| un override sin `files`, con un patrón vacío, un patrón absoluto o un patrón que sale del workspace | el override por su posición, contada desde 1 | escribe patrones relativos dentro del workspace |
-| una ruta `tsconfig` absoluta, que sale del workspace, que no existe o que no se puede analizar | la ruta tal como la escribió el Manifest | escribe una ruta relativa al workspace hacia un archivo que exista |
-| un archivo `tsconfig` cuyo `extends` relativo apunta a un archivo que falta | el `extends` que falta y el archivo que llega a él | restaura el archivo o corrige el `extends` |
-| un ajuste mientras el SDK es anterior a 0.31.0 | el ajuste y la versión 0.31.0 | actualiza el SDK |
-| un ajuste bajo un dialecto definido por un autor mientras el SDK es anterior a 0.32.0 | el dialecto y la versión 0.32.0 | actualiza el SDK |
-| un ajuste que la versión fijada de un dialecto ya no declara, en `builder sync` o `builder execute` | el ajuste, el dialecto y la versión | usa una versión que lo declare, o quita el ajuste |
+| una clave bajo `settings.dialects` que no nombra ningún dialecto | `settings.dialects names the dialect "<dialect>", which is neither one of the SDK nor one declared in dialects; the known dialects are <list>` | corrige la ortografía, o declara el dialecto en `dialects` |
+| un ajuste que el dialecto no declara | `the dialect "<dialect>" declares no setting "<setting>"; it declares <list>` | usa uno de los ajustes que lista, o quita el ajuste |
+| un valor fuera de los valores permitidos | `the setting "<setting>" of the dialect "<dialect>" is <value>, which is not one of the allowed values: <values>` | elige uno de los valores permitidos |
+| un valor de tipo incorrecto | `the setting "<setting>" of the dialect "<dialect>" must be a <type>, not <value>` | escribe un valor del tipo que nombra el mensaje |
+| un ajuste de lectura bajo `react`, `angular` o `nestjs` | `the setting "<setting>" is refused under the composed dialect "<dialect>": reading settings belong to its base dialect "<base>", so write it under "<base>"` | escríbelo bajo el dialecto base, `typescript` |
+| un ajuste bajo un dialecto que no declara esquema | `the dialect "<dialect>" takes no settings, since it declares no settings schema` | quita el ajuste, o añade un esquema al dialecto |
+| `tsconfig` en una definición de colección o en una entrada de schematic | `the setting "<setting>" of the dialect "<dialect>" names a file of the workspace, so it belongs to the workspace Manifest; set it in settings.dialects or settings.overrides of project-builder.json` | escríbelo en `settings.dialects` o en un override de `project-builder.json` |
+| `settings.overrides` en una definición de colección o en una entrada de schematic | `overrides belong to the workspace Manifest: remove settings.overrides here and write it in project-builder.json` | muévelo a `project-builder.json` |
+| `autoInstall`, `conflictPolicy`, `depValidation`, `schematicCollections` o `schematicsRoot` en una definición de colección o en una entrada de schematic | `the setting "<key>" is taken only by the workspace Manifest, the level that takes it; remove it here and write it in project-builder.json` | mueve la clave a `project-builder.json` |
+| un override sin `files` | `the override at position <n> has no files; list at least one pattern` | lista al menos un patrón |
+| un override con un patrón vacío, absoluto o que sale del workspace | `the override at position <n> has the pattern "<pattern>", which <reason>` | escribe patrones relativos dentro del workspace |
+| una ruta `tsconfig` absoluta o que sale del workspace | `the path "<path>" is absolute or leaves the workspace; write it relative to the workspace root` | escribe una ruta relativa a la raíz del workspace |
+| un archivo `tsconfig` que no existe o no se puede leer | `the file "<path>" cannot be read: <cause>` | escribe la ruta de un archivo que exista |
+| un archivo `tsconfig` que no se puede analizar | `the file "<path>" does not parse as JSON: <cause>` | corrige el JSON del archivo |
+| un `tsconfig` cuyo `extends` relativo apunta a un archivo que falta | `the file "<file>" extends "<extends>", which cannot be read: <cause>` | restaura el archivo o corrige el `extends` |
+| un ajuste mientras el SDK es anterior a 0.31.0, detectado en la comprobación del workspace | `the setting "<setting>" of the dialect "<dialect>" needs @pbuilder/sdk 0.31.0 or later, the first whose runner takes dialect settings, and the workspace resolves <version>; raise the SDK requirement or remove the setting` | sube el requisito del SDK, o quita el ajuste |
+| lo mismo, detectado cuando una Run está por empezar (por ejemplo un ajuste en la colección de una biblioteca) | `a dialect setting needs @pbuilder/sdk 0.31.0 or later, the first whose runner takes dialect settings, and the Run resolves <version>; raise the SDK requirement or remove the setting` | sube el requisito del SDK, o quita el ajuste |
+| un ajuste bajo un dialecto definido por un autor mientras el SDK es anterior a 0.32.0 | `the dialect "<dialect>" takes no settings on @pbuilder/sdk <version>: its settings schema is read from SDK 0.32.0 or later, the first whose runner reports settings schemas; raise the SDK requirement or remove the settings of "<dialect>"` | sube el requisito del SDK, o quita el ajuste |
+| un ajuste que la versión fijada de un dialecto ya no declara, en `builder sync` o `builder execute` | `the version <version> of the dialect "<dialect>" that the workspace pins no longer declares the setting "<setting>"; remove the setting or pin a version that declares it` | fija una versión que declare el ajuste, o quítalo |
 
-`builder sync` produce un error más:
+`builder sync` produce un error más, `sync_dialect_describe_failed`, cuando el runner no puede cargar o describir un dialecto definido por un autor. No se escribe ningún Lock. El mensaje tiene esta forma, donde el final es la línea del propio runner:
 
-| Código de error | Significado |
-|---|---|
-| `sync_dialect_describe_failed` | El runner no pudo cargar o describir un dialecto definido por un autor. El mensaje muestra la línea del propio runner y no se escribe ningún Lock. |
+```text
+the settings the dialect "<dialect>" declares could not be read: <runner line>
+```
 
-<Aside type="note">
-Un ajuste nunca se ignora en silencio: una Run que entregaría un ajuste a un SDK que no puede
-aceptarlo se rechaza antes de empezar.
-</Aside>
+Cuando el runner responde algo que no es un esquema de ajustes, la línea del runner es `the runner reported settings that are not a settings schema`.
 
 ## Límites y versiones
 
@@ -265,5 +263,5 @@ aceptarlo se rechaza antes de empezar.
 | 0.32.0 | `builder sync` lee el esquema de ajustes de un dialecto definido por un autor y lo registra en el Lock. |
 | 0.32.2 | Al publicar se eliminan `settings.dialects` y `settings.overrides` del Manifest del paquete. |
 
-Todo lo de esta página requiere CLI v0.53.1 o posterior. Para los ajustes de cada dialecto,
+Todo lo de esta página requiere CLI v0.53.0 o posterior. Para los ajustes de cada dialecto,
 consulta las páginas de referencia en [Dialectos](/es/reference/dialects/typescript/).
