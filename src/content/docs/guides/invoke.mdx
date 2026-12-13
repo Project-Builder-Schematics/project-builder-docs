@@ -300,7 +300,7 @@ The same applies to a child given inputs its schema rejects. Under `builder exec
 with the reason `exception`, and the log holds the child's line, for example
 `invalid input: name must be string`.
 
-A child that creates a file the workspace already has, without `{ force: true }`, fails with
+A child that creates a file the workspace already has, without `conflict: "overwrite"`, fails with
 the reason `instruction-rejected`:
 
 ```text
@@ -338,14 +338,14 @@ creates `src/index.ts` with other content, the Plan holds one `create src/index.
 file gets the child's content.
 
 A file that was already in the workspace is different. A `create` of it without
-`{ force: true }` is still a collision, in the parent as in a child. Running
+`conflict: "overwrite"` is still a collision, in the parent as in a child. Running
 `default:claim-parent` a second time, once `src/index.ts` exists, fails with:
 
 ```text
 engine_native_developer_fault · factory at schematics/claim-parent failed: create failed at src/index.ts: path-collision
 ```
 
-Read the file first and branch, or pass `{ force: true }`, as
+Read the file first and branch, or pass `conflict: "overwrite"`, as
 [Error handling](/guides/error-handling/) describes.
 
 <Aside type="note">

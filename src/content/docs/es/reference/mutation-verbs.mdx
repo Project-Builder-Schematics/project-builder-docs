@@ -1,6 +1,6 @@
 ---
 title: Verbos de mutación
-description: Los siete verbos de autoría con los que un factory muta el árbol, más la lectura con find().read(), con firmas, ejemplos y las reglas de idempotencia que hacen seguro re-ejecutar un factory.
+description: Los siete verbos de autoría con los que un factory muta el árbol, más la lectura con find().read(), con firmas, ejemplos y cómo comprobar el estado para poder re-ejecutar un factory.
 sidebar:
   order: 13
 ---
@@ -23,18 +23,29 @@ directivas `create`/`copyIn` por entrada; tiene [su propia guía](/es/guides/sca
 
 | Verbo | Qué agenda | Retorna | Sobre un destino existente |
 |---|---|---|---|
-| [`create`](#create) | Un archivo nuevo, renderizado desde una plantilla | `WritableHandle` | Rechaza (`path-collision`) salvo con `{ force: true }` |
+| [`create`](#create) | Un archivo nuevo, renderizado desde una plantilla | `WritableHandle` | Falla el run salvo que `conflict` indique otra cosa |
 | [`replaceContent`](#replacecontent) | Reemplazo total del contenido de un archivo **existente** | `WritableHandle` | El destino **debe** existir; `path-not-found` en caso contrario |
 | [`remove`](#remove) | La eliminación de un archivo | `void` | El destino **debe** existir; `path-not-found` en caso contrario |
-| [`rename`](#rename) | Un renombrado solo del basename | `WritableHandle` | Rechaza (`path-collision`) salvo con `{ force: true }` |
-| [`move`](#move) | Un movimiento a otro directorio | `WritableHandle` | Rechaza (`path-collision`) salvo con `{ force: true }` |
-| [`copy`](#copy) | Una copia de árbol a árbol | `WritableHandle` | Rechaza (`path-collision`) salvo con `{ force: true }` |
-| [`copyIn`](#copyin) | Un archivo local del paquete copiado al árbol **tal cual** | `void` | Rechaza (`path-collision`) salvo con `{ force: true }` |
+| [`rename`](#rename) | Un renombrado solo del basename | `WritableHandle` | Falla el run salvo que `conflict` indique otra cosa |
+| [`move`](#move) | Un movimiento a otro directorio | `WritableHandle` | Falla el run salvo que `conflict` indique otra cosa |
+| [`copy`](#copy) | Una copia de árbol a árbol | `WritableHandle` | Falla el run salvo que `conflict` indique otra cosa |
+| [`copyIn`](#copyin) | Un archivo local del paquete copiado al árbol **tal cual** | `void` | Falla el run salvo que `conflict` indique otra cosa |
 | [`modify`](#modify--la-mutación-estructural) | Una edición estructural, consciente del AST, que se alcanza **a través de los dialectos** | handle de dialecto | El destino debe existir y parsear |
 
-Los verbos que escriben en una ruta nueva son fail-closed ante colisiones (ante la duda,
-rechazan en lugar de sobrescribir) y aceptan `{ force: true }` para una sobrescritura
-deliberada: `create` dentro de su objeto de opciones, el resto como argumento final. Los
+Los verbos que escriben en una ruta nueva fallan ante una colisión por defecto. Cada uno
+acepta una estrategia `conflict` que decide qué pasa cuando el destino ya existe: `create`
+dentro de su objeto de opciones, el resto como argumento final.
+
+| `conflict` | Cuando el destino existe |
+|---|---|
+| `"error"` (por defecto) | El run falla con `path-collision`. |
+| `"overwrite"` | Se reemplaza el destino. |
+| `"keep-existing"` | Se omite la instrucción. |
+
+La estrategia pertenece a una sola instrucción; no hay un ajuste para todo el lote. El SDK
+exporta el tipo `ConflictStrategy`. Una ruta que el propio run creó no está en conflicto (gana
+la escritura posterior), y una ruta que el run eliminó queda libre para escribir. Un valor
+distinto de las tres estrategias, o una opción `force`, rechaza con `invalid-input`. Los
 rechazos aparecen como un `AuthoringError` estructurado; consulta la
 [guía de manejo de errores](/es/guides/error-handling/).
 
@@ -43,12 +54,12 @@ rechazos aparecen como un `AuthoringError` estructurado; consulta la
 ```ts
 function create<S>(
   path: string,
-  opts: { template: string; options: { [K in keyof S]: S[K] }; force?: boolean }
+  opts: { template: string; options: { [K in keyof S]: S[K] }; conflict?: ConflictStrategy }
 ): WritableHandle;
-function create(path: string, opts: { template: string; options: JsonValue; force?: boolean }): WritableHandle;
+function create(path: string, opts: { template: string; options: JsonValue; conflict?: ConflictStrategy }): WritableHandle;
 function create(
   path: string,
-  opts: { templateFile: string; options: JsonValue; force?: boolean }
+  opts: { templateFile: string; options: JsonValue; conflict?: ConflictStrategy }
 ): WritableHandle;
 ```
 
@@ -88,8 +99,9 @@ directivas, rechazando la escritura como irrepresentable.
 
 **Semántica de bordes y errores:**
 
-- Una ruta de destino existente rechaza salvo que se pase `{ force: true }` (fail-closed ante
-  sobrescrituras): `AuthoringError` con `verb: "create"`, `reason: "path-collision"`.
+- Una ruta de destino existente rechaza por defecto (`conflict: "error"`): `AuthoringError`
+  con `verb: "create"`, `reason: "path-collision"`. Pasa `conflict: "overwrite"` para
+  reemplazarla, o `conflict: "keep-existing"` para omitir el `create`.
 - `templateFile` solo es usable dentro de un run iniciado con `packageDir`; de lo contrario no
   hay ancla de resolución (`reason: "invalid-input"`, nunca un fallback silencioso al cwd). El
   CLI pasa `packageDir` automáticamente; en tests lo pasas tú (consulta
@@ -170,13 +182,14 @@ ausente como se muestra arriba.
 ## `rename`
 
 ```ts
-function rename(path: string, newName: string, opts?: { force?: boolean }): WritableHandle;
+function rename(path: string, newName: string, opts?: { conflict?: ConflictStrategy }): WritableHandle;
 ```
 
 Agenda un renombrado solo del basename, retornando un handle para la nueva ruta (el directorio
 no cambia; solo se reemplaza el último segmento de la ruta). Renombrar sobre una ruta
-existente se rechaza salvo que se pase `{ force: true }` (`reason: "path-collision"`). Un
-renombrado al nombre propio del archivo es un no-op: no se envía nada al engine, y nunca es una
+existente se rechaza con `reason: "path-collision"` salvo que `conflict` indique otra cosa:
+`"overwrite"` le da al destino el contenido del origen y elimina el origen, y `"keep-existing"`
+significa que el renombrado no ocurre. Un renombrado al nombre propio del archivo es un no-op: no se envía nada al engine, y nunca es una
 colisión.
 
 ```ts
@@ -188,12 +201,13 @@ rename("src/foo.ts", "bar.ts");
 ## `move`
 
 ```ts
-function move(path: string, toDir: string, opts?: { force?: boolean }): WritableHandle;
+function move(path: string, toDir: string, opts?: { conflict?: ConflictStrategy }): WritableHandle;
 ```
 
 Agenda un movimiento a otro directorio, retornando un handle para la nueva ubicación. Mover
-sobre un destino existente se rechaza salvo con `{ force: true }` (`reason:
-"path-collision"`); un movimiento cuyo destino es igual a su origen es un no-op, nunca una
+sobre un destino existente se rechaza (`reason: "path-collision"`) salvo que `conflict`
+indique otra cosa: `"overwrite"` le da al destino el contenido del origen y elimina el origen,
+y `"keep-existing"` significa que el movimiento no ocurre. Un movimiento cuyo destino es igual a su origen es un no-op, nunca una
 colisión.
 
 ```ts
@@ -205,13 +219,13 @@ move("src/utils/helper.ts", "src/shared");
 ## `copy`
 
 ```ts
-function copy(from: string, to: string, opts?: { force?: boolean }): WritableHandle;
+function copy(from: string, to: string, opts?: { conflict?: ConflictStrategy }): WritableHandle;
 ```
 
 Agenda una copia de árbol a árbol, retornando un handle sobre el que puedes encadenar más
 ediciones. El harness fake de tests hace staging de su contenido, así que un `.read()`
-encadenado sobre el handle retornado lo ve. Copiar sobre un destino existente se rechaza salvo
-con `{ force: true }` (`reason: "path-collision"`).
+encadenado sobre el handle retornado lo ve. Copiar sobre un destino existente se rechaza
+(`reason: "path-collision"`) salvo que `conflict` sea `"overwrite"` o `"keep-existing"`.
 
 ```ts
 import { copy } from "@pbuilder/sdk/commons";
@@ -222,7 +236,7 @@ copy("src/template.ts", "src/generated/output.ts");
 ## `copyIn`
 
 ```ts
-function copyIn(from: string, to: string, opts?: { force?: boolean }): void;
+function copyIn(from: string, to: string, opts?: { conflict?: ConflictStrategy }): void;
 ```
 
 Copia exactamente un archivo local del paquete (`from`, resuelto contra el `packageDir` del run) al árbol,
@@ -255,7 +269,7 @@ staging del contenido árbol-a-árbol sobre el que el fake puede encadenar) es d
   leer), luego se valida su existencia y que sea un archivo regular, produciendo `reason:
   "source-not-found" | "source-not-regular-file" | "source-unreadable"`, las mismas tres
   razones que comparten `create({ templateFile })` y `scaffold`.
-- Una colisión en el destino sin `{ force: true }` rechaza con `reason: "path-collision"`,
+- Una colisión en el destino con el `conflict: "error"` por defecto rechaza con `reason: "path-collision"`,
   `verb: "copyIn"`. El autor nunca llamó a `copy`, pero la etiqueta igualmente nombra la
   llamada realmente infractora.
 
@@ -387,13 +401,13 @@ op de dialecto llamada `path` se rechaza al construir el dialecto; consulta
 
 ## Verifica antes de mutar
 
-Los factories se re-ejecutan contra proyectos ya generados, así que las mutaciones deben ser
-**idempotentes**: comprueba si tu marcador, import o entrada ya está presente antes de
-insertarlo. Los verbos están construidos para esto:
+Un factory puede ejecutarse de nuevo contra un proyecto ya generado. La idempotencia la
+escribe el autor del factory; la herramienta no la garantiza. Comprueba si tu marcador, import
+o entrada ya está presente antes de insertarlo. Estos comportamientos ayudan:
 
-- `create` es fail-closed sobre una ruta existente (`path-collision`): una re-ejecución nunca
-  pisa silenciosamente la salida anterior. Recurre a `{ force: true }` solo cuando sobrescribir
-  es la intención.
+- `create` falla por defecto sobre una ruta existente (`path-collision`), así que una
+  re-ejecución no pisa silenciosamente la salida anterior. Recurre a `conflict: "overwrite"`
+  solo cuando sobrescribir es la intención.
 - `find().read()` te dice exactamente en qué estado está el árbol, para que puedas ramificar:
   crear cuando está ausente, sembrar cuando está vacío, parchear cuando está presente. El
   ejemplo de la tricotomía de arriba es la forma canónica.

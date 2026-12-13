@@ -132,7 +132,7 @@ create (2)
 ## Conflicts surface before anything is written
 
 The verbs that write to a new path are strict: `create` rejects a path that already exists
-unless you pass `{ force: true }`. A Dry Run hits the same rejection as a Commit, because
+unless you pass `conflict: "overwrite"`. A Dry Run hits the same rejection as a Commit, because
 both run your factory against the same tree. After `default:make` has created `out/a.txt`,
 running it again with `--dry-run` fails:
 

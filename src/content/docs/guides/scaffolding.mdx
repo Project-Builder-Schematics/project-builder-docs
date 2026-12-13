@@ -109,11 +109,13 @@ Every other file renders as a template. A file that cannot render rejects with
 A text file over the frame limit must be made smaller, or declared `binary` if it needs no
 rendering.
 
-## Collisions and `force`
+## Collisions and `conflict`
 
-Like every verb that writes to a new path, `scaffold` is **fail-closed on collision**: if a
-destination file already exists, the run rejects and nothing is written. Pass `force: true`
-inside the args object for a deliberate overwrite.
+Like every verb that writes to a new path, `scaffold` fails on collision by default: if a
+destination file already exists, the run rejects and nothing is written. Pass a `conflict`
+strategy inside the args object to change that: `"overwrite"` replaces the destination and
+`"keep-existing"` skips it. `scaffold` passes its one strategy to every `create` and `copyIn`
+it emits. `force` is no longer accepted.
 
 ## Edge cases
 

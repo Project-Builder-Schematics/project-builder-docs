@@ -18,7 +18,7 @@ staging del engine; las escrituras a disco ocurren en el Commit, después de que
 factory retorna. Por eso, un `AuthoringError` lanzado (o cualquier error) antes del retorno deja
 el proyecto de destino exactamente como estaba. No hay estado de escritura parcial que limpiar,
 y por eso los verbos mismos son estrictos: `create` rechaza una ruta existente,
-`replaceContent` rechaza una faltante, y las sobrescrituras requieren un `{ force: true }`
+`replaceContent` rechaza una faltante, y las sobrescrituras requieren un `conflict: "overwrite"`
 explícito. Consulta [Verbos de mutación](/es/reference/mutation-verbs/) para la semántica exacta
 de cada verbo.
 
@@ -57,10 +57,11 @@ Escribe factories que traten el rechazo como un resultado esperado:
   choca con un archivo creado por el run anterior. Ramifica sobre
   [la tricotomía de `find().read()`](/es/reference/mutation-verbs/#leer-archivos-findpathread)
   (crear cuando está ausente, actualizar cuando está presente) en lugar de recurrir a
-  `{ force: true }`, que convierte cada re-ejecución en una sobrescritura silenciosa.
-- Pasa `force: true` solo cuando sobrescribir es la intención. Las colisiones fail-closed
-  son el SDK protegiendo la salida anterior; forzarlas elimina esa protección para esta
-  ejecución y todas las futuras.
+  `conflict: "overwrite"`, que convierte cada re-ejecución en una sobrescritura silenciosa.
+- Pasa `conflict: "overwrite"` solo cuando sobrescribir es la intención. Un error de colisión
+  es el SDK protegiendo la salida anterior; sobrescribir elimina esa protección para esta
+  ejecución y todas las futuras. `conflict: "keep-existing"` omite la instrucción en su lugar,
+  lo que sirve para un archivo que quieres dejar intacto una vez que existe.
 - Deja que los estados inesperados fallen ruidosamente. Un run rechazado descarta todo
   y deja el árbol intacto, así que lanzar siempre es seguro. Un factory que detecta un estado que
   no entiende debería lanzar en lugar de adivinar.

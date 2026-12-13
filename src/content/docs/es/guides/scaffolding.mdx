@@ -111,11 +111,13 @@ rechaza con `invalid-input` y nombra el archivo:
 Un archivo de texto que excede el límite del frame debe achicarse, o declararse en `binary`
 si no necesita renderizarse.
 
-## Colisiones y `force`
+## Colisiones y `conflict`
 
-Como todo verbo que escribe en una ruta nueva, `scaffold` es **fail-closed ante colisiones**: si
-un archivo de destino ya existe, el run rechaza y no se escribe nada. Pasa `force: true` dentro
-del objeto de argumentos para una sobrescritura deliberada.
+Como todo verbo que escribe en una ruta nueva, `scaffold` falla ante una colisión por defecto:
+si un archivo de destino ya existe, el run rechaza y no se escribe nada. Pasa una estrategia
+`conflict` dentro del objeto de argumentos para cambiarlo: `"overwrite"` reemplaza el destino y
+`"keep-existing"` lo omite. `scaffold` pasa su única estrategia a cada `create` y `copyIn` que
+emite. `force` ya no se acepta.
 
 ## Casos borde
 

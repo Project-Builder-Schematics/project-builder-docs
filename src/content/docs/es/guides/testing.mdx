@@ -272,7 +272,7 @@ Un test que fija el rol sin `name` lanza
 El harness hace el netting de las escrituras igual que el engine. Un `create`, `copy`, `move` o
 `rename` sobre una ruta que creó el run la reemplaza, y de dos escrituras en una misma ruta queda
 la última, sea cual sea el schematic que las hizo. Una escritura sobre un archivo del workspace, un
-archivo `seed` en un test, sin `{ force: true }` sigue siendo una colisión:
+archivo `seed` en un test, sin `conflict: "overwrite"` sigue siendo una colisión:
 
 ```ts title="tests/invoke.test.ts (continuación)"
 const writeIndex = () => {

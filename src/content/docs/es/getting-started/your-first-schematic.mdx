@@ -1,6 +1,6 @@
 ---
 title: Tu primer schematic
-description: Pasa de un espacio de trabajo vacío a un generador de código idempotente en funcionamiento con seis comandos.
+description: Pasa de un espacio de trabajo vacío a un generador de código en funcionamiento con seis comandos y ejecútalo dos veces para ver qué hace una re-ejecución.
 sidebar:
   order: 3
 ---
@@ -9,7 +9,7 @@ import { Steps, Aside } from '@astrojs/starlight/components';
 
 Cada paso de abajo es ejecutable exactamente como está escrito. Inicializarás un
 workspace, generarás el esqueleto de un schematic, declararás sus entradas tipadas,
-escribirás el factory y lo ejecutarás dos veces para ver la idempotencia en acción.
+escribirás el factory y lo ejecutarás dos veces para ver qué hace una re-ejecución.
 [Instala la CLI](/es/getting-started/installation/) primero si aún no lo has hecho.
 
 <Steps>
@@ -144,12 +144,12 @@ modify (1)
 
 `services.txt` crece una línea en lugar de ser aplastado, gracias al bucle de relectura
 del paso 5. Volver a ejecutarlo con el **mismo** nombre, en cambio, se
-rechaza con `path-collision`: `create` es fail-closed sobre una ruta existente (pasa
-`force: true` para sobrescribir deliberadamente), y como una ejecución fallida no escribe
+rechaza con `path-collision`: `create` falla por defecto sobre una ruta existente (pasa
+`conflict: "overwrite"` para reemplazarla deliberadamente), y como una ejecución fallida no escribe
 nada, tu árbol queda exactamente como estaba.
 
 <Aside type="tip">
-Haz que las mutaciones sean idempotentes. Los factories se vuelven a ejecutar contra
+La idempotencia la escribes tú. Los factories pueden ejecutarse de nuevo contra
 proyectos ya generados, así que comprueba si tu marcador, import o entrada ya está presente antes
 de insertarlo. El factory de arriba muestra la mecánica de relectura; un factory de
 producción también omitiría el append cuando el nombre ya está en la lista.

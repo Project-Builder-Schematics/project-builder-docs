@@ -303,7 +303,7 @@ Lo mismo pasa con un hijo que recibe entradas que su schema rechaza. Bajo `build
 con la razón `exception`, y el log tiene la línea del hijo, por ejemplo
 `invalid input: name must be string`.
 
-Un hijo que crea un archivo que el workspace ya tiene, sin `{ force: true }`, falla con la razón
+Un hijo que crea un archivo que el workspace ya tiene, sin `conflict: "overwrite"`, falla con la razón
 `instruction-rejected`:
 
 ```text
@@ -341,14 +341,14 @@ Una ruta que este Run creó puede volver a reclamarla cualquier schematic del Ru
 queda con el contenido del hijo.
 
 Un archivo que ya estaba en el workspace es otro caso. Un `create` sobre él sin
-`{ force: true }` sigue siendo una colisión, tanto en el padre como en un hijo. Ejecutar
+`conflict: "overwrite"` sigue siendo una colisión, tanto en el padre como en un hijo. Ejecutar
 `default:claim-parent` por segunda vez, cuando `src/index.ts` ya existe, falla con:
 
 ```text
 engine_native_developer_fault · factory at schematics/claim-parent failed: create failed at src/index.ts: path-collision
 ```
 
-Lee el archivo primero y decide, o pasa `{ force: true }`, como explica
+Lee el archivo primero y decide, o pasa `conflict: "overwrite"`, como explica
 [Manejo de errores](/es/guides/error-handling/).
 
 <Aside type="note">

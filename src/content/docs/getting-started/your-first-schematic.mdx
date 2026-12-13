@@ -1,6 +1,6 @@
 ---
 title: Your first schematic
-description: Go from an empty workspace to a running, idempotent code generator in six commands.
+description: Go from an empty workspace to a running code generator in six commands, then run it twice to see what a re-run does.
 sidebar:
   order: 3
 ---
@@ -9,7 +9,7 @@ import { Steps, Aside } from '@astrojs/starlight/components';
 
 Every step below is runnable exactly as written. You'll initialise a workspace, scaffold a
 schematic, declare its typed inputs, write the factory, and execute it twice to see
-idempotency at work. [Install the CLI](/getting-started/installation/) first if
+what a re-run does. [Install the CLI](/getting-started/installation/) first if
 you haven't.
 
 <Steps>
@@ -143,12 +143,12 @@ modify (1)
 
 `services.txt` grows by one line instead of being clobbered, because of the read-back loop
 from step 5. Re-running with the **same** name, on the other hand, rejects
-with `path-collision`: `create` is fail-closed on an existing path (pass `force: true` to
-overwrite deliberately), and since a failed run writes nothing, your tree is left exactly
+with `path-collision`: `create` fails on an existing path by default (pass `conflict: "overwrite"` to
+replace it deliberately), and since a failed run writes nothing, your tree is left exactly
 as it was.
 
 <Aside type="tip">
-Make mutations idempotent. Factories re-run against already-generated projects, so check
+Idempotency is yours to write. Factories can run again against already-generated projects, so check
 whether your marker, import, or entry is already present before inserting it. The factory
 above shows the read-back mechanics; a production factory would also skip the append when
 the name is already listed.

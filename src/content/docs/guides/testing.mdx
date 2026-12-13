@@ -271,7 +271,7 @@ that sets the role without `name` throws
 The harness nets writes as the engine does. A `create`, `copy`, `move` or `rename` onto a path
 the run created replaces it, and of two writes to one path the last one stays, whichever
 schematic made them. A write onto a file of the workspace, a `seed` file in a test, without
-`{ force: true }` is still a collision:
+`conflict: "overwrite"` is still a collision:
 
 ```ts title="tests/invoke.test.ts (continued)"
 const writeIndex = () => {

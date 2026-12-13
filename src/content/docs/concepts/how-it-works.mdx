@@ -43,8 +43,8 @@ SDK surface can grow richer without the execution contract changing.
 ### CLI — the agent-facing surface
 
 The **`builder` CLI** is the front door: `init`, `new`, `execute`, `info`, `sync` and
-`validate`. `builder --help` also lists `add` and `remove`, which are not
-implemented yet. The CLI validates your
+`validate`, plus `add` and `remove` to declare or drop an external library (see
+[Add and remove libraries](/guides/add-and-remove-libraries/)). The CLI validates your
 input, resolves the schematic, and starts the engine, which owns the run from there. The
 CLI is deliberately designed for AI agents to drive: output comes back as structured JSON,
 so an agent can run a schematic and parse the result like any other API.

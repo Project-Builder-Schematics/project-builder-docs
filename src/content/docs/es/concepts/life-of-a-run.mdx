@@ -134,7 +134,7 @@ create (2)
 ## Los conflictos aparecen antes de escribir
 
 Los verbos que escriben en una ruta nueva son estrictos: `create` rechaza una ruta que ya
-existe, salvo que pases `{ force: true }`. Un Dry Run se topa con el mismo rechazo que un
+existe, salvo que pases `conflict: "overwrite"`. Un Dry Run se topa con el mismo rechazo que un
 Commit, porque ambos ejecutan tu factory sobre el mismo árbol. Después de que `default:make`
 creó `out/a.txt`, ejecutarlo de nuevo con `--dry-run` falla:
 

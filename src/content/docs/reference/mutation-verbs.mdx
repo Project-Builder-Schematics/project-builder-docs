@@ -1,6 +1,6 @@
 ---
 title: Mutation verbs
-description: The seven authoring verbs a factory mutates the tree with, plus the find().read() read-back, with signatures, examples, and the idempotency rules that keep factories safe to re-run.
+description: The seven authoring verbs a factory mutates the tree with, plus the find().read() read-back, with signatures, examples, and and how to check state so a factory can be re-run.
 sidebar:
   order: 13
 ---
@@ -22,31 +22,42 @@ entry; it has [its own guide](/guides/scaffolding/).)
 
 | Verb | What it schedules | Returns | On an existing target |
 |---|---|---|---|
-| [`create`](#create) | A new file, rendered from a template | `WritableHandle` | Rejects (`path-collision`) unless `{ force: true }` |
+| [`create`](#create) | A new file, rendered from a template | `WritableHandle` | Fails the run unless `conflict` says otherwise |
 | [`replaceContent`](#replacecontent) | Wholesale content replacement of an **existing** file | `WritableHandle` | Target **must** exist; `path-not-found` otherwise |
 | [`remove`](#remove) | A file deletion | `void` | Target **must** exist; `path-not-found` otherwise |
-| [`rename`](#rename) | A basename-only rename | `WritableHandle` | Rejects (`path-collision`) unless `{ force: true }` |
-| [`move`](#move) | A move to a different directory | `WritableHandle` | Rejects (`path-collision`) unless `{ force: true }` |
-| [`copy`](#copy) | A tree-to-tree copy | `WritableHandle` | Rejects (`path-collision`) unless `{ force: true }` |
-| [`copyIn`](#copyin) | A package-local file copied into the tree **verbatim** | `void` | Rejects (`path-collision`) unless `{ force: true }` |
+| [`rename`](#rename) | A basename-only rename | `WritableHandle` | Fails the run unless `conflict` says otherwise |
+| [`move`](#move) | A move to a different directory | `WritableHandle` | Fails the run unless `conflict` says otherwise |
+| [`copy`](#copy) | A tree-to-tree copy | `WritableHandle` | Fails the run unless `conflict` says otherwise |
+| [`copyIn`](#copyin) | A package-local file copied into the tree **verbatim** | `void` | Fails the run unless `conflict` says otherwise |
 | [`modify`](#modify--the-structural-mutation) | A structural, AST-aware edit, reached **through dialects** | dialect handle | Target must exist and parse |
 
-The verbs that write to a new path are fail-closed on collision and accept `{ force: true }`
-for a deliberate overwrite: `create` inside its options object, the rest as a trailing
-argument. Rejections surface as a structured `AuthoringError`; see the
-[error handling guide](/guides/error-handling/).
+The verbs that write to a new path fail on collision by default. Each takes a `conflict`
+strategy, which decides what happens when the destination already exists: `create` inside its
+options object, the rest as a trailing argument.
+
+| `conflict` | When the destination exists |
+|---|---|
+| `"error"` (default) | The run fails with `path-collision`. |
+| `"overwrite"` | The destination is replaced. |
+| `"keep-existing"` | The instruction is skipped. |
+
+The strategy belongs to one instruction; there is no batch-wide setting. The SDK exports the
+`ConflictStrategy` type. A path the run created itself is not in conflict (the later write
+wins), and a path the run deleted is free to write. A value other than the three strategies, or
+a `force` option, rejects with `invalid-input`. Rejections surface as a structured
+`AuthoringError`; see the [error handling guide](/guides/error-handling/).
 
 ## `create`
 
 ```ts
 function create<S>(
   path: string,
-  opts: { template: string; options: { [K in keyof S]: S[K] }; force?: boolean }
+  opts: { template: string; options: { [K in keyof S]: S[K] }; conflict?: ConflictStrategy }
 ): WritableHandle;
-function create(path: string, opts: { template: string; options: JsonValue; force?: boolean }): WritableHandle;
+function create(path: string, opts: { template: string; options: JsonValue; conflict?: ConflictStrategy }): WritableHandle;
 function create(
   path: string,
-  opts: { templateFile: string; options: JsonValue; force?: boolean }
+  opts: { templateFile: string; options: JsonValue; conflict?: ConflictStrategy }
 ): WritableHandle;
 ```
 
@@ -86,8 +97,9 @@ batch, rejecting the write as unrepresentable.
 
 **Edge and error semantics:**
 
-- An existing target path rejects unless `{ force: true }` is passed (fail-closed on
-  overwrite): `AuthoringError` with `verb: "create"`, `reason: "path-collision"`.
+- An existing target path rejects by default (`conflict: "error"`): `AuthoringError` with
+  `verb: "create"`, `reason: "path-collision"`. Pass `conflict: "overwrite"` to replace it, or
+  `conflict: "keep-existing"` to skip the `create`.
 - `templateFile` is only usable inside a run started with `packageDir`; there is no
   resolution anchor otherwise (`reason: "invalid-input"`, never a silent cwd fallback). The
   CLI passes `packageDir` automatically; in tests you pass it yourself (see
@@ -165,12 +177,14 @@ the test harness rejects it too, so a test that relied on the old behaviour now 
 ## `rename`
 
 ```ts
-function rename(path: string, newName: string, opts?: { force?: boolean }): WritableHandle;
+function rename(path: string, newName: string, opts?: { conflict?: ConflictStrategy }): WritableHandle;
 ```
 
 Schedules a basename-only rename, returning a handle for the new path (the directory is
 unchanged; only the last path segment is replaced). Renaming onto an existing path is
-rejected unless `{ force: true }` is passed (`reason: "path-collision"`). A rename to the
+rejected with `reason: "path-collision"` unless `conflict` says otherwise: `"overwrite"` gives
+the destination the source's content and removes the source, and `"keep-existing"` means the
+rename does not happen. A rename to the
 file's own name is a no-op: nothing is sent to the engine, and it is never a collision.
 
 ```ts
@@ -182,12 +196,13 @@ rename("src/foo.ts", "bar.ts");
 ## `move`
 
 ```ts
-function move(path: string, toDir: string, opts?: { force?: boolean }): WritableHandle;
+function move(path: string, toDir: string, opts?: { conflict?: ConflictStrategy }): WritableHandle;
 ```
 
 Schedules a move to a different directory, returning a handle for the new location. Moving
-onto an existing destination is rejected unless `{ force: true }` (`reason:
-"path-collision"`); a move whose destination equals its source is a no-op, never a collision.
+onto an existing destination is rejected (`reason: "path-collision"`) unless `conflict` says
+otherwise: `"overwrite"` gives the destination the source's content and removes the source, and
+`"keep-existing"` means the move does not happen. A move whose destination equals its source is a no-op, never a collision.
 
 ```ts
 import { move } from "@pbuilder/sdk/commons";
@@ -198,13 +213,13 @@ move("src/utils/helper.ts", "src/shared");
 ## `copy`
 
 ```ts
-function copy(from: string, to: string, opts?: { force?: boolean }): WritableHandle;
+function copy(from: string, to: string, opts?: { conflict?: ConflictStrategy }): WritableHandle;
 ```
 
 Schedules a tree-to-tree copy, returning a handle you can chain further edits onto. The
 fake test harness stages its content, so a chained `.read()` on the returned handle sees it.
-Copying onto an existing destination is rejected unless `{ force: true }` (`reason:
-"path-collision"`).
+Copying onto an existing destination is rejected (`reason: "path-collision"`) unless
+`conflict` is `"overwrite"` or `"keep-existing"`.
 
 ```ts
 import { copy } from "@pbuilder/sdk/commons";
@@ -215,7 +230,7 @@ copy("src/template.ts", "src/generated/output.ts");
 ## `copyIn`
 
 ```ts
-function copyIn(from: string, to: string, opts?: { force?: boolean }): void;
+function copyIn(from: string, to: string, opts?: { conflict?: ConflictStrategy }): void;
 ```
 
 Copies exactly one package-local file (`from`, resolved against the run's `packageDir`) into the
@@ -248,7 +263,7 @@ can chain over) is deliberate.
   pre-read), then validated for existence and regular-file-ness, surfacing `reason:
   "source-not-found" | "source-not-regular-file" | "source-unreadable"`, the same three
   reasons `create({ templateFile })` and `scaffold` share.
-- A destination collision without `{ force: true }` rejects `reason: "path-collision"`,
+- A destination collision under the default `conflict: "error"` rejects `reason: "path-collision"`,
   `verb: "copyIn"`. The author never called `copy`, but the label still names the actual
   offending call.
 
@@ -376,12 +391,13 @@ when the dialect is built; see [Op names](/guides/local-dialect/#op-names).
 
 ## Check before mutating
 
-Factories re-run against already-generated projects, so mutations must be **idempotent**:
-check whether your marker, import, or entry is already present before inserting it. The
-verbs are built for this:
+Factories can run again against an already-generated project. Idempotency is something the
+factory author writes, not a guarantee of the tool: check whether your marker, import, or entry
+is already present before inserting it. These behaviors help:
 
-- `create` is fail-closed on an existing path (`path-collision`): a re-run never silently
-  clobbers earlier output. Reach for `{ force: true }` only when overwriting is the intent.
+- `create` fails on an existing path by default (`path-collision`), so a re-run does not
+  silently clobber earlier output. Reach for `conflict: "overwrite"` only when overwriting is
+  the intent.
 - `find().read()` tells you exactly what state the tree is in, so you can branch: create
   when absent, seed when empty, patch when present. The trichotomy example above is the
   canonical shape.
