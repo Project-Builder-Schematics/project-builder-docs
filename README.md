@@ -19,7 +19,7 @@ The documentation site for [Project Builder](https://github.com/Project-Builder-
 src/
 ├── assets/            logos, mascot, hand-drawn SVG architecture diagrams
 ├── components/        Head (OG + theme default + lightbox), TableOfContents, CoffeeButton
-├── content/docs/      English content (getting-started/, guides/, reference/, roadmap)
+├── content/docs/      English content (getting-started/, concepts/, tutorials/, guides/, reference/, roadmap)
 │   └── es/            Spanish translations, same tree
 └── styles/theme.css   the entire theme: tokens, panels, lightbox, side-panel toggles
 ```
