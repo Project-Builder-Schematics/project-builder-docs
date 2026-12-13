@@ -10,9 +10,10 @@ type `builder execute` to the moment files appear on disk, and shows what each s
 like from the outside. [How it works](/concepts/how-it-works/) explains the parts involved
 (SDK, engine, CLI); this page explains the order they act in.
 
-Every output below comes from the published CLI (v0.19.17) and `@pbuilder/sdk` 0.23.0, except the
-section on invoked schematics, which comes from CLI v0.20.0, and the one on direct writes, which
-comes from CLI v0.21.1.
+A Run is either a generator's or an evaluator's. A generator writes files, and the stages below
+follow its Run. An evaluator reads code and returns findings (rule, severity, file, line and an
+optional fix schematic). It never changes anything: `builder validate` runs evaluators and exits
+with code 6 on an error finding. See [Validate](/guides/validate/).
 
 ## From the command to a Run
 

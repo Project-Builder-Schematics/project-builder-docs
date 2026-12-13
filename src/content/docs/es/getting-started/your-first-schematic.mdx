@@ -7,8 +7,8 @@ sidebar:
 
 import { Steps, Aside } from '@astrojs/starlight/components';
 
-Cada paso de abajo es ejecutable exactamente como está escrito. Inicializarás un
-workspace, generarás el esqueleto de un schematic, declararás sus entradas tipadas,
+Cada paso de abajo es ejecutable exactamente como está escrito. Construirás un generador:
+inicializarás un workspace, generarás el esqueleto de un schematic, declararás sus entradas tipadas,
 escribirás el factory y lo ejecutarás dos veces para ver qué hace una re-ejecución.
 [Instala la CLI](/es/getting-started/installation/) primero si aún no lo has hecho.
 
@@ -185,3 +185,7 @@ schematic en sí corre bien sin ellos.
   de que algo se confirme.
 - [Manejo de errores](/es/guides/error-handling/): el contrato estructurado
   `AuthoringError` de una ejecución rechazada.
+- [Del primer schematic a CI](/es/tutorials/first-schematic-to-ci/): pon el schematic que
+  construiste detrás de una comprobación que corre en CI.
+- [Comprobar el código con `builder validate`](/es/guides/validate/): el otro rol, un
+  evaluador que lee código y reporta hallazgos.

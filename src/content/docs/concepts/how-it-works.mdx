@@ -5,8 +5,16 @@ sidebar:
   order: 4
 ---
 
-Mutating files reliably is the complicated part of code generation. Project
-Builder simplifies it by splitting the work across three parts with clearly separated
+A schematic plays one of two roles. An **evaluator** reads your code and returns findings,
+each with a rule, a severity, a file and a line, and optionally a fix schematic. `builder
+validate` runs evaluators, never changes code, and exits with code 6 on an error finding; see
+[Check code with `builder validate`](/guides/validate/) and [How do I make AI coding agents
+follow our architecture rules?](/guides/agents-follow-architecture-rules/). A **generator**
+writes code: the same schematic and input give the same bytes, and a run is all-or-nothing
+through a staged copy.
+
+The rest of this page follows a generator, because mutating files reliably is the complicated
+part of code generation. Project Builder simplifies it by splitting the work across three parts with clearly separated
 responsibilities, two of which hold a conversation.
 
 ## The SDK–engine conversation

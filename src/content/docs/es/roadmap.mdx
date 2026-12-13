@@ -43,7 +43,8 @@ así que sirve como control en CI. Para un generador, `builder validate` informa
 Esta etapa se publicó con la CLI v0.18.0 y `@pbuilder/sdk` 0.20.0, y otro schematic puede invocar
 una evaluación desde la CLI v0.20.0. Consulta
 [Escribir un evaluador](/es/guides/evaluations/) y
-[Comprobar el código con builder validate](/es/guides/validate/).
+[Comprobar el código con builder validate](/es/guides/validate/). Para el caso de uso, consulta
+[¿Cómo hago que los agentes de IA respeten nuestras reglas de arquitectura?](/es/guides/agents-follow-architecture-rules/).
 
 ## Etapa 4: Selección (en curso)
 
@@ -61,6 +62,32 @@ Manifest. Consulta
 El resto de la etapa está diseñado y no se ha publicado: el contenido que informa el Dry Run de un
 Candidato, el registro de Mismatches que descarta a un Candidato que ya falló, y la Resolución que
 convierte una Cobertura en un Veredicto y Recomendaciones.
+
+## Etapa 5: Schematics externos (publicada)
+
+Consumir schematics de fuera de tu propio repositorio: registros privados para tu
+organización y paquetes públicos para el ecosistema. Los patrones probados de tu equipo se
+vuelven bloques instalables.
+
+Un workspace declara una biblioteca en `externals`, `builder sync` la fija y la instala, y
+`builder execute <library>:<schematic>` la ejecuta con el SDK que fija el Lock. Una biblioteca se
+publica con `builder init --publishable`. Esta etapa se publicó con la CLI v0.40.0 y el motor
+v0.18.3. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/).
+
+Desde la CLI v0.42.0, `builder add` y `builder remove` declaran y quitan una biblioteca y ejecutan
+el sync, y `builder execute --fetch` ejecuta una biblioteca que el Manifest no declara, sin
+instalarla en el proyecto. Desde la CLI v0.43.0, `builder execute` falla con `sync_lock_drift`
+cuando el Manifest y el Lock no coinciden. Consulta
+[Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/) y
+[Ejecutar una biblioteca una vez con `--fetch`](/es/guides/run-a-library-once/).
+
+Desde la CLI v0.47.0, `builder sync` ejecuta los schematics de setup pendientes de las bibliotecas,
+y `builder add` y `builder remove` los ejecutan a través del mismo sync. Desde la CLI v0.48.0,
+`builder validate --fetch` comprueba un proyecto con los evaluadores de una biblioteca sin
+declararla.
+
+Todavía no está disponible: `builder remove` no ejecuta los schematics de teardown de una
+biblioteca.
 
 ## Publicado recientemente
 
@@ -158,32 +185,6 @@ Trabajo planificado o en curso que todavía no está en una versión publicada:
 - Un schematic que extiende a otro y hereda su schema y su factory (architecture#237).
 - Las reglas de selección que faltan para las bibliotecas instaladas (cli#273) y para los
   schematics ocultos y privados (cli#274).
-
-## Etapa 5: Schematics externos (publicada)
-
-Consumir schematics de fuera de tu propio repositorio: registros privados para tu
-organización y paquetes públicos para el ecosistema. Los patrones probados de tu equipo se
-vuelven bloques instalables.
-
-Un workspace declara una biblioteca en `externals`, `builder sync` la fija y la instala, y
-`builder execute <library>:<schematic>` la ejecuta con el SDK que fija el Lock. Una biblioteca se
-publica con `builder init --publishable`. Esta etapa se publicó con la CLI v0.40.0 y el motor
-v0.18.3. Consulta [Usar y publicar schematics de bibliotecas](/es/guides/library-schematics/).
-
-Desde la CLI v0.42.0, `builder add` y `builder remove` declaran y quitan una biblioteca y ejecutan
-el sync, y `builder execute --fetch` ejecuta una biblioteca que el Manifest no declara, sin
-instalarla en el proyecto. Desde la CLI v0.43.0, `builder execute` falla con `sync_lock_drift`
-cuando el Manifest y el Lock no coinciden. Consulta
-[Agregar y quitar bibliotecas](/es/guides/add-and-remove-libraries/) y
-[Ejecutar una biblioteca una vez con `--fetch`](/es/guides/run-a-library-once/).
-
-Desde la CLI v0.47.0, `builder sync` ejecuta los schematics de setup pendientes de las bibliotecas,
-y `builder add` y `builder remove` los ejecutan a través del mismo sync. Desde la CLI v0.48.0,
-`builder validate --fetch` comprueba un proyecto con los evaluadores de una biblioteca sin
-declararla.
-
-Todavía no está disponible: `builder remove` no ejecuta los schematics de teardown de una
-biblioteca.
 
 ## Etapa 6: Project Builder
 

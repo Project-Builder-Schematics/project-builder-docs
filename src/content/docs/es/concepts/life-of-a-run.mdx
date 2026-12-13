@@ -10,9 +10,10 @@ Un **Run** es una ejecución de un schematic. Esta página sigue un Run desde qu
 desde fuera. [Cómo funciona](/es/concepts/how-it-works/) explica las partes involucradas
 (SDK, engine, CLI); esta página explica el orden en que actúan.
 
-Todas las salidas de abajo provienen de la CLI publicada (v0.19.17) y de `@pbuilder/sdk` 0.23.0,
-salvo la sección sobre schematics invocados, que proviene de la CLI v0.20.0, y la de escrituras
-directas, que proviene de la CLI v0.21.1.
+Un Run es el de un evaluador o el de un generador. Un generador escribe archivos, y las etapas
+de abajo siguen su Run. Un evaluador lee código y devuelve hallazgos (regla, severidad, archivo,
+línea y un schematic de corrección opcional). Nunca cambia nada: `builder validate` ejecuta
+evaluadores y sale con código 6 ante un hallazgo de error. Consulta [Comprobar el código con `builder validate`](/es/guides/validate/).
 
 ## Del comando al Run
 

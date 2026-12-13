@@ -5,8 +5,16 @@ sidebar:
   order: 4
 ---
 
-Mutar archivos de forma confiable es la parte complicada de la generación de
-código. Project Builder lo simplifica repartiendo el trabajo entre tres partes con
+Un schematic cumple uno de dos roles. Un **evaluador** lee tu código y devuelve hallazgos,
+cada uno con una regla, una severidad, un archivo y una línea, y opcionalmente un schematic de
+corrección. `builder validate` ejecuta evaluadores, nunca cambia código y sale con código 6 ante
+un hallazgo de error; consulta [Comprobar el código con `builder validate`](/es/guides/validate/)
+y [¿Cómo hago que los agentes de IA respeten nuestras reglas de arquitectura?](/es/guides/agents-follow-architecture-rules/).
+Un **generador** escribe código: el mismo schematic con la misma entrada produce los mismos
+bytes, y un run es todo o nada mediante una copia en staging.
+
+El resto de esta página sigue a un generador, porque mutar archivos de forma confiable es la
+parte complicada de la generación de código. Project Builder lo simplifica repartiendo el trabajo entre tres partes con
 responsabilidades claramente delimitadas, dos de las cuales mantienen una
 conversación.
 

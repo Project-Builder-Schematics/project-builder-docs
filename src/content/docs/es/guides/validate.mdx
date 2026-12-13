@@ -355,3 +355,6 @@ builder validate 2>/dev/null | jq -c '[.result.findings[] | select(.severity=="e
 
 En el workspace con errores de arriba imprime `["hello-content"]`, y el propio `builder validate`
 sale con el código 6 aunque su salida pase por una tubería.
+
+Para que un agente de IA ejecute esta comprobación en cada cambio, consulta
+[¿Cómo hago que los agentes de IA respeten nuestras reglas de arquitectura?](/es/guides/agents-follow-architecture-rules/).

@@ -41,7 +41,8 @@ as a CI gate. For a generator, `builder validate` reports drift.
 
 This stage shipped with CLI v0.18.0 and `@pbuilder/sdk` 0.20.0, and an evaluation can be invoked by
 another schematic since CLI v0.20.0. See [Write an evaluator](/guides/evaluations/) and
-[Check code with builder validate](/guides/validate/).
+[Check code with builder validate](/guides/validate/). For the use case, see
+[How do I make AI coding agents follow our architecture rules?](/guides/agents-follow-architecture-rules/).
 
 ## Stage 4: Selection (in progress)
 
@@ -57,6 +58,30 @@ and [Selection metadata](/reference/project-builder-json/#selection-metadata).
 The rest of the stage is designed and has not shipped: the content a Candidate's Dry Run reports,
 the registry of Mismatches that removes a Candidate that already failed, and the Resolution that
 turns a Coverage into a Verdict and Recommendations.
+
+## Stage 5: External schematics (shipped)
+
+Consuming schematics from outside your own repository: private registries for your
+organization and public packages for the ecosystem. Your team's proven patterns become
+installable building blocks.
+
+A workspace declares a library under `externals`, `builder sync` pins and installs it, and
+`builder execute <library>:<schematic>` runs it on the SDK the Lock pins. A library publishes with
+`builder init --publishable`. This stage shipped with CLI v0.40.0 and engine v0.18.3. See
+[Use and publish library schematics](/guides/library-schematics/).
+
+Since CLI v0.42.0, `builder add` and `builder remove` declare and remove a library and run the
+sync, and `builder execute --fetch` runs a library the Manifest does not declare, without
+installing it in the project. Since CLI v0.43.0, `builder execute` fails with `sync_lock_drift`
+when the Manifest and the Lock disagree. See
+[Add and remove libraries](/guides/add-and-remove-libraries/) and
+[Run a library once with `--fetch`](/guides/run-a-library-once/).
+
+Since CLI v0.47.0, `builder sync` runs the pending setup schematics of the libraries, and
+`builder add` and `builder remove` run them through the same sync. Since CLI v0.48.0,
+`builder validate --fetch` checks a project with a library's evaluators without declaring it.
+
+Not available yet: `builder remove` does not run the teardown schematics of a library.
 
 ## Recently shipped
 
@@ -142,30 +167,6 @@ Work that is planned or under way and not in a released version yet:
 - A schematic that extends another, inheriting its schema and factory (architecture#237).
 - The remaining selection rules for installed libraries (cli#273) and for hidden and private
   schematics (cli#274).
-
-## Stage 5: External schematics (shipped)
-
-Consuming schematics from outside your own repository: private registries for your
-organization and public packages for the ecosystem. Your team's proven patterns become
-installable building blocks.
-
-A workspace declares a library under `externals`, `builder sync` pins and installs it, and
-`builder execute <library>:<schematic>` runs it on the SDK the Lock pins. A library publishes with
-`builder init --publishable`. This stage shipped with CLI v0.40.0 and engine v0.18.3. See
-[Use and publish library schematics](/guides/library-schematics/).
-
-Since CLI v0.42.0, `builder add` and `builder remove` declare and remove a library and run the
-sync, and `builder execute --fetch` runs a library the Manifest does not declare, without
-installing it in the project. Since CLI v0.43.0, `builder execute` fails with `sync_lock_drift`
-when the Manifest and the Lock disagree. See
-[Add and remove libraries](/guides/add-and-remove-libraries/) and
-[Run a library once with `--fetch`](/guides/run-a-library-once/).
-
-Since CLI v0.47.0, `builder sync` runs the pending setup schematics of the libraries, and
-`builder add` and `builder remove` run them through the same sync. Since CLI v0.48.0,
-`builder validate --fetch` checks a project with a library's evaluators without declaring it.
-
-Not available yet: `builder remove` does not run the teardown schematics of a library.
 
 ## Stage 6: Project Builder
 

@@ -351,3 +351,6 @@ builder validate 2>/dev/null | jq -c '[.result.findings[] | select(.severity=="e
 
 On the dirty workspace above it prints `["hello-content"]`, and `builder validate` itself exits
 with code 6 even when its output goes through a pipe.
+
+To have an AI coding agent run this check on every change, see
+[How do I make AI coding agents follow our architecture rules?](/guides/agents-follow-architecture-rules/).

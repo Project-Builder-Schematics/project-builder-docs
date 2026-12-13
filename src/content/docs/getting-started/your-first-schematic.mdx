@@ -7,7 +7,7 @@ sidebar:
 
 import { Steps, Aside } from '@astrojs/starlight/components';
 
-Every step below is runnable exactly as written. You'll initialise a workspace, scaffold a
+Every step below is runnable exactly as written. You'll build a generator: initialise a workspace, scaffold a
 schematic, declare its typed inputs, write the factory, and execute it twice to see
 what a re-run does. [Install the CLI](/getting-started/installation/) first if
 you haven't.
@@ -181,3 +181,7 @@ itself runs fine without them.
   commits.
 - [Error handling](/guides/error-handling/): the structured `AuthoringError` contract of
   a rejected run.
+- [From first schematic to CI](/tutorials/first-schematic-to-ci/): put the schematic you
+  built behind a check that runs in CI.
+- [Check code with `builder validate`](/guides/validate/): the other role, an evaluator
+  that reads code and reports findings.
