@@ -1,25 +1,25 @@
 ---
-title: Generación de código determinista para agentes de IA
-description: Project Builder les da a los agentes de IA generación de código determinista. El agente elige un schematic tipado y testeable; el schematic escribe los mismos archivos en cada ejecución. Ahora en beta.
+title: Guardrails deterministas para código escrito con IA
+description: Project Builder convierte las reglas de arquitectura y seguridad en comprobaciones que dan el mismo veredicto en cada ejecución y hacen fallar el build cuando el código las incumple. Los generadores escriben el código repetible y tu agente escribe el resto. Ahora en beta.
 template: splash
 head:
   - tag: script
     attrs:
       type: application/ld+json
-    content: '{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Project Builder","url":"https://schematics.pbuilder.dev/es/","description":"Generación de código determinista para agentes de IA. El agente elige un schematic tipado y testeable; el schematic escribe los mismos archivos en cada ejecución.","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","inLanguage":"es","softwareHelp":{"@type":"CreativeWork","url":"https://schematics.pbuilder.dev/es/getting-started/overview/"},"sameAs":["https://github.com/Project-Builder-Schematics","https://www.npmjs.com/package/@pbuilder/sdk"]}'
+    content: '{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Project Builder","url":"https://schematics.pbuilder.dev/es/","description":"Guardrails deterministas para código escrito con IA. Las reglas de arquitectura y seguridad se ejecutan como comprobaciones que dan el mismo veredicto en cada ejecución; los generadores escriben el código repetible que las cumple.","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","inLanguage":"es","softwareHelp":{"@type":"CreativeWork","url":"https://schematics.pbuilder.dev/es/getting-started/overview/"},"sameAs":["https://github.com/Project-Builder-Schematics","https://www.npmjs.com/package/@pbuilder/sdk"]}'
 banner:
   content: Project Builder está en beta. Algunos comandos todavía no están implementados y el comportamiento puede cambiar entre versiones.
 hero:
-  title: Generación de código determinista para agentes de IA
-  tagline: Tu agente decide qué construir. Un schematic decide cómo, y escribe exactamente los mismos archivos en cada ejecución. Tipado, testeable e idempotente, así que revisas el schematic una vez en lugar de cada archivo generado.
+  title: Guardrails deterministas para código escrito con IA
+  tagline: Escribe tus reglas de arquitectura y seguridad como comprobaciones que dan el mismo veredicto en cada ejecución y hacen fallar el build cuando el código las incumple. Los generadores escriben el código repetible, que ya pasa esas comprobaciones, y tu agente escribe solo lo propio de cada funcionalidad.
   image:
     file: ../../../assets/leo-hero.webp
   actions:
     - text: Comienza ahora
       link: /es/getting-started/overview/
       icon: right-arrow
-    - text: Usar con agentes de IA
-      link: /es/guides/ai-agents/
+    - text: Escribe tu primera comprobación
+      link: /es/guides/evaluations/
       variant: secondary
     - text: Ver en GitHub
       link: https://github.com/Project-Builder-Schematics/project-builder-sdk
@@ -29,23 +29,82 @@ hero:
 
 <div class="pb-hero-demo">
 
-```sh frame="terminal" title="determinista por diseño"
-builder execute default:hello --name=payments
+```sh frame="terminal" title="una regla se rompe, CI falla"
+builder validate default:route-guard
 ```
 
 ```txt
-create (2)
-  create  services.txt
-  create  src/services/payments.ts
-✓ done — 2 create
+error route-without-guard src/infrastructure/http/routes/invoices.route.ts:5:1 — postInvoice does not call requireUser() as its first statement (fix: default:guard-route) [default:route-guard]
+✗ [CLI] the evaluation reported 1 finding(s) with the severity error
+```
+
+```sh frame="terminal" title="el hallazgo nombra su corrección"
+builder execute default:guard-route --path=src/infrastructure/http/routes/invoices.route.ts --handler=postInvoice
+```
+
+```txt
+modify (1)
+  modify  src/infrastructure/http/routes/invoices.route.ts
+✓ done — 1 modify
+```
+
+```sh frame="terminal" title="la misma comprobación pasa"
+builder validate default:route-guard
+```
+
+```txt
+passed: 0 finding(s), none with the severity error
 ```
 
 <div class="pb-hero-demo__caption">
 
-Ejecútalo de nuevo con `--name=orders` y `services.txt` crece una
-línea. Vuelve a ejecutarlo con el *mismo* nombre y la ejecución se rechaza (fail-closed), así que nada
-se escribe dos veces. El mismo schematic con la misma entrada siempre produce los mismos bytes.
+Un handler perdió su guard `requireUser()`. La comprobación termina con el código 6, lo que hace
+fallar el job de CI, y el hallazgo nombra el generador que vuelve a añadir el guard. Después de
+ejecutar ese generador, la misma comprobación pasa.
 
 </div>
 
 </div>
+
+## Comprueba el código, lo haya escrito quien lo haya escrito
+
+Un evaluador es un schematic que lee tu código y devuelve hallazgos. Cada hallazgo tiene una
+regla, una severidad, un archivo y una línea, y puede nombrar el schematic que lo corrige.
+`builder validate` ejecuta todos los evaluadores del workspace y termina con el código 6 cuando
+un hallazgo tiene la severidad `error`. Los evaluadores nunca modifican el código, y el mismo
+código recibe siempre el mismo veredicto, así que el cumplimiento de una regla no depende del
+criterio de un modelo.
+
+[Escribir un evaluador](/es/guides/evaluations/) · [Comprobar el código con `builder validate`](/es/guides/validate/) · [Del primer schematic a CI](/es/tutorials/first-schematic-to-ci/)
+
+## Genera las partes que se repiten
+
+Un generador escribe el código de un patrón: el mismo schematic con la misma entrada escribe
+los mismos bytes. Trabaja sobre una copia preparada del proyecto y escribe en disco solo cuando
+la ejecución termina, así que una ejecución fallida no escribe nada. Los dialectos le permiten
+editar archivos TypeScript, React, Angular, NestJS, C#, JSON, YAML y otros por su estructura,
+por ejemplo añadiendo un import o una clave JSON.
+
+[Tu primer schematic](/es/getting-started/your-first-schematic/) · [Cómo funciona una ejecución](/es/concepts/life-of-a-run/)
+
+## Tu agente decide qué construir. Un schematic decide cómo
+
+Tu agente de código elige los schematics que encajan con la tarea y los ejecuta. Después escribe
+solo el código propio de la funcionalidad, y `builder validate` comprueba el resultado. Las
+reglas que requieren criterio, y que ninguna comprobación puede codificar, quedan en manos del
+agente.
+
+[Usar con agentes de IA](/es/guides/ai-agents/)
+
+## Míralo en código real
+
+- [pbuilder-evaluations-demo](https://github.com/Project-Builder-Schematics/pbuilder-evaluations-demo): una pequeña aplicación TypeScript cuyos límites entre capas y guards de rutas se comprueban en cada pull request. La ejecución de arriba la usa.
+- [@pbuilder/asvs](https://github.com/Project-Builder-Schematics/project-builder-asvs): evaluadores de OWASP ASVS 5.0 para código JavaScript y TypeScript, con una skill de agente para los requisitos que una regla no puede decidir.
+
+## Instalación
+
+```sh
+brew install project-builder-schematics/tap/pbuilder
+```
+
+En Windows, usa Scoop. [Todas las opciones de instalación](/es/getting-started/installation/)
