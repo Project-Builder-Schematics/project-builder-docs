@@ -119,6 +119,12 @@ export default defineConfig({
 					],
 				},
 				{
+					label: 'Check code',
+					translations: { es: 'Comprobar el código' },
+					collapsed: false,
+					items: ['guides/evaluations', 'guides/validate'],
+				},
+				{
 					label: 'Tutorials',
 					translations: { es: 'Tutoriales' },
 					collapsed: false,
@@ -132,7 +138,6 @@ export default defineConfig({
 						'guides/templates',
 						'guides/scaffolding',
 						'guides/invoke',
-						'guides/evaluations',
 						'guides/testing',
 						'guides/type-generation',
 						'guides/pending-directives',
@@ -155,7 +160,6 @@ export default defineConfig({
 						'guides/external-collections',
 						'guides/external-sdk-root',
 						'guides/sync-and-the-lock',
-						'guides/validate',
 						'guides/report-a-problem',
 					],
 				},
