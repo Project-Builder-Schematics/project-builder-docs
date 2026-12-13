@@ -2,7 +2,7 @@
 
 [![Built with Starlight](https://astro.badg.es/v2/built-with-starlight/tiny.svg)](https://starlight.astro.build)
 
-The documentation site for [Project Builder](https://github.com/Project-Builder-Schematics/project-builder-sdk) — deterministic code generation through typed, testable schematics.
+The documentation site for [Project Builder](https://github.com/Project-Builder-Schematics/project-builder-sdk): deterministic guardrails for AI-written code, with evaluators that check the code and generators that write it.
 
 **Live at [schematics.pbuilder.dev](https://schematics.pbuilder.dev)** · English and [Spanish](https://schematics.pbuilder.dev/es/) · [Roadmap](https://schematics.pbuilder.dev/roadmap/)
 
