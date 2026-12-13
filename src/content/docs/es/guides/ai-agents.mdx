@@ -1,6 +1,6 @@
 ---
 title: Usar Project Builder con agentes de IA
-description: Generación de código determinista para agentes de IA. El agente elige el schematic y sus entradas; el schematic escribe los mismos archivos en cada ejecución.
+description: Configura Claude Code, Codex o Cursor para ejecutar schematics con un skill o por MCP. Los evaluadores comprueban el código que escribe el agente, y los generadores escriben los mismos archivos en cada ejecución.
 sidebar:
   order: 0
 ---
@@ -16,6 +16,9 @@ Project Builder divide el trabajo. El agente decide **qué** construir: qué sch
 ejecutar y con qué entradas. El schematic decide **cómo**: es un programa tipado y
 testeado, así que las mismas entradas producen los mismos archivos, byte por byte, en cada
 ejecución.
+
+Para comprobar el código que escribe el agente contra tus reglas, consulta
+[¿Cómo hago que los agentes de IA respeten nuestras reglas de arquitectura?](/es/guides/agents-follow-architecture-rules/)
 
 <Aside type="note" title="Beta">
 Project Builder está en beta. Algunos comandos todavía no están implementados y el

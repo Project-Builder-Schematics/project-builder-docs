@@ -1,0 +1,148 @@
+---
+title: How do I make AI coding agents follow our architecture rules?
+description: Write each architecture or security rule as a check that runs in CI and returns the same verdict on every run. When the agent breaks a rule, the build fails and the finding names the generator that fixes it.
+sidebar:
+  label: Make agents follow your rules
+  order: 0
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Write each rule as a check that runs on every pull request. With Project Builder the check is
+an evaluator: a small TypeScript program that reads your code and reports every place that
+breaks the rule. `builder validate` runs it and exits with code 6 when it finds an error, so
+the CI job fails no matter who wrote the code, Claude Code, Codex, Cursor or a person. The
+same code always gets the same verdict, because the check is a program and no model judges
+the result. A finding can also name the generator that fixes it, so the agent gets a command
+to run instead of a description to interpret.
+
+<Aside type="note" title="Beta">
+Project Builder is in beta. Some commands are not implemented yet, and behavior can change
+between releases.
+</Aside>
+
+## Why a rules file is not enough
+
+Most teams start with a rules file: `AGENTS.md`, `CLAUDE.md` or `.cursorrules`. The agent
+reads your conventions and tries to follow them, and nothing checks that it did. A model can
+also follow a rule in one session and miss it in the next. A reviewer catches some of those
+misses, and the rest reach `main`.
+
+Keep the rules file for what needs judgment. Move each rule that code can decide, such as
+which layers may import which or which handlers must call a guard, into a check.
+
+## Write the rule as a check
+
+This evaluator comes from
+[pbuilder-evaluations-demo](https://github.com/Project-Builder-Schematics/pbuilder-evaluations-demo),
+trimmed. The rule is that every exported route handler calls `requireUser()` as its first
+statement:
+
+```ts
+import type { Input, Result } from "./schema.generated.ts";
+import * as ts from "@pbuilder/sdk/typescript";
+
+export default async (_input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const file of await ts.glob("src/infrastructure/http/routes/**/*.ts")) {
+    const { path } = file;
+    const handlers = await file.inspect((ast) =>
+      ast.getFunctions().filter((f) => f.isExported()).map((f) => ({
+        name: f.getName() ?? "default",
+        line: f.getStartLineNumber(),
+        guarded: f.getStatements()[0]?.getText().startsWith("requireUser(") ?? false,
+      })),
+    );
+    for (const h of handlers.filter((h) => !h.guarded)) {
+      items.push({
+        rule: "route-without-guard",
+        severity: "error",
+        message: `${h.name} does not call requireUser() as its first statement`,
+        path,
+        range: { start: { line: h.line, column: 1 } },
+        fix: { schematic: "default:guard-route", inputs: { path, handler: h.name } },
+      });
+    }
+  }
+  return { items };
+};
+```
+
+The evaluator parses each file and walks its syntax tree. It never changes the code. When a
+handler lost its guard, `builder validate` reports the file, the line and the fix:
+
+```sh
+builder validate default:route-guard
+```
+
+```txt
+error route-without-guard src/infrastructure/http/routes/invoices.route.ts:5:1 — postInvoice does not call requireUser() as its first statement (fix: default:guard-route) [default:route-guard]
+✗ [CLI] the evaluation reported 1 finding(s) with the severity error
+```
+
+The same repository also checks a layer rule: `src/domain` never imports from `application` or
+`infrastructure`. [Write an evaluator](/guides/evaluations/) covers how to build your own.
+
+## Fail the build when a rule breaks
+
+The exit code carries the verdict, so the CI step is the command alone:
+
+```sh
+builder validate
+```
+
+Without a name, `builder validate` runs every evaluator in the workspace. A finding with the
+severity `error` makes it exit with code 6, and the job fails. Piped output is JSON, so a later
+step can turn the findings into a report. See
+[Check code with `builder validate`](/guides/validate/#use-it-in-ci) for the JSON shape and
+[From first schematic to CI](/tutorials/first-schematic-to-ci/) for a complete workflow. The
+demo repository runs its checks on every pull request with
+[a GitHub Actions workflow](https://github.com/Project-Builder-Schematics/pbuilder-evaluations-demo/blob/main/.github/workflows/validate.yml).
+
+## Give the agent the fix
+
+The finding above names `default:guard-route`, a generator that adds the guard to one handler.
+The agent, or you, runs it with the inputs the finding carries:
+
+```sh
+builder execute default:guard-route --path=src/infrastructure/http/routes/invoices.route.ts --handler=postInvoice
+```
+
+```txt
+modify (1)
+  modify  src/infrastructure/http/routes/invoices.route.ts
+✓ done — 1 modify
+```
+
+Then the same check passes:
+
+```txt
+passed: 0 finding(s), none with the severity error
+```
+
+The generator writes the same change every time it gets the same input, so the fix is
+reviewed once, in the generator, and every later run applies it unchanged.
+
+## Let the agent run the checks
+
+`builder init` sets up a project for an agent. In a Claude Code workspace it writes a skill
+that tells the agent how to run, choose and create schematics, and a reference block in
+`AGENTS.md` or `CLAUDE.md` that points to it. Agents can also reach the same commands over
+MCP. [Use Project Builder with AI coding agents](/guides/ai-agents/) covers both.
+
+To have the agent check its own work before it hands it to you, add a line to your rules file
+that asks it to run `builder validate` and fix every error finding before it finishes. CI runs
+the same command, so a missed step on the agent's side still fails the pull request.
+
+## What a check cannot decide
+
+A check encodes a rule that code can decide: an import, a call, a file name, a JSON key. It
+cannot decide whether a design is right for the feature or whether a name is clear. Leave
+those to the rules file and to review. Evaluators also have limits on what they read today,
+listed in [Write an evaluator](/guides/evaluations/#limits).
+
+## Try it without adopting the SDK
+
+[Evaluate without adopting the SDK](/guides/evaluate-without-sdk/) runs Project Builder in a
+repository without changing its `package.json`. [@pbuilder/asvs](https://github.com/Project-Builder-Schematics/project-builder-asvs)
+is a set of ready-made evaluators for OWASP ASVS 5.0 in JavaScript and TypeScript code.

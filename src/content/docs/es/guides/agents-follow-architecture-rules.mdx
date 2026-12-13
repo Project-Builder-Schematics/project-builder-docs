@@ -1,0 +1,156 @@
+---
+title: ¿Cómo hago que los agentes de IA respeten nuestras reglas de arquitectura?
+description: Escribe cada regla de arquitectura o de seguridad como una comprobación que corre en CI y da el mismo veredicto en cada ejecución. Cuando el agente rompe una regla, el build falla y el hallazgo nombra el generador que la corrige.
+sidebar:
+  label: Haz que los agentes respeten tus reglas
+  order: 0
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Escribe cada regla como una comprobación que corre en cada pull request. En Project Builder la
+comprobación es un evaluador: un programa pequeño en TypeScript que lee tu código e informa
+cada lugar que rompe la regla. `builder validate` lo ejecuta y termina con el código 6 cuando
+encuentra un error, así que el job de CI falla sin importar quién escribió el código: Claude
+Code, Codex, Cursor o una persona. El mismo código recibe siempre el mismo veredicto, porque la
+comprobación es un programa y ningún modelo juzga el resultado. Un hallazgo también puede
+nombrar el generador que lo corrige, así que el agente recibe un comando para ejecutar en lugar
+de una descripción que interpretar.
+
+<Aside type="note" title="Beta">
+Project Builder está en beta. Algunos comandos todavía no están implementados y el
+comportamiento puede cambiar entre versiones.
+</Aside>
+
+## Por qué no alcanza con un archivo de reglas
+
+Casi todos los equipos empiezan con un archivo de reglas: `AGENTS.md`, `CLAUDE.md` o
+`.cursorrules`. El agente lee tus convenciones e intenta seguirlas, y nada comprueba que lo
+haya hecho. Un modelo también puede seguir una regla en una sesión y pasarla por alto en la
+siguiente. Quien revisa detecta algunos de esos fallos, y el resto llega a `main`.
+
+Deja en el archivo de reglas lo que requiere criterio. Pasa a una comprobación cada regla que
+el código puede decidir, por ejemplo qué capas pueden importar a cuáles o qué handlers deben
+llamar a un guard.
+
+## Escribe la regla como una comprobación
+
+Este evaluador viene de
+[pbuilder-evaluations-demo](https://github.com/Project-Builder-Schematics/pbuilder-evaluations-demo),
+recortado. La regla dice que cada handler de ruta exportado llama a `requireUser()` como su
+primera sentencia:
+
+```ts
+import type { Input, Result } from "./schema.generated.ts";
+import * as ts from "@pbuilder/sdk/typescript";
+
+export default async (_input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const file of await ts.glob("src/infrastructure/http/routes/**/*.ts")) {
+    const { path } = file;
+    const handlers = await file.inspect((ast) =>
+      ast.getFunctions().filter((f) => f.isExported()).map((f) => ({
+        name: f.getName() ?? "default",
+        line: f.getStartLineNumber(),
+        guarded: f.getStatements()[0]?.getText().startsWith("requireUser(") ?? false,
+      })),
+    );
+    for (const h of handlers.filter((h) => !h.guarded)) {
+      items.push({
+        rule: "route-without-guard",
+        severity: "error",
+        message: `${h.name} does not call requireUser() as its first statement`,
+        path,
+        range: { start: { line: h.line, column: 1 } },
+        fix: { schematic: "default:guard-route", inputs: { path, handler: h.name } },
+      });
+    }
+  }
+  return { items };
+};
+```
+
+El evaluador analiza cada archivo y recorre su árbol de sintaxis. Nunca cambia el código.
+Cuando un handler perdió su guard, `builder validate` informa el archivo, la línea y la
+corrección:
+
+```sh
+builder validate default:route-guard
+```
+
+```txt
+error route-without-guard src/infrastructure/http/routes/invoices.route.ts:5:1 — postInvoice does not call requireUser() as its first statement (fix: default:guard-route) [default:route-guard]
+✗ [CLI] the evaluation reported 1 finding(s) with the severity error
+```
+
+El mismo repositorio comprueba también una regla de capas: `src/domain` nunca importa de
+`application` ni de `infrastructure`. [Escribir un evaluador](/es/guides/evaluations/) explica
+cómo construir el tuyo.
+
+## Haz fallar el build cuando se rompe una regla
+
+El código de salida lleva el veredicto, así que el paso de CI es solo el comando:
+
+```sh
+builder validate
+```
+
+Sin un nombre, `builder validate` ejecuta todos los evaluadores del workspace. Un hallazgo con
+la severidad `error` hace que termine con el código 6, y el job falla. La salida por pipe es
+JSON, así que un paso posterior puede convertir los hallazgos en un informe. Consulta
+[Comprobar el código con builder validate](/es/guides/validate/#úsalo-en-ci) para la forma del
+JSON y [Del primer schematic a CI](/es/tutorials/first-schematic-to-ci/) para un workflow
+completo. El repositorio de demo ejecuta sus comprobaciones en cada pull request con
+[un workflow de GitHub Actions](https://github.com/Project-Builder-Schematics/pbuilder-evaluations-demo/blob/main/.github/workflows/validate.yml).
+
+## Dale al agente la corrección
+
+El hallazgo de arriba nombra `default:guard-route`, un generador que agrega el guard a un
+handler. El agente, o tú, lo ejecuta con las entradas que trae el hallazgo:
+
+```sh
+builder execute default:guard-route --path=src/infrastructure/http/routes/invoices.route.ts --handler=postInvoice
+```
+
+```txt
+modify (1)
+  modify  src/infrastructure/http/routes/invoices.route.ts
+✓ done — 1 modify
+```
+
+Después la misma comprobación pasa:
+
+```txt
+passed: 0 finding(s), none with the severity error
+```
+
+El generador escribe el mismo cambio cada vez que recibe la misma entrada, así que la
+corrección se revisa una vez, en el generador, y cada ejecución posterior la aplica sin
+cambios.
+
+## Deja que el agente ejecute las comprobaciones
+
+`builder init` prepara un proyecto para un agente. En un workspace de Claude Code escribe un
+skill que le indica al agente cómo ejecutar, elegir y crear schematics, y un bloque de
+referencia en `AGENTS.md` o `CLAUDE.md` que apunta a él. Los agentes también pueden llegar a
+los mismos comandos por MCP. [Usar Project Builder con agentes de IA](/es/guides/ai-agents/)
+cubre las dos vías.
+
+Para que el agente compruebe su trabajo antes de entregártelo, agrega una línea a tu archivo de
+reglas que le pida ejecutar `builder validate` y corregir cada hallazgo de error antes de
+terminar. CI ejecuta el mismo comando, así que si el agente se salta ese paso el pull request
+falla igual.
+
+## Lo que una comprobación no puede decidir
+
+Una comprobación codifica una regla que el código puede decidir: un import, una llamada, un
+nombre de archivo, una clave JSON. No puede decidir si un diseño es el adecuado para la
+funcionalidad ni si un nombre es claro. Eso queda para el archivo de reglas y la revisión. Los
+evaluadores también tienen límites sobre lo que leen hoy, listados en
+[Escribir un evaluador](/es/guides/evaluations/#límites).
+
+## Pruébalo sin adoptar el SDK
+
+[Evaluar sin adoptar el SDK](/es/guides/evaluate-without-sdk/) ejecuta Project Builder en un
+repositorio sin cambiar su `package.json`. [@pbuilder/asvs](https://github.com/Project-Builder-Schematics/project-builder-asvs)
+es un conjunto de evaluadores listos para OWASP ASVS 5.0 en código JavaScript y TypeScript.

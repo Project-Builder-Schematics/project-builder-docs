@@ -91,9 +91,9 @@ export default defineConfig({
 				starlightLlmsTxt({
 					projectName: 'Project Builder',
 					description:
-						'Deterministic code generation for AI coding agents and developers. The agent picks a typed, testable schematic and its inputs; the schematic writes the same files on every run. Now in beta.',
+						'Deterministic guardrails for AI-written code. Evaluators turn architecture and security rules into checks that return the same verdict on every run and fail CI with exit code 6 when code breaks them. Generators write the repeatable code. An AI coding agent picks the schematics and their inputs, and the schematics decide the result. Now in beta.',
 					details:
-						'Schematics are typed file-mutation programs: seven mutation verbs, Go text/template templating with {= =} delimiters, AST-aware dialects for TypeScript, React, Angular, NestJS, CSS, JSON, YAML, C#, ASP.NET and MSBuild, and an in-memory testing harness. `builder init` installs an agent skill and an AGENTS.md or CLAUDE.md reference block; `builder execute` writes NDJSON when stdout is not a terminal and returns typed exit codes. See /guides/ai-agents/ for how an agent uses Project Builder.',
+						'There are two kinds of schematic. An evaluator reads the workspace and returns findings, each with a rule, a severity, a file, a line and optionally the schematic that fixes it; `builder validate` runs evaluators, never changes the code and exits with code 6 on an error finding. A generator is a typed file-mutation program: seven mutation verbs, Go text/template templating with {= =} delimiters, AST-aware dialects for TypeScript, React, Angular, NestJS, CSS, JSON, YAML, C#, ASP.NET and MSBuild, and an in-memory testing harness. `builder init` installs an agent skill and an AGENTS.md or CLAUDE.md reference block; `builder execute` writes NDJSON when stdout is not a terminal and returns typed exit codes. See /guides/agents-follow-architecture-rules/ for enforcing architecture rules on code an agent writes, and /guides/ai-agents/ for how an agent uses Project Builder.',
 				}),
 			],
 			components: {
@@ -122,7 +122,7 @@ export default defineConfig({
 					label: 'Check code',
 					translations: { es: 'Comprobar el código' },
 					collapsed: false,
-					items: ['guides/evaluations', 'guides/validate'],
+					items: ['guides/agents-follow-architecture-rules', 'guides/evaluations', 'guides/validate'],
 				},
 				{
 					label: 'Tutorials',
