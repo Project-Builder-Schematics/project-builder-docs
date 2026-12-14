@@ -70,10 +70,21 @@ export default defineConfig({
 			expressiveCode: {
 				styleOverrides: {
 					borderRadius: '0.75rem',
-					borderColor: 'var(--sl-color-hairline, #23252a)',
+					borderColor: ({ theme }) =>
+						theme.type === 'dark' ? 'rgb(255 255 255 / 0.08)' : 'rgb(10 10 20 / 0.1)',
+					codeBackground: ({ theme }) => (theme.type === 'dark' ? '#0f0f12' : '#f6f6f8'),
 					codeFontFamily: "'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace",
+					codeFontSize: '0.8125rem',
+					codeLineHeight: '1.7',
+					uiFontFamily: "'Inter Variable', system-ui, sans-serif",
 					frames: {
 						shadowColor: 'transparent',
+						editorTabBarBackground: ({ theme }) => (theme.type === 'dark' ? '#0f0f12' : '#f6f6f8'),
+						editorActiveTabBackground: ({ theme }) => (theme.type === 'dark' ? '#0f0f12' : '#f6f6f8'),
+						terminalTitlebarBackground: ({ theme }) => (theme.type === 'dark' ? '#0f0f12' : '#f6f6f8'),
+						terminalBackground: ({ theme }) => (theme.type === 'dark' ? '#0f0f12' : '#f6f6f8'),
+						editorActiveTabForeground: ({ theme }) => (theme.type === 'dark' ? '#a1a6b0' : '#555a66'),
+						terminalTitlebarForeground: ({ theme }) => (theme.type === 'dark' ? '#a1a6b0' : '#555a66'),
 					},
 				},
 			},
@@ -101,7 +112,7 @@ export default defineConfig({
 				TableOfContents: './src/components/TableOfContents.astro',
 			},
 			customCss: [
-				'@fontsource-variable/inter',
+				'@fontsource-variable/inter/opsz.css',
 				'@fontsource-variable/jetbrains-mono',
 				'./src/styles/theme.css',
 			],

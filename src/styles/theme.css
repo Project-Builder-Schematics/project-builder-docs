@@ -1,62 +1,84 @@
 /**
  * Project Builder docs theme.
- * Linear-inspired: near-black canvas, surface ladder + hairline borders instead
- * of shadows, aggressive negative tracking on display type, scarce accent.
- * The accent stays Project Builder purple. Body type is tuned for long-form
- * technical reading (contrast, measure, line height) over marketing density.
+ * Matches the landing page: near-black canvas (#08080a), lit surfaces
+ * (hairline ring + 1px top highlight) instead of shadows, Inter with optical
+ * sizing, tight tracking on headings, and one violet accent used sparingly.
+ * Light mode keeps the same accent family, neutral grays, fonts and spacing.
  */
 
 /* Dark mode (primary voice) */
 :root {
-	--sl-color-accent-low: #2c1c5f;
+	--sl-color-accent-low: #2a1c52;
 	--sl-color-accent: #7f56d9;
-	--sl-color-accent-high: #b692f6;
+	--sl-color-accent-high: #d9c8fb;
+	--pb-accent-strong: #b692f6;
 
-	--sl-color-white: #f7f8f8;
-	--sl-color-gray-1: #d0d6e0;
-	--sl-color-gray-2: #c2c7d1;
-	--sl-color-gray-3: #8a8f98;
-	--sl-color-gray-4: #62666d;
-	--sl-color-gray-5: #34343a;
-	--sl-color-gray-6: #141516;
-	--sl-color-black: #0a0a0c;
+	--sl-color-white: #f4f4f6;
+	--sl-color-gray-1: #e2e4e9;
+	--sl-color-gray-2: #cdd0d7;
+	--sl-color-gray-3: #a1a6b0;
+	--sl-color-gray-4: #8b909a;
+	--sl-color-gray-5: #2a2a31;
+	--sl-color-gray-6: #0e0e11;
+	--sl-color-black: #08080a;
 
-	--sl-color-bg-nav: #0f1011;
+	--sl-color-text: var(--sl-color-gray-2);
+	--sl-color-bg-nav: rgb(8 8 10 / 0.86);
 	--sl-color-bg-sidebar: var(--sl-color-black);
-	--sl-color-hairline-light: #23252a;
-	--sl-color-hairline: #23252a;
-	--sl-color-hairline-shade: #18191a;
+	--sl-color-bg-inline-code: #15151a;
+	--sl-color-hairline-light: rgb(255 255 255 / 0.09);
+	--sl-color-hairline: rgb(255 255 255 / 0.07);
+	--sl-color-hairline-shade: rgb(255 255 255 / 0.05);
 
-	--pb-surface-1: #0f1011;
-	--pb-surface-2: #141516;
-	--pb-edge-highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
+	--sl-color-green: #47cd89;
+	--sl-color-red: #f97066;
+
+	--pb-surface-1: #0e0e11;
+	--pb-surface-2: #121216;
+	--pb-lit: 0 0 0 1px rgb(255 255 255 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.04);
+	--pb-lit-hover: 0 0 0 1px rgb(255 255 255 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.05);
+	--pb-focus: var(--pb-accent-strong);
+	--pb-btn-bg: #ededed;
+	--pb-btn-bg-hover: #ffffff;
+	--pb-btn-fg: #0a0a0c;
+	--pb-wash: radial-gradient(ellipse 70% 420px at 50% 0%, rgb(255 255 255 / 0.045), transparent 100%);
 }
 
 /* Light mode */
 :root[data-theme='light'] {
-	--sl-color-accent-low: #ece4fb;
+	--sl-color-accent-low: #efe8fb;
 	--sl-color-accent: #6941c6;
-	--sl-color-accent-high: #3d2585;
+	--sl-color-accent-high: #55309f;
+	--pb-accent-strong: #6941c6;
 
-	--sl-color-white: #101014;
-	--sl-color-gray-1: #24252b;
-	--sl-color-gray-2: #3a3c44;
-	--sl-color-gray-3: #62666d;
-	--sl-color-gray-4: #8a8f98;
-	--sl-color-gray-5: #d4d6db;
-	--sl-color-gray-6: #eef0f2;
-	--sl-color-gray-7: #f5f6f6;
+	--sl-color-white: #0b0b0f;
+	--sl-color-gray-1: #1b1c22;
+	--sl-color-gray-2: #34363e;
+	--sl-color-gray-3: #555a66;
+	--sl-color-gray-4: #6b707c;
+	--sl-color-gray-5: #d9dbe0;
+	--sl-color-gray-6: #f1f2f4;
+	--sl-color-gray-7: #f7f7f8;
 	--sl-color-black: #ffffff;
 
-	--sl-color-bg-nav: #ffffff;
-	--sl-color-bg-sidebar: var(--sl-color-black);
-	--sl-color-hairline-light: #e8eaed;
+	--sl-color-bg-nav: rgb(255 255 255 / 0.9);
+	--sl-color-bg-inline-code: #f1f2f4;
+	--sl-color-hairline-light: #e3e5e9;
 	--sl-color-hairline: #e8eaed;
 	--sl-color-hairline-shade: #f0f1f3;
 
+	--sl-color-green: #0b7a47;
+	--sl-color-red: #c4261b;
+
 	--pb-surface-1: #fafafb;
-	--pb-surface-2: #f5f6f6;
-	--pb-edge-highlight: none;
+	--pb-surface-2: #f4f5f7;
+	--pb-lit: 0 0 0 1px rgb(10 10 20 / 0.08);
+	--pb-lit-hover: 0 0 0 1px rgb(10 10 20 / 0.18);
+	--pb-focus: #6941c6;
+	--pb-btn-bg: #101014;
+	--pb-btn-bg-hover: #000000;
+	--pb-btn-fg: #ffffff;
+	--pb-wash: radial-gradient(ellipse 70% 420px at 50% 0%, rgb(105 65 198 / 0.06), transparent 100%);
 }
 
 /* Typography */
@@ -67,33 +89,74 @@
 	--pb-wide-width: 72rem;
 	--sl-content-width: var(--pb-prose-width);
 	--sl-line-height: 1.65;
+	--sl-line-height-headings: 1.2;
 	--sl-text-code: 0.875rem;
 	--sl-text-code-sm: 0.8125rem;
 }
 
-/* Negative tracking on display type only — body stays untracked for readability */
+body {
+	font-optical-sizing: auto;
+	font-feature-settings: 'cv01', 'ss03';
+	-webkit-font-smoothing: antialiased;
+	background: var(--pb-wash) no-repeat, var(--sl-color-bg);
+}
+
+code,
+kbd,
+samp,
+pre {
+	font-feature-settings: 'calt' 0;
+}
+
+::selection {
+	background: #7f56d9;
+	color: #ffffff;
+}
+
+:focus-visible {
+	outline: 2px solid var(--pb-focus);
+	outline-offset: 3px;
+	border-radius: 0.5rem;
+}
+
+/* Headings: tight tracking, balanced wrapping */
+.sl-markdown-content :is(h1, h2, h3, h4),
+.content-panel h1 {
+	font-weight: 580;
+	text-wrap: balance;
+	color: var(--sl-color-white);
+}
+
 .sl-markdown-content h1,
 .sl-markdown-content h2,
 .content-panel h1 {
-	letter-spacing: -0.02em;
-	font-weight: 600;
+	letter-spacing: -0.025em;
 }
 
 .sl-markdown-content h3,
 .sl-markdown-content h4 {
-	letter-spacing: -0.01em;
-	font-weight: 600;
+	letter-spacing: -0.015em;
 }
 
-/* Hero: Linear display voice */
+/* Links: soft accent, thin underline */
+.sl-markdown-content a:not(:where(.not-content *)) {
+	text-underline-offset: 4px;
+	text-decoration-thickness: 1px;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)):hover {
+	color: var(--sl-color-white);
+}
+
+/* Hero: display voice */
 [data-has-hero] .hero h1 {
-	font-weight: 600;
-	letter-spacing: -0.045em;
+	font-weight: 580;
+	letter-spacing: -0.04em;
 	line-height: 1.05;
 }
 
 [data-has-hero] .hero .tagline {
-	color: var(--sl-color-gray-2);
+	color: var(--sl-color-gray-3);
 	max-width: 42rem;
 }
 
@@ -101,42 +164,72 @@
 	filter: none;
 }
 
-/* Buttons: 8px corners, never pill */
+/* Buttons: 8px corners, never pill. Primary is near-white (dark in light mode). */
 .sl-link-button {
 	border-radius: 0.5rem;
 	font-weight: 500;
+	transition:
+		background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+		border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Brand purple is one color everywhere: bolt, wordmark, CTA, social icons */
 .sl-link-button.primary {
-	background: #7f56d9;
+	background: var(--pb-btn-bg);
 	border-color: transparent;
-	color: #ffffff;
+	color: var(--pb-btn-fg);
 }
 
 .sl-link-button.primary:hover {
-	background: #926ce3;
+	background: var(--pb-btn-bg-hover);
+	color: var(--pb-btn-fg);
+}
+
+.sl-link-button.secondary,
+.sl-link-button.minimal {
+	background: rgb(255 255 255 / 0.05);
+	border-color: rgb(255 255 255 / 0.14);
+	color: var(--sl-color-white);
+}
+
+:root[data-theme='light'] .sl-link-button.secondary,
+:root[data-theme='light'] .sl-link-button.minimal {
+	background: rgb(10 10 20 / 0.04);
+	border-color: rgb(10 10 20 / 0.16);
+}
+
+.sl-link-button.secondary:hover,
+.sl-link-button.minimal:hover {
+	border-color: rgb(255 255 255 / 0.32);
+	background: rgb(255 255 255 / 0.08);
+	color: var(--sl-color-white);
+}
+
+:root[data-theme='light'] .sl-link-button.secondary:hover,
+:root[data-theme='light'] .sl-link-button.minimal:hover {
+	border-color: rgb(10 10 20 / 0.32);
+	background: rgb(10 10 20 / 0.07);
 }
 
 .social-icons a {
-	color: #7f56d9;
+	color: var(--sl-color-gray-3);
 }
 
 .social-icons a:hover {
-	color: #926ce3;
+	color: var(--sl-color-white);
 }
 
-/* Cards: surface lift + hairline, no shadows */
+/* Cards: lit surface, no shadows */
 .card {
 	border-radius: 0.75rem;
-	border: 1px solid var(--sl-color-hairline);
+	border: none;
 	background: var(--pb-surface-1);
-	box-shadow: var(--pb-edge-highlight);
+	box-shadow: var(--pb-lit);
+	transition: box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .card:hover {
-	background: var(--pb-surface-2);
-	border-color: var(--sl-color-gray-5);
+	background: var(--pb-surface-1);
+	box-shadow: var(--pb-lit-hover);
 }
 
 .card .title {
@@ -148,11 +241,12 @@
 .sl-markdown-content .starlight-aside {
 	border-radius: 0.75rem;
 	border-inline-start-width: 2px;
+	box-shadow: var(--pb-lit);
 }
 
 .sl-markdown-content code:not(:where(.expressive-code *)) {
-	border: 1px solid var(--sl-color-hairline);
-	background: var(--pb-surface-2);
+	border: 1px solid var(--sl-color-hairline-light);
+	background: var(--sl-color-bg-inline-code);
 	border-radius: 0.375rem;
 }
 
@@ -172,18 +266,11 @@
 	border-bottom: 1px solid var(--sl-color-hairline);
 }
 
-/* Landing terminal demo under the hero */
-.pb-hero-demo {
-	max-width: 46rem;
-	margin-inline: auto;
-	margin-top: 1rem;
-}
-
-.pb-hero-demo__caption {
-	margin-top: 1rem;
-	text-align: center;
-	font-size: var(--sl-text-sm);
-	color: var(--sl-color-gray-3);
+@media (prefers-reduced-motion: reduce) {
+	.sl-link-button,
+	.card {
+		transition: none;
+	}
 }
 
 /* Hideable side panels: edge toggles + collapsed states */
@@ -368,15 +455,17 @@ html[data-pb-hide-toc] .right-sidebar-container {
 	pointer-events: none;
 }
 
-/* Header: surface-1 bar over the canvas */
+/* Header: translucent bar over the canvas */
 header.header {
 	background-color: var(--sl-color-bg-nav);
+	-webkit-backdrop-filter: blur(12px);
+	backdrop-filter: blur(12px);
 	border-bottom: 1px solid var(--sl-color-hairline);
 }
 
-/* Wordmark matches the bolt's exact purple in both themes */
+/* Wordmark uses the accent family, readable on both canvases */
 .site-title {
-	color: #7f56d9;
+	color: var(--pb-accent-strong);
 	font-weight: 600;
 	letter-spacing: -0.01em;
 }
