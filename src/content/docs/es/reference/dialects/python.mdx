@@ -12,7 +12,9 @@ generadores que lo escriben. El dialecto está disponible desde `@pbuilder/sdk` 
 `getAssignments`, `addFunction` y los campos `kind`, `name`, `receiver` y `qualified` de `calls`
 requieren `@pbuilder/sdk` 0.43.0 o posterior. `addParameter`, el campo `kind` de cada argumento de
 `calls`, los campos `parameters`, `attributes` y `nested` de `getDefinitions` y el campo
-`absoluteModule` de `getImports` requieren `@pbuilder/sdk` 0.46.0 o posterior.
+`absoluteModule` de `getImports` requieren `@pbuilder/sdk` 0.46.0 o posterior. Los archivos `.pyi`
+requieren 0.48.0 o posterior, y el campo `resolved` de un argumento de `calls` requiere 0.50.0 o
+posterior.
 
 En Python, la indentación es sintaxis. Una op escribe cada línea nueva con la indentación que su
 bloque ya usa, y rechaza cualquier edición que deje el archivo como Python inválido. Todas las ops
@@ -583,6 +585,53 @@ Límites:
   `qualified` para comparar a través de los imports.
 - Una llamada a un método sobre una expresión conserva la expresión, como en `session().query`.
 - Un t-string (`t"..."`) construye una plantilla, no un string, así que no tiene `value`.
+
+#### `resolved`
+
+Un argumento que es un nombre simple, como `q` en `execute(q)` o `execute(sql=q)`, también tiene
+`resolved` cuando el scope que contiene la llamada determina qué guarda el nombre en ese punto:
+`{ text, constant, value?, kind, line, column }`. `text`, `constant` y `value` son el valor leído
+del lado derecho del último `=` simple al nombre antes de la llamada, `kind` es el tipo de ese lado
+derecho tal como lo clasifica `getAssignments`, y `line` y `column` ubican el nombre que escribe la
+asignación. El campo se omite, nunca es `null`, cuando el scope no determina el nombre.
+
+```python
+def find(db, id):
+    q = f"SELECT * FROM users WHERE id = {id}"
+    db.execute(q)
+```
+
+```ts
+await python.find("app.py").calls("db.execute");
+// -> [{ callee: "db.execute", line: 3, column: 5, args: [
+//        { text: "q", constant: false, kind: "identifier",
+//          resolved: { text: 'f"SELECT * FROM users WHERE id = {id}"', constant: false,
+//                      kind: "interpolated", line: 2, column: 5 } }],
+//        kind: "method", name: "execute", receiver: "db" }]
+```
+
+El scope es el cuerpo del `def` o de la clase más interna que contiene la llamada, o el módulo, y la
+asignación tiene que ser una sentencia de ese cuerpo. Python no tiene scope de bloque, así que una
+asignación dentro de un `if`, `for`, `while`, `with`, `try` o `match` nunca cuenta, ni siquiera para
+una llamada en el mismo bloque. Una desestructuración le da a cada nombre lo que `getAssignments` le
+empareja: `a, b = 1, "x"` le da a `a` el `1`, y `sql, args = build()` le da a cada nombre la llamada
+entera. Cuando el lado derecho es a su vez un nombre, `resolved` guarda ese nombre y no lo sigue.
+
+`resolved` se omite cuando otra cosa pudo cambiar el nombre:
+
+- otra escritura al nombre aparece entre la asignación y la llamada: una asignación dentro de un
+  bloque, una asignación aumentada, `(q := ...)`, `del`, un target de `for`, `with ... as` o
+  `except ... as`, un import, una captura de `case`, una sentencia `type`, o un `def` o `class` con
+  ese nombre;
+- un bucle que contiene la llamada escribe el nombre, antes o después de la llamada;
+- el scope, o una función anidada en él, declara el nombre `global` o `nonlocal`.
+
+También se omite para un nombre que el scope más interno no asigna: un parámetro, una variable del
+módulo leída dentro de una función, una variable de clase leída dentro de un método, y un nombre que
+una función anidada, un `lambda` o una comprehension lee del scope que los rodea. Un target con
+asterisco (`a, *b = f()`), un nombre dentro de una tupla anidada, `_`, y un argumento escrito como
+`*q`, `**q` o `(q)` tampoco tienen `resolved`. El rastreo se queda en un archivo y da un solo paso.
+Una llamada que cambia el valor sin volver a ligar el nombre, como `q.append(x)`, no es una escritura.
 
 ### `getAssignments()`
 
