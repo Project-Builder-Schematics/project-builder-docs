@@ -1,15 +1,18 @@
 ---
 title: Python dialect
-description: Read calls, assignments, imports and definitions of .py files in evaluators, and add imports, base classes, class members and functions to them in generators, with @pbuilder/sdk/python.
+description: Read calls, assignments, imports and definitions of .py files in evaluators, and add imports, base classes, class members, functions and parameters to them in generators, with @pbuilder/sdk/python.
 sidebar:
   order: 12
 ---
 
 `@pbuilder/sdk/python` reads and edits `.py` files. Four queries, `calls`, `getAssignments`,
-`getImports` and `getDefinitions`, serve evaluators that check Python code. Four named ops,
-`addImport`, `addBaseClass`, `addMember` and `addFunction`, serve generators that write it. The
-dialect is available from `@pbuilder/sdk` 0.39.0. `getAssignments`, `addFunction` and the `kind`,
-`name`, `receiver` and `qualified` fields of `calls` need `@pbuilder/sdk` 0.43.0 or later.
+`getImports` and `getDefinitions`, serve evaluators that check Python code. Five named ops,
+`addImport`, `addBaseClass`, `addMember`, `addFunction` and `addParameter`, serve generators that
+write it. The dialect is available from `@pbuilder/sdk` 0.39.0. `getAssignments`, `addFunction` and
+the `kind`, `name`, `receiver` and `qualified` fields of `calls` need `@pbuilder/sdk` 0.43.0 or
+later. `addParameter`, the `kind` field of each argument of `calls`, the `parameters`, `attributes`
+and `nested` fields of `getDefinitions` and the `absoluteModule` field of `getImports` need
+`@pbuilder/sdk` 0.46.0 or later.
 
 In Python, indentation is syntax. An op writes each new line at the indentation its block already
 uses, and it refuses any edit that would leave the file invalid Python. All ops chain on one handle
@@ -62,7 +65,7 @@ import * as python from "@pbuilder/sdk/python";
 
 await python.find("app.py").calls("hashlib.new");
 // -> [{ callee: "hashlib.new", line: 2, column: 5,
-//       args: [{ text: "ALG", constant: true, value: "md5" }] }]
+//       args: [{ text: "ALG", constant: true, value: "md5", kind: "identifier" }] }]
 ```
 
 A file that is not valid Python is refused with an error the factory can catch, so an evaluator
@@ -116,6 +119,8 @@ op would otherwise leave the file as it is.
   are refused.
 - **A member `source`** is written as given and trusted as factory code, but it must parse as
   exactly one function, class or assignment. A decorated function or class counts as one.
+- **A parameter `type` or `default`** is source that parses as exactly one expression. `int, str`,
+  `int =`, `1 +` and an empty `default` are refused with the argument `options`.
 
 ## Targets
 
@@ -261,6 +266,131 @@ Limits and errors:
 - A `source` that is several functions, a class, an assignment, invalid Python or text whose first
   line is indented rejects.
 
+## `addParameter(target, name, { type?, default?, position? })`
+
+Adds the parameter `name` to one function or method. Use it when a function has to accept a new
+value, such as a timeout or a request context. It needs
+`@pbuilder/sdk` 0.46.0 or later.
+
+`target` is `"f"` for a function defined by a statement of the module itself, or `"Class.method"`
+for a function defined by a statement of the body of a top-level class. Async and decorated
+functions count. Each part is a name as in [Arguments](#arguments), and a target with any other shape,
+such as `"A.B.f"` or `"f."`, rejects the argument `target`.
+
+```python title="app/service.py (before)"
+class Service:
+    def run(self, job):
+        pass
+```
+
+```ts title="factory.ts"
+await python.find("app/service.py").addParameter("Service.run", "timeout", { type: "float", default: "30.0" });
+```
+
+```python title="app/service.py (after)"
+class Service:
+    def run(self, job, timeout: float = 30.0):
+        pass
+```
+
+Each row starts from its own file and makes one call on the target `"f"`, with `name` set to `x`:
+
+| File before | Options | Result |
+|---|---|---|
+| `def f(a):`<br />`    pass` | none | `def f(a, x):` |
+| `def f(a):`<br />`    pass` | `{ type: "int" }` | `def f(a, x: int):` |
+| `def f(a):`<br />`    pass` | `{ default: "None" }` | `def f(a, x=None):` |
+| `def f(a):`<br />`    pass` | `{ type: "str \| None", default: "None" }` | `def f(a, x: str \| None = None):` |
+| `def f(a) -> int:`<br />`    return 1` | none | `def f(a, x) -> int:` |
+| `def f(`<br />`    a,`<br />`    b,`<br />`):`<br />`    pass` | none | `x,` on a line of its own after `b,`, with the trailing comma kept |
+| `def f(`<br />`    a,`<br />`    b`<br />`):`<br />`    pass` | none | `b,` then `x` on a line of its own, with no trailing comma |
+
+The parameter is written `name`, `name: type`, `name=default` or `name: type = default`, with
+spaces around `=` only when there is an annotation. Parameters on one line are separated by `, `.
+When the list has one parameter to a line, the new one gets a line of its own at the same
+indentation. Decorators, the return annotation and the body are never changed.
+
+### Position
+
+`position` is `"end"`, the default, or `"before:<name>"`.
+
+- `"end"` writes the parameter after the last positional-only or positional-or-keyword parameter,
+  and after the `/` when that follows it. It lands before `*`, `*args`, keyword-only parameters and
+  `**kwargs`. When the function has none of those ordinary parameters, it goes first.
+- `"before:<name>"` writes the parameter immediately before the parameter of that name, which can be
+  any parameter of the function, `*args` and `**kwargs` included, written without their stars. A
+  name that matches no parameter rejects.
+- The new parameter takes the kind of the place it lands in, so one written before a bare `*` or
+  after `*args` is keyword-only.
+
+Each row starts from its own file and makes one call with `name` set to `x`:
+
+| Target and file before | Options | Result |
+|---|---|---|
+| `"f"`, `def f(a, b):` | `{ position: "before:b" }` | `def f(a, x, b):` |
+| `"f"`, `def f(a, *args, k):` | none | `def f(a, x, *args, k):` |
+| `"f"`, `def f(a, *, k):` | none | `def f(a, x, *, k):` |
+| `"f"`, `def f(a, b=1, *, k):` | `{ position: "before:k" }` | `def f(a, b=1, *, x, k):` |
+| `"f"`, `def f(a, /, b):` | none | `def f(a, /, b, x):` |
+| `"f"`, `def f(a, /):` | none | `def f(a, /, x):` |
+| `"f"`, `def f(*args, **kw):` | none | `def f(x, *args, **kw):` |
+| `"f"`, `def f(*args, **kw):` | `{ position: "before:kw" }` | `def f(*args, x, **kw):` |
+| `"f"`, `def f():` | none | `def f(x):` |
+| `"f"`, `def f(a, b=1):` | `{ default: "2" }` | `def f(a, b=1, x=2):` |
+| `"f"`, `def f(a=1, b=2):` | `{ default: "3", position: "before:a" }` | `def f(x=3, a=1, b=2):` |
+
+### Idempotence
+
+A parameter of the same name, not a `*` or `**` parameter, with the same annotation and the same
+default, ignoring whitespace, leaves the file as it is, whatever `position` says. `def f(x: int = 1)`
+with `{ type: "int", default: "1" }` is unchanged, and so is `def f(a, x)` with
+`{ position: "before:a" }`.
+
+A parameter of that name that differs rejects, and so does a `*args` or `**kwargs` of that name:
+
+| File before | Options |
+|---|---|
+| `def f(x):` | `{ type: "int" }` |
+| `def f(x: int):` | none |
+| `def f(x: int):` | `{ type: "str" }` |
+| `def f(x=1):` | none |
+| `def f(x=1):` | `{ default: "2" }` |
+| `def f(*x):` | none |
+| `def f(**x):` | none |
+
+### The receiver of a method
+
+The receiver is the first parameter of a method when that is a positional-only or
+positional-or-keyword parameter, whatever its name, unless the method is decorated with
+`staticmethod`. The op never displaces it: `"before:self"` rejects. A method that is not static and
+has no such first parameter, as in `def f():` or `def f(*args):`, rejects too, because the new
+parameter would become its receiver. A `classmethod` keeps `cls` first. A function of the module has
+no receiver, so `self` is an ordinary parameter there and `"before:self"` is allowed.
+
+| Target and file before | Options | Result |
+|---|---|---|
+| `"A.f"`, `def f(self):` in `class A` | none | `def f(self, x):` |
+| `"A.f"`, `@classmethod`<br />`def f(cls):` | none | `def f(cls, x):` |
+| `"A.f"`, `@staticmethod`<br />`def f():` | none | `def f(x):` |
+| `"f"`, `def f(self):` | `{ position: "before:self" }` | `def f(x, self):` |
+| `"A.f"`, `def f(self, a):` | `{ position: "before:self" }` | rejects |
+| `"A.f"`, `def f():` | none | rejects |
+| `"A.f"`, `def f(*args):` | none | rejects |
+
+### Limits and errors
+
+- A target that matches no function, or several, rejects when the op runs, and the file is left as
+  it is. Overloads written with the same name reject.
+- A method is never a target of `"f"`. A function nested in another function, a block or a nested
+  class is never a target, and neither is a function defined inside an `if`.
+- An insertion that would leave a parameter without a default after one with a default among the
+  positional parameters rejects. `def f(a, b=1)` with no options rejects, since `x` would follow
+  `b=1` with no default. `def f(a, b)` with `{ default: "1", position: "before:b" }` rejects for
+  the same reason. Keyword-only parameters have no such rule.
+- A `position` other than `"end"` or `"before:<name>"` rejects the argument `options`, as do
+  `"start"`, `"after:a"`, `"before:"`, `"before:a b"` and a number. So do a `name` that is not a
+  valid name, such as `"*args"`, and a `type` or `default` that is not one expression.
+
 ## Format preservation
 
 An op changes only the bytes it must, and a file no op touched is byte-identical.
@@ -320,7 +450,8 @@ Every call whose callee, as written, is `callee`, such as `hashlib.md5`, `subpro
 included. Python creates an object by calling its class, so `User(name="a")` is a call too.
 
 It returns `[{ callee, line, column, args, kind?, name?, receiver?, qualified? }]`. `args` holds a
-read value for each argument, in order, with `name` on a keyword argument. An unpacked argument,
+read value for each argument, in order, with `name` on a keyword argument and `kind` on every
+argument, as [Argument `kind`](#argument-kind) describes. An unpacked argument,
 `*args` or `**options`, is reported with its stars and is never constant. `line` and `column`
 place the start of the call. A call written inside another call is an entry of its own.
 
@@ -346,17 +477,39 @@ requests.get(url, verify=False, **opts)
 ```ts title="evaluator.ts"
 await python.find("app.py").calls();
 // -> [{ callee: "hashlib.md5", line: 1, column: 5, args: [
-//        { text: 'b"x"', constant: true, value: "x" },
-//        { name: "usedforsecurity", text: "False", constant: true }],
+//        { text: 'b"x"', constant: true, value: "x", kind: "other" },
+//        { name: "usedforsecurity", text: "False", constant: true, kind: "boolean" }],
 //        kind: "method", name: "md5", receiver: "hashlib" },
 //     { callee: "requests.get", line: 2, column: 1, args: [
-//        { text: "url", constant: false },
-//        { name: "verify", text: "False", constant: true },
-//        { text: "**opts", constant: false }],
+//        { text: "url", constant: false, kind: "identifier" },
+//        { name: "verify", text: "False", constant: true, kind: "boolean" },
+//        { text: "**opts", constant: false, kind: "other" }],
 //        kind: "method", name: "get", receiver: "requests" }]
 ```
 
 The snippet has no imports, so no entry has `qualified`.
+
+#### Argument `kind`
+
+Each element of `args` carries `kind`, the kind of expression the argument is. It takes the values
+of `value.kind` in [`getAssignments()`](#getassignments) and is classified the same way: from the
+syntax of the argument alone, with no name resolved and parentheses ignored.
+
+- A keyword argument has the kind of its value, so `verify=False` is `boolean`.
+- An unpacked argument, `*rest` or `**opts`, is `other`.
+- `kind` and `constant` are independent. After `ALG = "md5"`, the argument `ALG` is an `identifier`
+  and constant, and `b"x"` is `other` and constant.
+- The fields an element had, `value` included, stay as they were.
+
+An evaluator can tell a literal argument from a built one without reading the text:
+
+```ts
+const built = (await file.calls("subprocess.run")).filter((call) =>
+  call.args.some((arg) => arg.kind === "interpolated" || arg.kind === "concatenation")
+);
+```
+
+A test that compares a whole argument with `toEqual` needs `kind` as well.
 
 #### `qualified`
 
@@ -487,7 +640,7 @@ A `value` is never resolved through a name, so `x = y` is an `identifier` whatev
 Every module an import statement loads, anywhere in the file: at the top, inside a function or
 inside a `try`.
 
-It returns `[{ kind, module, level, wildcard, line, column, bindings }]`:
+It returns `[{ kind, module, level, wildcard, line, column, bindings, absoluteModule? }]`:
 
 - `kind` is `import` for `import a` and `from` for `from a import b`. `import a, b` gives one entry
   for each module.
@@ -498,6 +651,8 @@ It returns `[{ kind, module, level, wildcard, line, column, bindings }]`:
   for `import` and the imported name for `from`. `local` is the name the file uses: the alias when
   there is one, and the first name of the module for `import a.b`, since that statement binds `a`.
 - `wildcard` says whether the statement is `from a import *`, which has empty `bindings`.
+- `absoluteModule` is on a relative import only, and is left out, never `null`, when the path
+  cannot give one. See [`absoluteModule`](#absolutemodule).
 
 ```python title="app/views.py"
 import os, numpy as np
@@ -514,35 +669,71 @@ await python.find("app/views.py").getImports();
 //     { kind: "from", module: "", level: 2, wildcard: false, line: 3, column: 1, bindings: [{ name: "settings", local: "settings" }] }]
 ```
 
-A layering check compares the absolute imports with the modules a layer may not import:
+A layering check compares the modules an import loads with the modules a layer may not import.
+Read `absoluteModule ?? module`, which is the module the statement loads whether it is relative or
+not:
 
 ```ts
 const forbidden = (await file.getImports()).filter(
-  (entry) => entry.level === 0 && entry.module.startsWith("app.infrastructure"),
+  (entry) => (entry.absoluteModule ?? entry.module).startsWith("app.infrastructure"),
 );
 ```
 
-Limits:
+#### `absoluteModule`
 
-- `importlib.import_module("x")` and `__import__("x")` are calls, not import statements. Find them
-  with `calls`.
-- The query does not resolve a relative import to an absolute module, because the dialect does
-  not know the package layout. The factory knows the file's own package from its path.
+An entry whose `level` is above `0` carries `absoluteModule`, the dotted module that the `from`
+clause names, resolved from the path the handle was opened on. The path is read as relative to the
+workspace root, and the workspace root is taken to be the package root: every directory of the path
+is a package, named by the directory, and no `__init__.py` or other file is read. The package of the
+file is its directory, for `app/api/users.py` and for `app/api/__init__.py`, so a level of `1`
+stays in `app.api` and each further level goes up one package. `absoluteModule` is that package
+followed by `module` when `module` is not empty.
+
+| File | Import | `absoluteModule` |
+|---|---|---|
+| `app/api/users.py` | `from .models import User` | `app.api.models` |
+| `app/api/users.py` | `from . import utils` | `app.api` |
+| `app/api/users.py` | `from ..core import db` | `app.core` |
+| `app/api/users.py` | `from ...x import y` | `x` |
+| `app/api/users.py` | `from .. import z` | `app` |
+| `app/api/users.py` | `from .... import w` | left out |
+| `m.py` | `from .a import b` | `a` |
+| `m.py` | `from . import b` | left out |
+| `m.py` | `from ..a import b` | left out |
+| `my-app/m.py` | `from .a import b` | left out |
+
+`absoluteModule` names what the clause names and not what it binds, so `from . import utils` gives
+`app.api`, not `app.api.utils`. The field is left out when:
+
+- the levels go above the workspace root;
+- the clause names the root itself and so no module, as in `from . import b` in `m.py`;
+- a directory of the path is not a valid Python identifier, as with `my-app`;
+- the import is absolute, because its `module` is already absolute.
+
+The package-root assumption matters when a repository keeps its source below a directory that is
+not a package, such as `src/`. The dialect reads no `__init__.py` and does not know that `src` is
+not part of the package name, so a file at `src/app/api/users.py` resolves `from .models import User`
+to `src.app.api.models`. Strip that prefix from `absoluteModule` in the evaluator.
+
+Limits: `importlib.import_module("x")` and `__import__("x")` are calls, not import statements. Find
+them with `calls`.
 
 ### `getDefinitions()`
 
 Every class and every function defined by a statement of the module itself, decorated or not. It
 returns one entry for each:
 
-- A function is `{ name, kind: "function", async, decorators, line, column }`.
-- A class is `{ name, kind: "class", decorators, bases, methods, line, column }`.
+- A function is `{ name, kind: "function", async, decorators, line, column, parameters, nested }`.
+- A class is `{ name, kind: "class", decorators, bases, attributes, methods, nested, line, column }`.
 - `async` says whether the function is written `async def`.
 - `decorators` lists the text of each decorator without its `@`, such as `router.get("/users/{id}")`
   or `dataclass(frozen=True)`.
 - `bases` lists each entry of the class's parentheses as written, a keyword argument such as
   `metaclass=Meta` included.
 - `methods` lists each function defined directly in the class body as
-  `{ name, async, decorators, line, column }`.
+  `{ name, async, decorators, line, column, parameters, nested }`.
+- `parameters`, `attributes` and `nested` need `@pbuilder/sdk` 0.46.0 or later and are described
+  below.
 - `line` and `column` place the name.
 
 ```python title="app/api.py"
@@ -559,9 +750,12 @@ class User(Base, metaclass=Meta):
 
 ```ts title="evaluator.ts"
 await python.find("app/api.py").getDefinitions();
-// -> [{ name: "get_user", kind: "function", async: true, decorators: ['router.get("/users/{id}")'], line: 2, column: 11 },
+// -> [{ name: "get_user", kind: "function", async: true, decorators: ['router.get("/users/{id}")'], line: 2, column: 11,
+//       parameters: [{ name: "id", annotation: "int", kind: "positional-or-keyword" }], nested: [] },
 //     { name: "User", kind: "class", decorators: [], bases: ["Base", "metaclass=Meta"], line: 6, column: 7,
-//       methods: [{ name: "name", async: false, decorators: ["property"], line: 8, column: 9 }] }]
+//       attributes: [], nested: [],
+//       methods: [{ name: "name", async: false, decorators: ["property"], line: 8, column: 9,
+//                  parameters: [{ name: "self", kind: "positional-or-keyword" }], nested: [] }] }]
 ```
 
 FastAPI and Flask declare routes with decorators, so an evaluator can list the route handlers of a
@@ -573,9 +767,140 @@ const routes = (await file.getDefinitions()).filter(
 );
 ```
 
-Limits: a definition nested in a function, in a class other than as a method, or in a compound
-statement such as `if TYPE_CHECKING:` is not listed. The query does not report parameters, class
-attributes or the statements inside a body. Read them with `.inspect()` and `withTree`.
+#### `parameters`
+
+Each function, method and nested function entry carries `parameters`,
+`[{ name, annotation?, default?, kind }]`, one entry for each parameter in source order, and `[]`
+when there is none.
+
+- `name` is the identifier without its stars.
+- `annotation` and `default` are the source text as written, and are left out, never `null`, when
+  the parameter has none.
+- `kind` is `positional-only` for a parameter before a `/`, `positional-or-keyword` for an ordinary
+  one, `var-positional` for `*args`, `keyword-only` for a parameter after `*` or `*args`, and
+  `var-keyword` for `**kwargs`.
+
+The `/` and a bare `*` are not parameters and have no entry. A receiver such as `self` or `cls` is a
+parameter like any other and is listed.
+
+```python title="api.py"
+def f(a, b: int, /, c, d: str = "x", *args: int, e, h=1, **kw):
+    pass
+
+
+def g(a, *, k=None):
+    pass
+```
+
+```ts title="evaluator.ts"
+await python.find("api.py").getDefinitions();
+// -> [{ name: "f", kind: "function", async: false, decorators: [], line: 1, column: 5, nested: [], parameters: [
+//        { name: "a", kind: "positional-only" },
+//        { name: "b", annotation: "int", kind: "positional-only" },
+//        { name: "c", kind: "positional-or-keyword" },
+//        { name: "d", annotation: "str", default: '"x"', kind: "positional-or-keyword" },
+//        { name: "args", annotation: "int", kind: "var-positional" },
+//        { name: "e", kind: "keyword-only" },
+//        { name: "h", default: "1", kind: "keyword-only" },
+//        { name: "kw", kind: "var-keyword" }] },
+//     { name: "g", kind: "function", async: false, decorators: [], line: 5, column: 5, nested: [], parameters: [
+//        { name: "a", kind: "positional-or-keyword" },
+//        { name: "k", default: "None", kind: "keyword-only" }] }]
+```
+
+#### `attributes`
+
+Each class entry carries `attributes`, `[{ name, annotation?, value?, line, column }]`, one entry
+for each plain name that a statement of the class's own body assigns, with or without an
+annotation, in source order, and `[]` when there is none. `x = 1`, `x: int` and `x: int = 1` each
+give one entry, and `a = b = None` gives one for each name.
+
+- `annotation` is the source text of the annotation.
+- `value` is the right side as [`getAssignments()`](#getassignments) reads it: `{ kind, text }`,
+  plus `string` for a string.
+- `annotation` and `value` are left out, never `null`, when absent.
+- `line` and `column` place the name.
+
+The body of a method, a nested class, an `if` or a `try` is not the class's own body. A tuple
+assignment such as `x, y = 1, 2`, an augmented assignment, an attribute such as `self.x` and a
+subscript give no entry. An annotation without a value, which `getAssignments()` does not return, is
+listed here.
+
+```python title="models.py"
+class Config(Base):
+    debug = False
+    name: str
+    port: int = 8080
+    a = b = None
+    x, y = 1, 2
+
+    def run(self):
+        self.z = 1
+```
+
+```ts title="evaluator.ts"
+await python.find("models.py").getDefinitions();
+// -> [{ name: "Config", kind: "class", decorators: [], bases: ["Base"], line: 1, column: 7, nested: [], attributes: [
+//        { name: "debug", line: 2, column: 5, value: { kind: "boolean", text: "False" } },
+//        { name: "name", annotation: "str", line: 3, column: 5 },
+//        { name: "port", annotation: "int", line: 4, column: 5, value: { kind: "number", text: "8080" } },
+//        { name: "a", line: 5, column: 5, value: { kind: "null", text: "None" } },
+//        { name: "b", line: 5, column: 9, value: { kind: "null", text: "None" } }],
+//       methods: [{ name: "run", async: false, decorators: [], line: 8, column: 9, nested: [],
+//                  parameters: [{ name: "self", kind: "positional-or-keyword" }] }] }]
+```
+
+#### `nested`
+
+Each function, method and class entry carries `nested`, and `[]` when there is none. On a function
+or a method it lists the functions and classes that a statement of its own body defines, async or
+decorated. On a class it lists the classes that its body defines; the functions of the body stay in
+`methods` and are not repeated. A nested entry has the shape of a top-level one, and the nesting has
+no depth limit. A nested definition adds no entry to the top level of the result.
+
+A definition inside an `if`, a `try` or a loop of a body is not nested in it, in the same way that
+it is not listed at the top level.
+
+```python title="nest.py"
+def outer(x):
+    def inner(y):
+        pass
+    class Local:
+        pass
+    if x:
+        def skipped():
+            pass
+
+
+class A:
+    class B:
+        def m(self):
+            def helper():
+                pass
+    def n(self):
+        pass
+```
+
+```ts title="evaluator.ts"
+await python.find("nest.py").getDefinitions();
+// -> [{ name: "outer", kind: "function", async: false, decorators: [], line: 1, column: 5,
+//       parameters: [{ name: "x", kind: "positional-or-keyword" }], nested: [
+//         { name: "inner", kind: "function", async: false, decorators: [], line: 2, column: 9,
+//           parameters: [{ name: "y", kind: "positional-or-keyword" }], nested: [] },
+//         { name: "Local", kind: "class", decorators: [], bases: [], line: 4, column: 11, attributes: [], nested: [], methods: [] }] },
+//     { name: "A", kind: "class", decorators: [], bases: [], line: 11, column: 7, attributes: [], nested: [
+//         { name: "B", kind: "class", decorators: [], bases: [], line: 12, column: 11, attributes: [], nested: [], methods: [
+//           { name: "m", async: false, decorators: [], line: 13, column: 13,
+//             parameters: [{ name: "self", kind: "positional-or-keyword" }], nested: [
+//               { name: "helper", kind: "function", async: false, decorators: [], line: 14, column: 17, parameters: [], nested: [] }] }] }],
+//       methods: [{ name: "n", async: false, decorators: [], line: 16, column: 9,
+//                  parameters: [{ name: "self", kind: "positional-or-keyword" }], nested: [] }] }]
+```
+
+Limits: a definition in a compound statement such as `if TYPE_CHECKING:` or a `try` is neither
+listed at the top level nor nested in its parent, and a class attribute assigned inside a compound
+statement of the body has no entry. The query does not report the statements inside a body. Read
+them with `.inspect()` and `withTree`.
 
 ## Errors
 
@@ -588,6 +913,11 @@ attributes or the statements inside a body. Read them with `.inspect()` and `wit
 | `addImport` finds the name bound to something else | The op rejects. Give an `alias` |
 | `addFunction` receives a `source` that is not exactly one top-level function | The op rejects and the file is left as it is |
 | `addFunction` finds a function of the module with the same name and another text | The op rejects and the file is left as it is |
+| `addParameter` receives a `target` that is not `"f"` or `"Class.method"`, or a `name` that is not a valid name | The op rejects the argument and the file is left as it is |
+| `addParameter` receives a `type` or `default` that is not one expression, or a `position` it does not define | The op rejects the argument `options` and the file is left as it is |
+| `addParameter` finds no function for the `target`, or several | The op rejects and the file is left as it is |
+| `addParameter` finds a parameter of the same name that differs, or no parameter for `before:<name>` | The op rejects and the file is left as it is |
+| `addParameter` would put a parameter without a default after one with a default, or displace the receiver of a method | The op rejects and the file is left as it is |
 | An edit would leave the file invalid Python | The op rejects and the file is left as it is |
 
 ## Custom edits with `.modify()`

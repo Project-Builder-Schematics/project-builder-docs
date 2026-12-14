@@ -1,16 +1,18 @@
 ---
 title: Dialecto Python
-description: Lee llamadas, asignaciones, imports y definiciones de archivos .py en evaluadores, y agrega imports, clases base, miembros de clase y funciones en generadores, con @pbuilder/sdk/python.
+description: Lee llamadas, asignaciones, imports y definiciones de archivos .py en evaluadores, y agrega imports, clases base, miembros de clase, funciones y parámetros en generadores, con @pbuilder/sdk/python.
 sidebar:
   order: 12
 ---
 
 `@pbuilder/sdk/python` lee y edita archivos `.py`. Cuatro queries, `calls`, `getAssignments`,
-`getImports` y `getDefinitions`, sirven a los evaluadores que revisan código Python. Cuatro ops con
-nombre, `addImport`, `addBaseClass`, `addMember` y `addFunction`, sirven a los generadores que lo
-escriben. El dialecto está disponible desde `@pbuilder/sdk` 0.39.0. `getAssignments`,
-`addFunction` y los campos `kind`, `name`, `receiver` y `qualified` de `calls` requieren
-`@pbuilder/sdk` 0.43.0 o posterior.
+`getImports` y `getDefinitions`, sirven a los evaluadores que revisan código Python. Cinco ops con
+nombre, `addImport`, `addBaseClass`, `addMember`, `addFunction` y `addParameter`, sirven a los
+generadores que lo escriben. El dialecto está disponible desde `@pbuilder/sdk` 0.39.0.
+`getAssignments`, `addFunction` y los campos `kind`, `name`, `receiver` y `qualified` de `calls`
+requieren `@pbuilder/sdk` 0.43.0 o posterior. `addParameter`, el campo `kind` de cada argumento de
+`calls`, los campos `parameters`, `attributes` y `nested` de `getDefinitions` y el campo
+`absoluteModule` de `getImports` requieren `@pbuilder/sdk` 0.46.0 o posterior.
 
 En Python, la indentación es sintaxis. Una op escribe cada línea nueva con la indentación que su
 bloque ya usa, y rechaza cualquier edición que deje el archivo como Python inválido. Todas las ops
@@ -64,7 +66,7 @@ import * as python from "@pbuilder/sdk/python";
 
 await python.find("app.py").calls("hashlib.new");
 // -> [{ callee: "hashlib.new", line: 2, column: 5,
-//       args: [{ text: "ALG", constant: true, value: "md5" }] }]
+//       args: [{ text: "ALG", constant: true, value: "md5", kind: "identifier" }] }]
 ```
 
 Un archivo que no es Python válido se rechaza con un error que la factory puede capturar, así que
@@ -121,6 +123,9 @@ cuando la op habría dejado el archivo como está.
 - **El `source` de un miembro** se escribe tal como se da y se confía como código de la factory,
   pero debe analizarse como exactamente una función, una clase o una asignación. Una función o
   clase decorada cuenta como una.
+- **El `type` o el `default` de un parámetro** es código fuente que se analiza como exactamente una
+  expresión. `int, str`, `int =`, `1 +` y un `default` vacío se rechazan con el argumento
+  `options`.
 
 ## Destinos
 
@@ -270,6 +275,135 @@ Límites y errores:
 - Un `source` que sean varias funciones, una clase, una asignación, Python inválido o un texto cuya
   primera línea esté indentada se rechaza.
 
+## `addParameter(target, name, { type?, default?, position? })`
+
+Agrega el parámetro `name` a una función o a un método. Sirve cuando una función tiene que recibir
+un valor nuevo, como un timeout o un contexto de petición. Requiere
+`@pbuilder/sdk` 0.46.0 o posterior.
+
+`target` es `"f"` para una función definida por una sentencia del propio módulo, o
+`"Class.method"` para una función definida por una sentencia del cuerpo de una clase de nivel
+superior. Las funciones async y las decoradas cuentan. Cada parte es un nombre como en
+[Argumentos](#argumentos), y un `target` con cualquier otra forma, como `"A.B.f"` o `"f."`, se
+rechaza con el argumento `target`.
+
+```python title="app/service.py (antes)"
+class Service:
+    def run(self, job):
+        pass
+```
+
+```ts title="factory.ts"
+await python.find("app/service.py").addParameter("Service.run", "timeout", { type: "float", default: "30.0" });
+```
+
+```python title="app/service.py (después)"
+class Service:
+    def run(self, job, timeout: float = 30.0):
+        pass
+```
+
+Cada fila parte de su propio archivo y hace una llamada sobre el destino `"f"`, con `name` igual a
+`x`:
+
+| Archivo antes | Opciones | Resultado |
+|---|---|---|
+| `def f(a):`<br />`    pass` | ninguna | `def f(a, x):` |
+| `def f(a):`<br />`    pass` | `{ type: "int" }` | `def f(a, x: int):` |
+| `def f(a):`<br />`    pass` | `{ default: "None" }` | `def f(a, x=None):` |
+| `def f(a):`<br />`    pass` | `{ type: "str \| None", default: "None" }` | `def f(a, x: str \| None = None):` |
+| `def f(a) -> int:`<br />`    return 1` | ninguna | `def f(a, x) -> int:` |
+| `def f(`<br />`    a,`<br />`    b,`<br />`):`<br />`    pass` | ninguna | `x,` en su propia línea después de `b,`, y se conserva la coma final |
+| `def f(`<br />`    a,`<br />`    b`<br />`):`<br />`    pass` | ninguna | `b,` y luego `x` en su propia línea, sin coma final |
+
+El parámetro se escribe `name`, `name: type`, `name=default` o `name: type = default`, con espacios
+alrededor de `=` solo cuando hay anotación. Los parámetros de una misma línea se separan con `, `.
+Cuando la lista tiene un parámetro por línea, el nuevo recibe su propia línea con la misma
+indentación. Los decoradores, la anotación de retorno y el cuerpo nunca cambian.
+
+### Posición
+
+`position` es `"end"`, el valor por defecto, o `"before:<name>"`.
+
+- `"end"` escribe el parámetro después del último parámetro solo posicional o posicional o con
+  nombre, y después de la `/` cuando esta lo sigue. Queda antes de `*`, `*args`, los parámetros
+  solo con nombre y `**kwargs`. Cuando la función no tiene ninguno de esos parámetros ordinarios,
+  va primero.
+- `"before:<name>"` escribe el parámetro justo antes del parámetro con ese nombre, que puede ser
+  cualquier parámetro de la función, incluidos `*args` y `**kwargs`, escritos sin sus asteriscos.
+  Un nombre que no coincide con ningún parámetro se rechaza.
+- El parámetro nuevo toma el tipo del lugar donde queda, así que uno escrito antes de un `*` solo o
+  después de `*args` es solo con nombre (`keyword-only`).
+
+Cada fila parte de su propio archivo y hace una llamada con `name` igual a `x`:
+
+| Destino y archivo antes | Opciones | Resultado |
+|---|---|---|
+| `"f"`, `def f(a, b):` | `{ position: "before:b" }` | `def f(a, x, b):` |
+| `"f"`, `def f(a, *args, k):` | ninguna | `def f(a, x, *args, k):` |
+| `"f"`, `def f(a, *, k):` | ninguna | `def f(a, x, *, k):` |
+| `"f"`, `def f(a, b=1, *, k):` | `{ position: "before:k" }` | `def f(a, b=1, *, x, k):` |
+| `"f"`, `def f(a, /, b):` | ninguna | `def f(a, /, b, x):` |
+| `"f"`, `def f(a, /):` | ninguna | `def f(a, /, x):` |
+| `"f"`, `def f(*args, **kw):` | ninguna | `def f(x, *args, **kw):` |
+| `"f"`, `def f(*args, **kw):` | `{ position: "before:kw" }` | `def f(*args, x, **kw):` |
+| `"f"`, `def f():` | ninguna | `def f(x):` |
+| `"f"`, `def f(a, b=1):` | `{ default: "2" }` | `def f(a, b=1, x=2):` |
+| `"f"`, `def f(a=1, b=2):` | `{ default: "3", position: "before:a" }` | `def f(x=3, a=1, b=2):` |
+
+### Idempotencia
+
+Un parámetro con el mismo nombre, que no sea un parámetro `*` ni `**`, con la misma anotación y el
+mismo valor por defecto, ignorando los espacios, deja el archivo como está, diga lo que diga
+`position`. `def f(x: int = 1)` con `{ type: "int", default: "1" }` queda sin cambios, y también
+`def f(a, x)` con `{ position: "before:a" }`.
+
+Un parámetro con ese nombre que difiere se rechaza, y también un `*args` o `**kwargs` con ese
+nombre:
+
+| Archivo antes | Opciones |
+|---|---|
+| `def f(x):` | `{ type: "int" }` |
+| `def f(x: int):` | ninguna |
+| `def f(x: int):` | `{ type: "str" }` |
+| `def f(x=1):` | ninguna |
+| `def f(x=1):` | `{ default: "2" }` |
+| `def f(*x):` | ninguna |
+| `def f(**x):` | ninguna |
+
+### El receptor de un método
+
+El receptor es el primer parámetro de un método cuando este es solo posicional o posicional o con
+nombre, se llame como se llame, salvo que el método esté decorado con `staticmethod`. La op nunca
+lo desplaza: `"before:self"` se rechaza. Un método que no es estático y no tiene ese primer
+parámetro, como en `def f():` o `def f(*args):`, también se rechaza, porque el parámetro nuevo
+pasaría a ser su receptor. Un `classmethod` conserva `cls` en primer lugar. Una función del módulo
+no tiene receptor, así que `self` es un parámetro ordinario ahí y `"before:self"` se permite.
+
+| Destino y archivo antes | Opciones | Resultado |
+|---|---|---|
+| `"A.f"`, `def f(self):` en `class A` | ninguna | `def f(self, x):` |
+| `"A.f"`, `@classmethod`<br />`def f(cls):` | ninguna | `def f(cls, x):` |
+| `"A.f"`, `@staticmethod`<br />`def f():` | ninguna | `def f(x):` |
+| `"f"`, `def f(self):` | `{ position: "before:self" }` | `def f(x, self):` |
+| `"A.f"`, `def f(self, a):` | `{ position: "before:self" }` | se rechaza |
+| `"A.f"`, `def f():` | ninguna | se rechaza |
+| `"A.f"`, `def f(*args):` | ninguna | se rechaza |
+
+### Límites y errores
+
+- Un `target` que no coincide con ninguna función, o con varias, se rechaza cuando la op corre, y el
+  archivo queda como está. Los overloads escritos con el mismo nombre se rechazan.
+- Un método nunca es destino de `"f"`. Una función anidada en otra función, en un bloque o en una
+  clase anidada nunca es destino, y tampoco una función definida dentro de un `if`.
+- Una inserción que dejaría un parámetro sin valor por defecto después de uno con valor por defecto
+  entre los parámetros posicionales se rechaza. `def f(a, b=1)` sin opciones se rechaza, porque `x`
+  seguiría a `b=1` sin valor por defecto. `def f(a, b)` con `{ default: "1", position: "before:b" }`
+  se rechaza por la misma razón. Los parámetros solo con nombre no tienen esa regla.
+- Un `position` distinto de `"end"` o `"before:<name>"` se rechaza con el argumento `options`, igual
+  que `"start"`, `"after:a"`, `"before:"`, `"before:a b"` y un número. También se rechazan un `name`
+  que no es un nombre válido, como `"*args"`, y un `type` o un `default` que no es una expresión.
+
 ## Preservación del formato
 
 Una op cambia solo los bytes que debe, y un archivo que ninguna op tocó queda idéntico byte a
@@ -335,7 +469,8 @@ decoradores. Python crea un objeto llamando a su clase, así que `User(name="a")
 llamada.
 
 Devuelve `[{ callee, line, column, args, kind?, name?, receiver?, qualified? }]`. `args` contiene
-un valor leído por cada argumento, en orden, con `name` en un argumento con nombre. Un argumento
+un valor leído por cada argumento, en orden, con `name` en un argumento con nombre y `kind` en
+todos, como describe [`kind` de un argumento](#kind-de-un-argumento). Un argumento
 desempaquetado, `*args` o `**options`, se informa con sus asteriscos y nunca es constante. `line` y
 `column` ubican el inicio de la llamada. Una llamada escrita dentro de otra es una entrada propia.
 
@@ -361,17 +496,39 @@ requests.get(url, verify=False, **opts)
 ```ts title="evaluator.ts"
 await python.find("app.py").calls();
 // -> [{ callee: "hashlib.md5", line: 1, column: 5, args: [
-//        { text: 'b"x"', constant: true, value: "x" },
-//        { name: "usedforsecurity", text: "False", constant: true }],
+//        { text: 'b"x"', constant: true, value: "x", kind: "other" },
+//        { name: "usedforsecurity", text: "False", constant: true, kind: "boolean" }],
 //        kind: "method", name: "md5", receiver: "hashlib" },
 //     { callee: "requests.get", line: 2, column: 1, args: [
-//        { text: "url", constant: false },
-//        { name: "verify", text: "False", constant: true },
-//        { text: "**opts", constant: false }],
+//        { text: "url", constant: false, kind: "identifier" },
+//        { name: "verify", text: "False", constant: true, kind: "boolean" },
+//        { text: "**opts", constant: false, kind: "other" }],
 //        kind: "method", name: "get", receiver: "requests" }]
 ```
 
 El fragmento no tiene imports, así que ninguna entrada tiene `qualified`.
+
+#### `kind` de un argumento
+
+Cada elemento de `args` lleva `kind`, el tipo de expresión que es el argumento. Toma los valores de
+`value.kind` en [`getAssignments()`](#getassignments) y se clasifica igual: solo por la sintaxis del
+argumento, sin resolver ningún nombre y con los paréntesis ignorados.
+
+- Un argumento con nombre tiene el kind de su valor, así que `verify=False` es `boolean`.
+- Un argumento desempaquetado, `*rest` o `**opts`, es `other`.
+- `kind` y `constant` son independientes. Después de `ALG = "md5"`, el argumento `ALG` es un
+  `identifier` y es constante, y `b"x"` es `other` y es constante.
+- Los campos que un elemento ya tenía, `value` incluido, siguen como estaban.
+
+Un evaluador puede distinguir un argumento literal de uno construido sin leer el texto:
+
+```ts
+const built = (await file.calls("subprocess.run")).filter((call) =>
+  call.args.some((arg) => arg.kind === "interpolated" || arg.kind === "concatenation")
+);
+```
+
+Una prueba que compara un argumento completo con `toEqual` necesita también `kind`.
 
 #### `qualified`
 
@@ -503,7 +660,7 @@ el contenido de `y`.
 Cada módulo que carga una sentencia de import, en cualquier lugar del archivo: al inicio, dentro de
 una función o dentro de un `try`.
 
-Devuelve `[{ kind, module, level, wildcard, line, column, bindings }]`:
+Devuelve `[{ kind, module, level, wildcard, line, column, bindings, absoluteModule? }]`:
 
 - `kind` es `import` para `import a` y `from` para `from a import b`. `import a, b` da una entrada
   por cada módulo.
@@ -516,6 +673,8 @@ Devuelve `[{ kind, module, level, wildcard, line, column, bindings }]`:
   alias cuando lo hay, y el primer nombre del módulo en `import a.b`, porque esa sentencia enlaza
   `a`.
 - `wildcard` indica si la sentencia es `from a import *`, que tiene `bindings` vacío.
+- `absoluteModule` está solo en un import relativo, y se omite, nunca como `null`, cuando la ruta
+  no puede darlo. Ver [`absoluteModule`](#absolutemodule).
 
 ```python title="app/views.py"
 import os, numpy as np
@@ -532,36 +691,73 @@ await python.find("app/views.py").getImports();
 //     { kind: "from", module: "", level: 2, wildcard: false, line: 3, column: 1, bindings: [{ name: "settings", local: "settings" }] }]
 ```
 
-Una revisión de capas compara los imports absolutos con los módulos que una capa no puede
-importar:
+Una revisión de capas compara los módulos que carga un import con los módulos que una capa no
+puede importar. Lee `absoluteModule ?? module`, que es el módulo que carga la sentencia sea
+relativa o no:
 
 ```ts
 const forbidden = (await file.getImports()).filter(
-  (entry) => entry.level === 0 && entry.module.startsWith("app.infrastructure"),
+  (entry) => (entry.absoluteModule ?? entry.module).startsWith("app.infrastructure"),
 );
 ```
 
-Límites:
+#### `absoluteModule`
 
-- `importlib.import_module("x")` y `__import__("x")` son llamadas, no sentencias de import.
-  Encuéntralas con `calls`.
-- La query no resuelve un import relativo a un módulo absoluto, porque el dialecto no conoce la
-  estructura de paquetes. La factory conoce el paquete del propio archivo por su ruta.
+Una entrada cuyo `level` es mayor que `0` lleva `absoluteModule`, el módulo con puntos que nombra la
+cláusula `from`, resuelto desde la ruta con la que se abrió el handle. La ruta se lee relativa a la
+raíz del workspace, y esa raíz se toma como la raíz del paquete: cada directorio de la ruta es un
+paquete, con el nombre del directorio, y no se lee ningún `__init__.py` ni otro archivo. El paquete
+del archivo es su directorio, tanto en `app/api/users.py` como en `app/api/__init__.py`, así que un
+nivel `1` se queda en `app.api` y cada nivel adicional sube un paquete. `absoluteModule` es ese
+paquete seguido de `module` cuando `module` no está vacío.
+
+| Archivo | Import | `absoluteModule` |
+|---|---|---|
+| `app/api/users.py` | `from .models import User` | `app.api.models` |
+| `app/api/users.py` | `from . import utils` | `app.api` |
+| `app/api/users.py` | `from ..core import db` | `app.core` |
+| `app/api/users.py` | `from ...x import y` | `x` |
+| `app/api/users.py` | `from .. import z` | `app` |
+| `app/api/users.py` | `from .... import w` | se omite |
+| `m.py` | `from .a import b` | `a` |
+| `m.py` | `from . import b` | se omite |
+| `m.py` | `from ..a import b` | se omite |
+| `my-app/m.py` | `from .a import b` | se omite |
+
+`absoluteModule` nombra lo que nombra la cláusula y no lo que enlaza, así que `from . import utils`
+da `app.api`, no `app.api.utils`. El campo se omite cuando:
+
+- los niveles suben por encima de la raíz del workspace;
+- la cláusula nombra la propia raíz y por tanto ningún módulo, como en `from . import b` dentro de
+  `m.py`;
+- un directorio de la ruta no es un identificador de Python válido, como `my-app`;
+- el import es absoluto, porque su `module` ya es absoluto.
+
+La suposición de raíz del paquete importa cuando un repositorio guarda su código bajo un directorio
+que no es un paquete, como `src/`. El dialecto no lee `__init__.py` y no sabe que `src` no forma
+parte del nombre del paquete, así que un archivo en `src/app/api/users.py` resuelve
+`from .models import User` a `src.app.api.models`. Quita ese prefijo de `absoluteModule` en el
+evaluador.
+
+Límites: `importlib.import_module("x")` y `__import__("x")` son llamadas, no sentencias de import.
+Encuéntralas con `calls`.
 
 ### `getDefinitions()`
 
 Cada clase y cada función definida por una sentencia del propio módulo, decorada o no. Devuelve una
 entrada por cada una:
 
-- Una función es `{ name, kind: "function", async, decorators, line, column }`.
-- Una clase es `{ name, kind: "class", decorators, bases, methods, line, column }`.
+- Una función es `{ name, kind: "function", async, decorators, line, column, parameters, nested }`.
+- Una clase es `{ name, kind: "class", decorators, bases, attributes, methods, nested, line, column }`.
 - `async` indica si la función se escribe `async def`.
 - `decorators` lista el texto de cada decorador sin su `@`, como `router.get("/users/{id}")` o
   `dataclass(frozen=True)`.
 - `bases` lista cada entrada de los paréntesis de la clase tal como está escrita, incluido un
   argumento con nombre como `metaclass=Meta`.
 - `methods` lista cada función definida directamente en el cuerpo de la clase como
-  `{ name, async, decorators, line, column }`.
+  `{ name, async, decorators, line, column, parameters, nested }`.
+- `parameters`, `attributes` y `nested` requieren `@pbuilder/sdk` 0.46.0 o posterior y se describen
+  más abajo.
 - `line` y `column` ubican el nombre.
 
 ```python title="app/api.py"
@@ -578,9 +774,12 @@ class User(Base, metaclass=Meta):
 
 ```ts title="evaluator.ts"
 await python.find("app/api.py").getDefinitions();
-// -> [{ name: "get_user", kind: "function", async: true, decorators: ['router.get("/users/{id}")'], line: 2, column: 11 },
+// -> [{ name: "get_user", kind: "function", async: true, decorators: ['router.get("/users/{id}")'], line: 2, column: 11,
+//       parameters: [{ name: "id", annotation: "int", kind: "positional-or-keyword" }], nested: [] },
 //     { name: "User", kind: "class", decorators: [], bases: ["Base", "metaclass=Meta"], line: 6, column: 7,
-//       methods: [{ name: "name", async: false, decorators: ["property"], line: 8, column: 9 }] }]
+//       attributes: [], nested: [],
+//       methods: [{ name: "name", async: false, decorators: ["property"], line: 8, column: 9,
+//                  parameters: [{ name: "self", kind: "positional-or-keyword" }], nested: [] }] }]
 ```
 
 FastAPI y Flask declaran las rutas con decoradores, así que un evaluador puede listar los
@@ -592,9 +791,141 @@ const routes = (await file.getDefinitions()).filter(
 );
 ```
 
-Límites: una definición anidada en una función, en una clase que no sea como método, o en una
-sentencia compuesta como `if TYPE_CHECKING:` no se lista. La query no informa parámetros,
-atributos de clase ni las sentencias dentro de un cuerpo. Léelos con `.inspect()` y `withTree`.
+#### `parameters`
+
+Cada entrada de función, método y función anidada lleva `parameters`,
+`[{ name, annotation?, default?, kind }]`, una entrada por cada parámetro en el orden del código
+fuente, y `[]` cuando no hay ninguno.
+
+- `name` es el identificador sin sus asteriscos.
+- `annotation` y `default` son el texto fuente tal como está escrito, y se omiten, nunca como
+  `null`, cuando el parámetro no los tiene.
+- `kind` es `positional-only` para un parámetro antes de una `/`, `positional-or-keyword` para uno
+  ordinario, `var-positional` para `*args`, `keyword-only` para un parámetro después de `*` o de
+  `*args`, y `var-keyword` para `**kwargs`.
+
+La `/` y un `*` solo no son parámetros y no tienen entrada. Un receptor como `self` o `cls` es un
+parámetro como cualquier otro y se lista.
+
+```python title="api.py"
+def f(a, b: int, /, c, d: str = "x", *args: int, e, h=1, **kw):
+    pass
+
+
+def g(a, *, k=None):
+    pass
+```
+
+```ts title="evaluator.ts"
+await python.find("api.py").getDefinitions();
+// -> [{ name: "f", kind: "function", async: false, decorators: [], line: 1, column: 5, nested: [], parameters: [
+//        { name: "a", kind: "positional-only" },
+//        { name: "b", annotation: "int", kind: "positional-only" },
+//        { name: "c", kind: "positional-or-keyword" },
+//        { name: "d", annotation: "str", default: '"x"', kind: "positional-or-keyword" },
+//        { name: "args", annotation: "int", kind: "var-positional" },
+//        { name: "e", kind: "keyword-only" },
+//        { name: "h", default: "1", kind: "keyword-only" },
+//        { name: "kw", kind: "var-keyword" }] },
+//     { name: "g", kind: "function", async: false, decorators: [], line: 5, column: 5, nested: [], parameters: [
+//        { name: "a", kind: "positional-or-keyword" },
+//        { name: "k", default: "None", kind: "keyword-only" }] }]
+```
+
+#### `attributes`
+
+Cada entrada de clase lleva `attributes`, `[{ name, annotation?, value?, line, column }]`, una
+entrada por cada nombre simple que una sentencia del propio cuerpo de la clase asigna, con anotación
+o sin ella, en el orden del código fuente, y `[]` cuando no hay ninguno. `x = 1`, `x: int` y
+`x: int = 1` dan una entrada cada una, y `a = b = None` da una por cada nombre.
+
+- `annotation` es el texto fuente de la anotación.
+- `value` es el lado derecho como lo lee [`getAssignments()`](#getassignments): `{ kind, text }`,
+  más `string` para un string.
+- `annotation` y `value` se omiten, nunca como `null`, cuando no existen.
+- `line` y `column` ubican el nombre.
+
+El cuerpo de un método, de una clase anidada, de un `if` o de un `try` no es el cuerpo propio de la
+clase. Una asignación de tupla como `x, y = 1, 2`, una asignación aumentada, un atributo como
+`self.x` y un subíndice no dan entrada. Una anotación sin valor, que `getAssignments()` no devuelve,
+sí se lista aquí.
+
+```python title="models.py"
+class Config(Base):
+    debug = False
+    name: str
+    port: int = 8080
+    a = b = None
+    x, y = 1, 2
+
+    def run(self):
+        self.z = 1
+```
+
+```ts title="evaluator.ts"
+await python.find("models.py").getDefinitions();
+// -> [{ name: "Config", kind: "class", decorators: [], bases: ["Base"], line: 1, column: 7, nested: [], attributes: [
+//        { name: "debug", line: 2, column: 5, value: { kind: "boolean", text: "False" } },
+//        { name: "name", annotation: "str", line: 3, column: 5 },
+//        { name: "port", annotation: "int", line: 4, column: 5, value: { kind: "number", text: "8080" } },
+//        { name: "a", line: 5, column: 5, value: { kind: "null", text: "None" } },
+//        { name: "b", line: 5, column: 9, value: { kind: "null", text: "None" } }],
+//       methods: [{ name: "run", async: false, decorators: [], line: 8, column: 9, nested: [],
+//                  parameters: [{ name: "self", kind: "positional-or-keyword" }] }] }]
+```
+
+#### `nested`
+
+Cada entrada de función, método y clase lleva `nested`, y `[]` cuando no hay ninguna. En una función
+o un método lista las funciones y clases que una sentencia de su propio cuerpo define, async o
+decoradas. En una clase lista las clases que define su cuerpo; las funciones del cuerpo siguen en
+`methods` y no se repiten. Una entrada anidada tiene la forma de una de nivel superior, y el
+anidamiento no tiene límite de profundidad. Una definición anidada no agrega ninguna entrada al
+nivel superior del resultado.
+
+Una definición dentro de un `if`, un `try` o un bucle de un cuerpo no se anida en él, del mismo
+modo que tampoco se lista en el nivel superior.
+
+```python title="nest.py"
+def outer(x):
+    def inner(y):
+        pass
+    class Local:
+        pass
+    if x:
+        def skipped():
+            pass
+
+
+class A:
+    class B:
+        def m(self):
+            def helper():
+                pass
+    def n(self):
+        pass
+```
+
+```ts title="evaluator.ts"
+await python.find("nest.py").getDefinitions();
+// -> [{ name: "outer", kind: "function", async: false, decorators: [], line: 1, column: 5,
+//       parameters: [{ name: "x", kind: "positional-or-keyword" }], nested: [
+//         { name: "inner", kind: "function", async: false, decorators: [], line: 2, column: 9,
+//           parameters: [{ name: "y", kind: "positional-or-keyword" }], nested: [] },
+//         { name: "Local", kind: "class", decorators: [], bases: [], line: 4, column: 11, attributes: [], nested: [], methods: [] }] },
+//     { name: "A", kind: "class", decorators: [], bases: [], line: 11, column: 7, attributes: [], nested: [
+//         { name: "B", kind: "class", decorators: [], bases: [], line: 12, column: 11, attributes: [], nested: [], methods: [
+//           { name: "m", async: false, decorators: [], line: 13, column: 13,
+//             parameters: [{ name: "self", kind: "positional-or-keyword" }], nested: [
+//               { name: "helper", kind: "function", async: false, decorators: [], line: 14, column: 17, parameters: [], nested: [] }] }] }],
+//       methods: [{ name: "n", async: false, decorators: [], line: 16, column: 9,
+//                  parameters: [{ name: "self", kind: "positional-or-keyword" }], nested: [] }] }]
+```
+
+Límites: una definición dentro de una sentencia compuesta como `if TYPE_CHECKING:` o un `try` no se
+lista en el nivel superior ni se anida en su padre, y un atributo de clase asignado dentro de una
+sentencia compuesta del cuerpo no tiene entrada. La query no informa las sentencias dentro de un
+cuerpo. Léelas con `.inspect()` y `withTree`.
 
 ## Errores
 
@@ -607,6 +938,11 @@ atributos de clase ni las sentencias dentro de un cuerpo. Léelos con `.inspect(
 | `addImport` encuentra el nombre enlazado con otra cosa | La op se rechaza. Da un `alias` |
 | `addFunction` recibe un `source` que no es exactamente una función de nivel superior | La op se rechaza y el archivo queda como está |
 | `addFunction` encuentra una función del módulo con el mismo nombre y otro texto | La op se rechaza y el archivo queda como está |
+| `addParameter` recibe un `target` que no es `"f"` ni `"Class.method"`, o un `name` que no es un nombre válido | La op rechaza el argumento y el archivo queda como está |
+| `addParameter` recibe un `type` o un `default` que no es una expresión, o un `position` que no define | La op rechaza el argumento `options` y el archivo queda como está |
+| `addParameter` no encuentra ninguna función para el `target`, o encuentra varias | La op se rechaza y el archivo queda como está |
+| `addParameter` encuentra un parámetro con el mismo nombre que difiere, o ningún parámetro para `before:<name>` | La op se rechaza y el archivo queda como está |
+| `addParameter` pondría un parámetro sin valor por defecto después de uno con valor por defecto, o desplazaría el receptor de un método | La op se rechaza y el archivo queda como está |
 | Una edición dejaría el archivo como Python inválido | La op se rechaza y el archivo queda como está |
 
 ## Ediciones a medida con `.modify()`
