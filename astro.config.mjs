@@ -65,7 +65,6 @@ export default defineConfig({
 					label: 'GitHub',
 					href: 'https://github.com/Project-Builder-Schematics/project-builder-docs',
 				},
-				{ icon: 'x.com', label: 'X', href: 'https://twitter.com/SForHumans' },
 			],
 			expressiveCode: {
 				styleOverrides: {
