@@ -29,13 +29,17 @@ export const run = async () => {
   `dialect operation failed: ` prefix, before any op runs.
 - **A file that is not valid Go syntax fails the factory** with `could not parse "<path>"`, and
   the file is left as it is. So does a file with content but no package clause. An empty file
-  parses. Valid Go syntax is what the Go parser accepts: the check inserts the semicolons Go
+  parses and a query on it returns `[]`, but an op on it rejects, because there is no package
+  clause to write after. Valid Go syntax is what the Go parser accepts: the check inserts the semicolons Go
   inserts at line ends, so an opening brace on the next line or a multi-line list without its
   trailing comma fails. It also requires one package clause, first, every import before the other
-  declarations, and a call after `go` and `defer`.
+  declarations, and a call after `go` and `defer`. The `source` of `addFunction` and `addMethod`
+  and the `type` of `addStructField` go through the same check.
 - **Two recent Go forms fail the factory.** The grammar, tree-sitter-go 0.25.0, predates a method
   with type parameters, such as `func (r *Rand) N[Int intType](n Int) Int`, and `new` given a
   value, such as `new(42)`. A file that uses either fails even though `go build` accepts it.
+- **Two forms that parse but never compile fail the factory**: a function type used as a value,
+  such as `_ = func()`, and `.(type)` outside a type switch.
 - **A compile error that is not a syntax error does not fail the factory.** An unknown type or an
   unused import passes: the dialect sees only its file and has no compiler behind it.
 - **The parser is [tree-sitter-go](https://github.com/tree-sitter/tree-sitter-go)**, compiled to
