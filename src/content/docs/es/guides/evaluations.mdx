@@ -225,8 +225,9 @@ muestra la [referencia del dialecto C#](/es/reference/dialects/csharp/#ediciones
 
 El dialecto PHP tiene consultas que devuelven datos simples, así que una evaluación no necesita
 recorrer el árbol para las preguntas comunes: `calls(callee?)` para llamadas a funciones, métodos,
-estáticas y `new`, `getUses()` para las sentencias use y `getTypes()` para clases, interfaces,
-traits y enums con sus atributos y miembros. Ver la
+estáticas y `new`, `getAssignments()` para los valores que un archivo asigna a variables,
+propiedades, constantes y claves, `getUses()` para las sentencias use y `getTypes()` para clases,
+interfaces, traits y enums con sus atributos y miembros. Ver la
 [referencia del dialecto PHP](/es/reference/dialects/php/#consultas).
 
 Esta evaluación falla cuando un archivo llama a `md5`:

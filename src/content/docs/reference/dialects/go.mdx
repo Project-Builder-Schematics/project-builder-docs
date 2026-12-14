@@ -30,7 +30,9 @@ export const run = async () => {
   Any other path, `go.mod` and `go.sum` included, throws synchronously with the
   `dialect operation failed: ` prefix, before any op runs.
 - **A file that is not valid Go syntax fails the factory** with `could not parse "<path>"`, and
-  the file is left as it is. So does a file with content but no package clause. An empty file
+  the file is left as it is. So does a file with content but no package clause. The refusal is a
+  `DialectParseError` that carries the `path`, and the `line` and `column` where the grammar first
+  meets an error; a file refused only for its missing package clause has no position. An empty file
   parses and a query on it returns `[]`, but an op on it rejects, because there is no package
   clause to write after. Valid Go syntax is what the Go parser accepts: the check inserts the semicolons Go
   inserts at line ends, so an opening brace on the next line or a multi-line list without its

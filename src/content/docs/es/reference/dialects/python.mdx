@@ -87,7 +87,9 @@ for (const file of await python.glob("src/**/*.py")) {
   raíz no vacía. Cualquier otra ruta, incluidos `.pyi` y `.pyw`, lanza un error síncrono con el
   prefijo `dialect operation failed: `, antes de que corra cualquier op o query.
 - **Un archivo que no es Python válido hace fallar la factory** con `could not parse "<path>"`, y
-  el archivo queda como está. Un nombre sin definir o un import que no se resuelve no la hace
+  el archivo queda como está. El rechazo es un `DialectParseError` que lleva el `path` y, cuando la
+  gramática marca un error, la `line` y la `column` donde lo encuentra por primera vez; un archivo
+  que solo rechazan las reglas de indentación de CPython no tiene posición. Un nombre sin definir o un import que no se resuelve no la hace
   fallar: el dialecto ve solo su archivo y no tiene un intérprete detrás.
 - **La indentación cuenta.** Un bloque vacío, una indentación inesperada, un retroceso a un nivel
   que ningún bloque envolvente tiene y una cláusula que no se alinea con su sentencia, como un

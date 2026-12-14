@@ -220,9 +220,10 @@ For what `withTree` does not cover, build a parser from `astLibrary` and `langua
 ## Query a PHP file
 
 The PHP dialect has queries that return plain data, so an evaluation needs no tree walk for the
-common questions: `calls(callee?)` for function, method, static and `new` calls, `getUses()` for
-use statements and `getTypes()` for classes, interfaces, traits and enums with their attributes
-and members. See the [PHP dialect reference](/reference/dialects/php/#queries).
+common questions: `calls(callee?)` for function, method, static and `new` calls, `getAssignments()`
+for the values a file assigns to variables, properties, constants and keys, `getUses()` for use
+statements and `getTypes()` for classes, interfaces, traits and enums with their attributes and
+members. See the [PHP dialect reference](/reference/dialects/php/#queries).
 
 This evaluation fails when a file calls `md5`:
 
