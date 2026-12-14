@@ -221,6 +221,38 @@ export default async (input: Input): Promise<Result> => {
 de sintaxis. Para lo que `withTree` no cubre, crea un parser con `astLibrary` y `language` como
 muestra la [referencia del dialecto C#](/es/reference/dialects/csharp/#ediciones-a-medida-con-modify).
 
+## Consultar un archivo PHP
+
+El dialecto PHP tiene consultas que devuelven datos simples, así que una evaluación no necesita
+recorrer el árbol para las preguntas comunes: `calls(callee?)` para llamadas a funciones, métodos,
+estáticas y `new`, `getUses()` para las sentencias use y `getTypes()` para clases, interfaces,
+traits y enums con sus atributos y miembros. Ver la
+[referencia del dialecto PHP](/es/reference/dialects/php/#consultas).
+
+Esta evaluación falla cuando un archivo llama a `md5`:
+
+```ts title="schematics/no-md5/factory.ts"
+import * as php from "@pbuilder/sdk/php";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["src/Security.php", "src/Orders.php"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    for (const call of await php.find(path).calls("md5")) {
+      items.push({ rule: "no-md5", message: "md5 is not a safe hash", severity: "error", path, range: { start: { line: call.line, column: call.column } } });
+    }
+  }
+  return { items };
+};
+```
+
+Para una pregunta que las consultas no responden, `withTree(text, fn)` e `isValidPhp(text)` de
+`@pbuilder/sdk/php` funcionan como los de C# de arriba, y la
+[referencia del dialecto PHP](/es/reference/dialects/php/#ediciones-a-medida-con-modify) muestra
+ambos.
+
 ## Archivos que superan el límite de lectura
 
 El engine sirve como mucho 8 MiB (8388608 bytes) de un archivo por lectura (regla E-41). El límite

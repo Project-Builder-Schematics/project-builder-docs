@@ -217,6 +217,36 @@ export default async (input: Input): Promise<Result> => {
 For what `withTree` does not cover, build a parser from `astLibrary` and `language` as the
 [C# dialect reference](/reference/dialects/csharp/#custom-edits-with-modify) shows.
 
+## Query a PHP file
+
+The PHP dialect has queries that return plain data, so an evaluation needs no tree walk for the
+common questions: `calls(callee?)` for function, method, static and `new` calls, `getUses()` for
+use statements and `getTypes()` for classes, interfaces, traits and enums with their attributes
+and members. See the [PHP dialect reference](/reference/dialects/php/#queries).
+
+This evaluation fails when a file calls `md5`:
+
+```ts title="schematics/no-md5/factory.ts"
+import * as php from "@pbuilder/sdk/php";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["src/Security.php", "src/Orders.php"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    for (const call of await php.find(path).calls("md5")) {
+      items.push({ rule: "no-md5", message: "md5 is not a safe hash", severity: "error", path, range: { start: { line: call.line, column: call.column } } });
+    }
+  }
+  return { items };
+};
+```
+
+For a question the queries do not answer, `withTree(text, fn)` and `isValidPhp(text)` from
+`@pbuilder/sdk/php` work as the C# ones above, and the
+[PHP dialect reference](/reference/dialects/php/#custom-edits-with-modify) shows both.
+
 ## Files over the read cap
 
 The engine serves at most 8 MiB (8388608 bytes) of one file per read (rule E-41). The cap is per

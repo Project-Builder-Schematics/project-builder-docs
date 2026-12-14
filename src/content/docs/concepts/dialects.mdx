@@ -21,7 +21,7 @@ The [React dialect](/reference/dialects/react/), the [NestJS dialect](/reference
 `.cs` files use the [C# dialect](/reference/dialects/csharp/), which the
 [ASP.NET dialect](/reference/dialects/aspnet/) extends, and .NET project files use the
 [MSBuild dialect](/reference/dialects/msbuild/). `.py` files use the
-[Python dialect](/reference/dialects/python/).
+[Python dialect](/reference/dialects/python/). `.php` files use the [PHP dialect](/reference/dialects/php/).
 
 ## How a dialect handle works
 
@@ -74,6 +74,7 @@ Named ops cover the common edits. When the change you need is not in that vocabu
 | Register a component, provider or route, or add a signal or `inject()` member in Angular | The [Angular dialect](/reference/dialects/angular/) |
 | Edit a JSON, YAML or CSS file | The [JSON](/reference/dialects/json/), [YAML](/reference/dialects/yaml/) or [CSS](/reference/dialects/css/) dialect |
 | Add a using directive, base type, member or constructor parameter to a `.cs` file | The [C# dialect](/reference/dialects/csharp/) |
+| Add a use statement, parent class, interface, member or promoted constructor parameter to a `.php` file, or query its calls, use statements and types | The [PHP dialect](/reference/dialects/php/) |
 | Register a service in an ASP.NET Core dependency injection container | The [ASP.NET dialect](/reference/dialects/aspnet/) |
 | Add a project reference to a `.csproj`, `.props`, `.targets` or `.slnx` file | The [MSBuild dialect](/reference/dialects/msbuild/) |
 | Add an import, a base class or a class member to a `.py` file, or read its calls, imports and definitions | The [Python dialect](/reference/dialects/python/) |
@@ -199,6 +200,8 @@ Two differences from a dialect edit:
   `.targets` and `.slnx` files.
 - [Python dialect](/reference/dialects/python/): add imports, base classes and class members to `.py`
   files, and read their calls, imports and definitions.
+- [PHP dialect](/reference/dialects/php/): add use statements, parents, interfaces, members and
+  promoted constructor parameters to `.php` files, and query their calls, uses and types.
 - [AST libraries](/reference/ast-libraries/): which library and version back each dialect,
   and how `astLibrary` exposes them.
 - [Publish and use a dialect package](/guides/published-dialect/): ship a dialect as an npm package
