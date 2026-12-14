@@ -251,8 +251,8 @@ For a question the queries do not answer, `withTree(text, fn)` and `isValidPhp(t
 ## Query a Go file
 
 The Go dialect answers the common questions about a file with queries, so an evaluation needs no
-parser of your own. `calls`, `getAssignments`, `getImports` and `getDeclarations` return plain data and leave the
-file as it is. This evaluation fails when a file calls `md5.New`. It compares `qualified ?? callee`,
+parser of your own. `calls`, `getAssignments`, `getCompositeLiterals`, `getImports` and `getDeclarations` return plain
+data and leave the file as it is. This evaluation fails when a file calls `md5.New`. It compares `qualified ?? callee`,
 so a call through an import alias is found too:
 
 ```ts title="schematics/no-md5/factory.ts"
