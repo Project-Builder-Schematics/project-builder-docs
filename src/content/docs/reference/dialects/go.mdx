@@ -12,9 +12,9 @@ what arguments, which values it assigns to which names, fields and keys, which c
 writes, which packages it imports, which structs carry which tags. Six ops, `addImport`,
 `addStructField`, `addFunction`, `addMethod`, `addType` and `addStatement`, add code to a file and
 write it the way gofmt does, so a generator leaves no formatting diff behind. The queries and ops
-described here ship in `@pbuilder/sdk` 0.47.0, and `getCompositeLiterals`, `addStatement`, the
-`kind` of each `calls` argument and the types `getDeclarations` now reports are new in that
-release. Ops chain on one handle and the file is written once; see
+described here ship in `@pbuilder/sdk` 0.49.0. `getCompositeLiterals`, `addStatement`, the `kind` of
+each `calls` argument and the types `getDeclarations` now reports arrived in 0.47.0, and the
+`resolved` value of a `calls` argument arrived in 0.49.0. Ops chain on one handle and the file is written once; see
 [Dialects](/concepts/dialects/#how-a-dialect-handle-works) for how a handle works.
 
 ```ts title="factory.ts"
@@ -119,7 +119,8 @@ Returns `[{ callee, kind, name, receiver?, qualified?, line, column, args }]`, o
 call whose function, as written, is `callee`, such as `md5.New`, `db.Query` or `New[int]`. With no
 argument it returns every call. `callee` is the text as written. `args` holds the read value of each
 argument, in order, with its `kind` (see [Read values](#read-values)), and a spread argument keeps
-its `...` in its text and has `kind` `other`. `line` and `column` place the
+its `...` in its text and has `kind` `other`. A name argument can also carry `resolved`, see
+[A name argument carries its value](#a-name-argument-carries-its-value). `line` and `column` place the
 start of the call. The `callee` argument matches the text as written, so `md5.New` does not match a
 call made through an import alias; read `qualified` to compare calls by the package they resolve to.
 
@@ -187,6 +188,65 @@ await go.find("main.go").calls();
 
 The dialect reads names, not scopes, so a local variable named like an import still counts as that
 import.
+
+#### A name argument carries its value
+
+An argument written as a single name, such as `q` in `db.Query(q)`, has `resolved` when the function
+that holds the call settles what the name holds there. `resolved` is the last plain assignment to the
+name before the call, one hop deep: `{ text, constant, value?, kind, line, column }`. `text`,
+`constant`, `value` and `kind` read the right side of that assignment as [Read values](#read-values)
+does, and `line` and `column` place the variable the assignment writes, as a `getAssignments` entry
+does. It lets a check read the query that a variable holds without tracing it by hand. The types
+`CallArgument` and `ResolvedValue`, exported from `@pbuilder/sdk/go`, describe an argument and this
+field.
+
+```go title="main.go"
+package main
+
+import "database/sql"
+
+func find(db *sql.DB, id string, admin bool) {
+	q := "SELECT * FROM users WHERE id = " + id
+	db.Query(q)
+	t := "users"
+	if admin {
+		t = "admins"
+	}
+	db.Query(t)
+}
+```
+
+```ts title="factory.ts"
+await go.find("main.go").calls("db.Query");
+// -> [{ callee: "db.Query", kind: "method", name: "Query", receiver: "db", line: 7, column: 2,
+//       args: [{ kind: "identifier", text: "q", constant: false,
+//                resolved: { kind: "concatenation", text: '"SELECT * FROM users WHERE id = " + id',
+//                            constant: false, line: 6, column: 2 } }] },
+//     { callee: "db.Query", kind: "method", name: "Query", receiver: "db", line: 12, column: 2,
+//       args: [{ kind: "identifier", text: "t", constant: false }] }]
+```
+
+The first call reads `q`, and the last assignment to `q` is the concatenation on line 6, so `resolved`
+holds it. The second call reads `t`, and `t = "admins"` inside the `if` can reach the call as well as
+`"users"`, so `resolved` is left out. It is never `null`.
+
+The assignment that `resolved` reads is a statement of the body of the innermost function, method or
+function literal that holds the call: a `:=` or `=`, a `var` with a value or a `const` declared in the
+function. A statement with several names pairs them as `getAssignments` does, so
+`stmt, args := build(id)` gives each name the whole call `build(id)`. The trace takes one step:
+`y := x` gives `resolved` the name `x` with kind `identifier` and does not follow it.
+
+`resolved` is omitted when the function does not settle the name:
+
+- the name is assigned inside a branch, a block or a function literal that comes between the
+  assignment and the call;
+- a compound assignment such as `+=`, an increment or decrement, or a `range` target writes it;
+- a `&` takes the name, or a label sits between the assignment and the call;
+- a loop that holds the call writes the name;
+- the name is a package-level variable, or a parameter the body never assigns.
+
+An assignment inside an `if`, `for`, `switch`, `select` or a bare block never settles a name, and a
+`:=` there declares another variable, so a call after the block reads the outer one.
 
 #### Conversions come back as calls
 
