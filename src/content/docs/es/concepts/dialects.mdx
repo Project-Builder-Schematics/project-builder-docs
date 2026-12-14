@@ -22,7 +22,8 @@ JSON y YAML tienen sus propios dialectos: ver [Dialecto JSON](/es/reference/dial
 [Dialecto Angular](/es/reference/dialects/angular/) suman ops de framework a las de TypeScript.
 Los archivos `.cs` usan el [Dialecto C#](/es/reference/dialects/csharp/), que el
 [Dialecto ASP.NET](/es/reference/dialects/aspnet/) extiende, y los archivos de proyecto de .NET
-usan el [Dialecto MSBuild](/es/reference/dialects/msbuild/).
+usan el [Dialecto MSBuild](/es/reference/dialects/msbuild/). Los archivos `.py` usan el
+[Dialecto Python](/es/reference/dialects/python/).
 
 ## Cómo funciona un handle de dialecto
 
@@ -81,6 +82,7 @@ edición:
 | Agregar una directiva using, un tipo base, un miembro o un parámetro de constructor a un archivo `.cs` | El [dialecto C#](/es/reference/dialects/csharp/) |
 | Registrar un servicio en el contenedor de inyección de dependencias de ASP.NET Core | El [dialecto ASP.NET](/es/reference/dialects/aspnet/) |
 | Agregar una referencia de proyecto a un archivo `.csproj`, `.props`, `.targets` o `.slnx` | El [dialecto MSBuild](/es/reference/dialects/msbuild/) |
+| Agregar un import, una clase base o un miembro de clase a un archivo `.py`, o leer sus llamadas, imports y definiciones | El [dialecto Python](/es/reference/dialects/python/) |
 | Editar un tipo de archivo que ningún dialecto cubre, como Markdown | [`find` de `@pbuilder/sdk/commons`](#archivos-sin-dialecto) |
 
 El callback recibe **solo el AST**: un `SourceFile` de ts-morph en los dialectos de TypeScript y React,
@@ -205,6 +207,8 @@ Dos diferencias con una edición de dialecto:
   servicios a archivos `.cs`.
 - [Dialecto MSBuild](/es/reference/dialects/msbuild/): agrega referencias de proyecto a archivos
   `.csproj`, `.props`, `.targets` y `.slnx`.
+- [Dialecto Python](/es/reference/dialects/python/): agrega imports, clases base y miembros de clase a
+  archivos `.py`, y lee sus llamadas, imports y definiciones.
 - [Librerías AST](/es/reference/ast-libraries/): qué librería y versión respaldan a cada
   dialecto, y cómo las expone `astLibrary`.
 - [Publicar y usar un paquete de dialecto](/es/guides/published-dialect/): distribuye un dialecto como

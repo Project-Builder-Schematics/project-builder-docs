@@ -1,0 +1,463 @@
+---
+title: Python dialect
+description: Read calls, imports and definitions of .py files in evaluators, and add imports, base classes and class members to them in generators, with @pbuilder/sdk/python.
+sidebar:
+  order: 12
+---
+
+`@pbuilder/sdk/python` reads and edits `.py` files. Three queries, `calls`, `getImports` and
+`getDefinitions`, serve evaluators that check Python code. Three named ops, `addImport`,
+`addBaseClass` and `addMember`, serve generators that write it. The dialect is available from
+`@pbuilder/sdk` 0.39.0.
+
+In Python, indentation is syntax. An op writes each new line at the indentation its block already
+uses, and it refuses any edit that would leave the file invalid Python. All ops chain on one handle
+and the file is written once; see
+[Dialects](/concepts/dialects/#how-a-dialect-handle-works) for how a handle works.
+
+## Edit a file with ops
+
+```python title="app/adapters/sql_orders.py (before)"
+class SqlOrders:
+    """Orders stored in SQL."""
+```
+
+```ts title="factory.ts"
+import * as python from "@pbuilder/sdk/python";
+
+export const run = async () => {
+  await python
+    .find("app/adapters/sql_orders.py")
+    .addBaseClass("SqlOrders", "OrderStore", { from: "app.ports" })
+    .addMember("SqlOrders", "def total(self):\n    return 0");
+};
+```
+
+```python title="app/adapters/sql_orders.py (after)"
+from app.ports import OrderStore
+
+class SqlOrders(OrderStore):
+    """Orders stored in SQL."""
+
+    def total(self):
+        return 0
+```
+
+Every op is idempotent: run the same factory again and the file does not change.
+
+## Read a file with queries
+
+A query resolves to plain data about a file and never edits it. It fits an evaluator that has to
+look at how code is used: which calls a file makes and with what arguments, which modules it
+imports, which decorators sit on a route handler.
+
+```python title="app.py"
+ALG = "md5"
+h = hashlib.new(ALG)
+```
+
+```ts title="evaluator.ts"
+import * as python from "@pbuilder/sdk/python";
+
+await python.find("app.py").calls("hashlib.new");
+// -> [{ callee: "hashlib.new", line: 2, column: 5,
+//       args: [{ text: "ALG", constant: true, value: "md5" }] }]
+```
+
+A file that is not valid Python is refused with an error the factory can catch, so an evaluator
+that globs a codebase can skip the file or report it and go on with the others:
+
+```ts
+for (const file of await python.glob("src/**/*.py")) {
+  try {
+    findings.push(...(await file.calls("subprocess.run")));
+  } catch (error) {
+    skipped.push(file.path);
+  }
+}
+```
+
+## Files
+
+- **`find(path)` accepts only `.py`.** The file name must end in `.py` after a non-empty stem.
+  Any other path, `.pyi` and `.pyw` included, throws synchronously with the
+  `dialect operation failed: ` prefix, before any op or query runs.
+- **A file that is not valid Python fails the factory** with `could not parse "<path>"`, and the
+  file is left as it is. An undefined name or an import that does not resolve does not fail it:
+  the dialect sees only its file and has no interpreter behind it.
+- **Indentation counts.** An empty block, an unexpected indent, a dedent to a level no enclosing
+  block has and a clause that does not line up with its statement, such as an `else` under the
+  wrong `if`, are refused as CPython refuses them. Tabs are compared as CPython compares them.
+- **The parser is [tree-sitter-python](https://github.com/tree-sitter/tree-sitter-python)
+  0.25.0**, compiled to WebAssembly and run by `web-tree-sitter`, so the SDK ships no native
+  binary. It reads the syntax of Python 3.12, including `match`, `type` aliases, type parameters
+  and the `except*` clause. A construct newer than that, such as a type parameter default
+  (`def f[T = int]()`, 3.13) or `lazy import`, is refused as invalid.
+
+## Arguments
+
+The ops check their arguments before anything else, so an invalid value rejects even where the
+op would otherwise leave the file as it is.
+
+- **A name** (`className`, an import `name` or `alias`) matches `^[A-Za-z_][A-Za-z0-9_]*$` and
+  is not a keyword of Python. Soft keywords such as `match`, `case`, `type` and `_` are allowed.
+- **A module** is one or more such names joined by dots. A relative module, such as `.models` or
+  `..`, is allowed only where the op writes `from module import name`.
+- **A base** parses as exactly one base class: a name, a dotted name or a subscript of one, such
+  as `models.Model` or `Generic[T]`.
+- **A member `source`** is written as given and trusted as factory code, but it must parse as
+  exactly one function, class or assignment. A decorated function or class counts as one.
+
+## Targets
+
+`className` names a class defined at the top level of the module, decorated or not. The op
+rejects, and the file is left as it is, when:
+
+- no class of that name is defined;
+- several classes of that name are defined;
+- the only match is nested in another class, in an `if` or in a function. Those classes are not
+  targets.
+
+## `addImport(module, { name?, alias? })`
+
+Writes `import module`, or `from module import name` when `name` is given, and adds `as alias`
+when `alias` is given. Each row starts from the same file and makes one call:
+
+```python title="a.py (before)"
+import os
+from app.models import User
+```
+
+| Call | Imports after the call |
+|---|---|
+| `addImport("json")` | `import os`<br />`from app.models import User`<br />`import json` |
+| `addImport("os")` | unchanged |
+| `addImport("numpy", { alias: "np" })` | `import os`<br />`from app.models import User`<br />`import numpy as np` |
+| `addImport("app.models", { name: "Order" })` | `import os`<br />`from app.models import User, Order` |
+| `addImport("app.ports", { name: "OrderStore" })` | `import os`<br />`from app.models import User`<br />`from app.ports import OrderStore` |
+
+Placement and matching:
+
+- With `name`, the import joins an existing `from module import ...` statement for the same
+  module, unless that statement imports `*`. A parenthesized list written one name per line gets
+  the new name on its own line, and its trailing comma is kept.
+- Otherwise the new statement goes after the last import at the top level.
+- A module with no import gets it before its first statement, after the module docstring,
+  followed by a blank line.
+- A `__future__` import goes after the docstring and any other `__future__` import, before every
+  other statement, as Python requires.
+- An import that already binds the same name to the same thing leaves the file as it is.
+- A name the module already binds to something else rejects, whether an import, a function, a
+  class or an assignment at the top level binds it. Give an `alias`. Only top-level statements
+  count, so an import inside a function binds nothing for this check.
+- `import a.b` binds `a`, as `import a` does. Adding `import a` to a file that has `import a.b`
+  leaves it as it is, while adding `import a.b` to a file that has only `import a` writes it,
+  since only that import loads `a.b`.
+
+## `addBaseClass(className, base, { from? })`
+
+Appends `base` to the bases of the class, before any keyword argument such as `metaclass=`, and
+creates the list when there is none. Each row calls `addBaseClass("A", "IA")` on a class whose
+body is on the lines below the declaration:
+
+| Declaration before | Declaration after |
+|---|---|
+| `class A:` | `class A(IA):` |
+| `class A(B):` | `class A(B, IA):` |
+| `class A(B, metaclass=Meta):` | `class A(B, IA, metaclass=Meta):` |
+| `class A(IA):` | `class A(IA):` (unchanged) |
+
+A base already in the list, compared as written ignoring whitespace, leaves the file as it is. The
+op never reorders the list. A list written one base per
+line gets the new base on its own line.
+
+With `from`, the op also imports the first name of `base` from that module, with the rules of
+[`addImport`](#addimportmodule--name-alias-), in the same edit. `models.Model` with
+`{ from: "django.db" }` adds `from django.db import models`. Without `from`, nothing is imported.
+The dialect never checks that the base exists.
+
+## `addMember(className, source)`
+
+Appends one member after the last statement of the class body. `source` must parse as exactly one
+function, class or assignment, decorated or not. `"x = 1\ny = 2"` rejects.
+
+```python title="orders.py (before)"
+class Orders:
+    id = 1
+```
+
+```ts title="factory.ts"
+await python.find("orders.py").addMember("Orders", "def total(self):\n    return 0");
+```
+
+```python title="orders.py (after)"
+class Orders:
+    id = 1
+
+    def total(self):
+        return 0
+```
+
+The new member is separated from the last statement as the last two statements are, by blank lines
+or none. When the body has one statement, a member that fits on one line follows on the next line,
+and a longer one, like `total` above, comes after a blank line. A docstring or a `pass` in the
+body stays where it is.
+
+A member with the same text, ignoring whitespace, leaves the file as it is. A different member is
+never replaced.
+
+A body written on the class line, as in `class A: pass`, is first moved to its own line, at the
+indentation the file uses.
+
+## Format preservation
+
+An op changes only the bytes it must, and a file no op touched is byte-identical.
+
+- Inserted lines take the file's line ending. A UTF-8 byte order mark and the final newline are
+  kept.
+- A comment that ends the line of the statement an op inserts after stays on that line.
+- A new member takes the indentation of the statements already in the class body, tabs included.
+  When a body is opened, the unit is the indentation the file already uses for blocks, and four
+  spaces when it has none. The dialect never reads a formatter configuration.
+- `source` loses the indentation of its first line, and each of its other lines keeps its
+  indentation relative to the first. A member written with four-space indentation keeps it inside
+  a body indented with two.
+- A line inside a multi-line string keeps its bytes, since its indentation is part of the string.
+- Every op reparses its result, and an edit that would leave the file invalid Python rejects with
+  the file left as it is.
+
+## Queries
+
+Three queries read the file and leave it as it is. Each returns plain data that serializes to
+JSON, never an AST node. Every entry that points into the file carries `line` and `column`,
+counted from 1. Entries come in the order a walk of the file meets them, so an enclosing call
+comes before the calls inside it. A query returns `[]` when nothing matches and never fails
+because what it looks for is absent.
+
+### Read values
+
+A query reports each Python value it finds as `{ text, constant }`:
+
+- `text` is the source text as written.
+- `constant` says whether the value resolves, inside its own file, to literals that no request can
+  influence.
+- `value` is present when the value resolves to a string, bytes or numeric literal, and holds that
+  literal: the decoded string, or the number. A complex number such as `2j` has no `value`.
+- `name` is present on a keyword argument, such as `verify=False`.
+
+Parentheses resolve to what they wrap. A name resolves to the right side of an assignment
+`NAME = value` when that assignment is the only statement of the file that binds the name. A name
+bound anywhere else too, by another assignment, `+=`, a parameter, a `for` or `with` target, an
+import or a `def`, resolves to itself.
+
+A value is constant when it resolves to:
+
+- a string, bytes or numeric literal;
+- `True`, `False` or `None`;
+- an f-string whose every interpolation is constant;
+- adjacent strings that are all constant, such as `"a" "b"`;
+- a `+` whose two sides are constant.
+
+A call, a parameter or an attribute is never constant, and neither is a value that leads back to
+itself.
+
+### `calls(callee?)`
+
+Every call whose callee, as written, is `callee`, such as `hashlib.md5`, `subprocess.run` or
+`requests.get`. With no argument it returns every call of the file, the calls of decorators
+included. Python creates an object by calling its class, so `User(name="a")` is a call too.
+
+It returns `[{ callee, line, column, args }]`. `args` holds a read value for each argument, in
+order, with `name` on a keyword argument. An unpacked argument, `*args` or `**options`, is
+reported with its stars and is never constant. `line` and `column` place the start of the call. A
+call written inside another call is an entry of its own.
+
+```python title="app.py"
+d = hashlib.md5(b"x", usedforsecurity=False)
+requests.get(url, verify=False, **opts)
+```
+
+```ts title="evaluator.ts"
+await python.find("app.py").calls();
+// -> [{ callee: "hashlib.md5", line: 1, column: 5, args: [
+//        { text: 'b"x"', constant: true, value: "x" },
+//        { name: "usedforsecurity", text: "False", constant: true }] },
+//     { callee: "requests.get", line: 2, column: 1, args: [
+//        { text: "url", constant: false },
+//        { name: "verify", text: "False", constant: true },
+//        { text: "**opts", constant: false }] }]
+```
+
+An evaluator that flags TLS verification turned off looks for the keyword argument:
+
+```ts
+const insecure = (await file.calls("requests.get")).filter((call) =>
+  call.args.some((arg) => arg.name === "verify" && arg.text === "False")
+);
+```
+
+Limits:
+
+- The callee is matched by its text, so `md5(...)` after `from hashlib import md5` does not match
+  `hashlib.md5`. Check `getImports` to learn the local names a module goes by.
+- A method call on an expression keeps the expression, as in `session().query`.
+- A t-string (`t"..."`) builds a template, not a string, so it has no `value`.
+
+### `getImports()`
+
+Every module an import statement loads, anywhere in the file: at the top, inside a function or
+inside a `try`.
+
+It returns `[{ kind, module, level, wildcard, line, column, bindings }]`:
+
+- `kind` is `import` for `import a` and `from` for `from a import b`. `import a, b` gives one entry
+  for each module.
+- `module` is the dotted name as written, without the leading dots of a relative import.
+- `level` counts those dots, `0` for an absolute import, so `from .. import x` has the module `""`
+  and the level `2`.
+- `bindings` lists what the statement binds, in order, as `{ name, local }`. `name` is the module
+  for `import` and the imported name for `from`. `local` is the name the file uses: the alias when
+  there is one, and the first name of the module for `import a.b`, since that statement binds `a`.
+- `wildcard` says whether the statement is `from a import *`, which has empty `bindings`.
+
+```python title="app/views.py"
+import os, numpy as np
+from .models import User as U, Order
+from .. import settings
+```
+
+```ts title="evaluator.ts"
+await python.find("app/views.py").getImports();
+// -> [{ kind: "import", module: "os", level: 0, wildcard: false, line: 1, column: 1, bindings: [{ name: "os", local: "os" }] },
+//     { kind: "import", module: "numpy", level: 0, wildcard: false, line: 1, column: 1, bindings: [{ name: "numpy", local: "np" }] },
+//     { kind: "from", module: "models", level: 1, wildcard: false, line: 2, column: 1,
+//       bindings: [{ name: "User", local: "U" }, { name: "Order", local: "Order" }] },
+//     { kind: "from", module: "", level: 2, wildcard: false, line: 3, column: 1, bindings: [{ name: "settings", local: "settings" }] }]
+```
+
+A layering check compares the absolute imports with the modules a layer may not import:
+
+```ts
+const forbidden = (await file.getImports()).filter(
+  (entry) => entry.level === 0 && entry.module.startsWith("app.infrastructure"),
+);
+```
+
+Limits:
+
+- `importlib.import_module("x")` and `__import__("x")` are calls, not import statements. Find them
+  with `calls`.
+- The query does not resolve a relative import to an absolute module, because the dialect does
+  not know the package layout. The factory knows the file's own package from its path.
+
+### `getDefinitions()`
+
+Every class and every function defined by a statement of the module itself, decorated or not. It
+returns one entry for each:
+
+- A function is `{ name, kind: "function", async, decorators, line, column }`.
+- A class is `{ name, kind: "class", decorators, bases, methods, line, column }`.
+- `async` says whether the function is written `async def`.
+- `decorators` lists the text of each decorator without its `@`, such as `router.get("/users/{id}")`
+  or `dataclass(frozen=True)`.
+- `bases` lists each entry of the class's parentheses as written, a keyword argument such as
+  `metaclass=Meta` included.
+- `methods` lists each function defined directly in the class body as
+  `{ name, async, decorators, line, column }`.
+- `line` and `column` place the name.
+
+```python title="app/api.py"
+@router.get("/users/{id}")
+async def get_user(id: int):
+    return id
+
+
+class User(Base, metaclass=Meta):
+    @property
+    def name(self):
+        return "x"
+```
+
+```ts title="evaluator.ts"
+await python.find("app/api.py").getDefinitions();
+// -> [{ name: "get_user", kind: "function", async: true, decorators: ['router.get("/users/{id}")'], line: 2, column: 11 },
+//     { name: "User", kind: "class", decorators: [], bases: ["Base", "metaclass=Meta"], line: 6, column: 7,
+//       methods: [{ name: "name", async: false, decorators: ["property"], line: 8, column: 9 }] }]
+```
+
+FastAPI and Flask declare routes with decorators, so an evaluator can list the route handlers of a
+file and check what protects each one:
+
+```ts
+const routes = (await file.getDefinitions()).filter(
+  (def) => def.kind === "function" && def.decorators.some((d) => /^router\.(get|post|put|patch|delete)\(/.test(d)),
+);
+```
+
+Limits: a definition nested in a function, in a class other than as a method, or in a compound
+statement such as `if TYPE_CHECKING:` is not listed. The query does not report parameters, class
+attributes or the statements inside a body. Read them with `.inspect()` and `withTree`.
+
+## Errors
+
+| Situation | Result |
+|---|---|
+| The path does not end in `.py` after a stem (`.pyi`, `.pyw`) | Throws synchronously with the `dialect operation failed: ` prefix, before any op or query runs |
+| The file is not valid Python, indentation included | The factory fails with `could not parse "<path>"`, and the file is left as it is |
+| An argument is not a valid name, module, base or member | The op rejects, even where it would otherwise leave the file as it is |
+| `className` matches no top-level class, or several | The op rejects and the file is left as it is |
+| `addImport` finds the name bound to something else | The op rejects. Give an `alias` |
+| An edit would leave the file invalid Python | The op rejects and the file is left as it is |
+
+## Custom edits with `.modify()`
+
+`.modify(fn)` hands `fn` the live `PythonDocument`, whose `text` you may replace. A tree-sitter
+tree is a read-only view of a text, so a custom edit parses `text`, finds the range it wants and
+splices the string.
+
+`withTree(text, fn)` parses `text` with the dialect's parser, runs `fn` over the root node and
+frees the tree when `fn` returns or throws. Have `fn` return plain data, such as offsets or
+strings, since a node is unusable once the tree is freed. `isValidPython(text)` is true when
+`text` parses with no syntax error and no indentation error.
+
+```python title="settings.py (before)"
+DEBUG = True
+```
+
+```ts title="factory.ts"
+import * as python from "@pbuilder/sdk/python";
+
+export const run = async () => {
+  await python.find("settings.py").modify((doc) => {
+    const [start, end] = python.withTree(doc.text, (root) => {
+      const value = root.descendantsOfType("true")[0]!;
+      return [value.startIndex, value.endIndex];
+    });
+    doc.text = doc.text.slice(0, start) + "False" + doc.text.slice(end);
+  });
+};
+```
+
+```python title="settings.py (after)"
+DEBUG = False
+```
+
+`.inspect(fn)` reads the document without editing it, and `withTree` queries it the same way:
+
+```ts
+const decorators = await python.find("app/views.py").inspect((doc) =>
+  python.withTree(doc.text, (root) => root.descendantsOfType("decorator").map((node) => node!.text)),
+);
+```
+
+For what `withTree` does not cover, such as reparsing an edited tree, build a parser from
+`astLibrary` (`web-tree-sitter`) and the exported `language`, and free each tree with `delete()`.
+
+The general rules for custom edits are in [Dialects](/concepts/dialects/#rules-for-custom-edits).
+
+## Next steps
+
+- [C# dialect](/reference/dialects/csharp/): the other dialect built on tree-sitter, with ops for `.cs` files.
+- [AST libraries](/reference/ast-libraries/): which library and version back each dialect.
+- The SDK's [Python dialect guide](https://github.com/Project-Builder-Schematics/project-builder-sdk/blob/main/docs/guides/python-dialect.md)
+  and [Python queries guide](https://github.com/Project-Builder-Schematics/project-builder-sdk/blob/main/docs/guides/python-queries.md).

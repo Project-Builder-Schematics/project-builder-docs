@@ -20,7 +20,8 @@ The [React dialect](/reference/dialects/react/), the [NestJS dialect](/reference
 [Angular dialect](/reference/dialects/angular/) add framework ops on top of the TypeScript ones.
 `.cs` files use the [C# dialect](/reference/dialects/csharp/), which the
 [ASP.NET dialect](/reference/dialects/aspnet/) extends, and .NET project files use the
-[MSBuild dialect](/reference/dialects/msbuild/).
+[MSBuild dialect](/reference/dialects/msbuild/). `.py` files use the
+[Python dialect](/reference/dialects/python/).
 
 ## How a dialect handle works
 
@@ -75,6 +76,7 @@ Named ops cover the common edits. When the change you need is not in that vocabu
 | Add a using directive, base type, member or constructor parameter to a `.cs` file | The [C# dialect](/reference/dialects/csharp/) |
 | Register a service in an ASP.NET Core dependency injection container | The [ASP.NET dialect](/reference/dialects/aspnet/) |
 | Add a project reference to a `.csproj`, `.props`, `.targets` or `.slnx` file | The [MSBuild dialect](/reference/dialects/msbuild/) |
+| Add an import, a base class or a class member to a `.py` file, or read its calls, imports and definitions | The [Python dialect](/reference/dialects/python/) |
 | Edit a file type no dialect covers, such as Markdown | [`find` from `@pbuilder/sdk/commons`](#files-without-a-dialect) |
 
 The callback receives **only the AST**: a ts-morph `SourceFile` for the TypeScript and React dialects,
@@ -195,6 +197,8 @@ Two differences from a dialect edit:
   `.cs` files.
 - [MSBuild dialect](/reference/dialects/msbuild/): add project references to `.csproj`, `.props`,
   `.targets` and `.slnx` files.
+- [Python dialect](/reference/dialects/python/): add imports, base classes and class members to `.py`
+  files, and read their calls, imports and definitions.
 - [AST libraries](/reference/ast-libraries/): which library and version back each dialect,
   and how `astLibrary` exposes them.
 - [Publish and use a dialect package](/guides/published-dialect/): ship a dialect as an npm package
