@@ -1,0 +1,1042 @@
+---
+interface Props {
+	lang: 'en' | 'es';
+}
+const { lang } = Astro.props;
+const p = lang === 'es' ? '/es' : '';
+const demo = 'https://github.com/Project-Builder-Schematics/pbuilder-evaluations-demo/blob/main';
+
+const strings = {
+	en: {
+		title: 'Deterministic guardrails for AI‑written code',
+		sub: 'Write your architecture and security rules as evaluators, checks that return the same verdict on every run and fail the build when code breaks them. Generators write the repeatable code, and your agent writes the rest. Evaluators and generators are both schematics.',
+		getStarted: 'Get started',
+		firstEvaluator: 'Write your first evaluator',
+		github: 'View on GitHub',
+		termTitle: 'CI · validate',
+		exit: 'exit 6 · the CI job fails',
+		figcaption:
+			'builder validate reports that postInvoice is missing its guard and exits with code 6; the generator it names adds the guard, and the same check then passes.',
+		ciTitle: 'Put your first rule in CI',
+		ciLink: 'From first schematic to CI, step by step',
+		s1Title: 'Install the CLI',
+		s1Before: 'Installs the ',
+		s1Mid: ' command. On Windows, ',
+		s1Link: 'install it with Scoop',
+		s1After: '.',
+		s2Title: 'Write one evaluator',
+		s2Text: 'A TypeScript function that reads your files and returns a finding for each place that breaks the rule.',
+		s2Link: 'Write an evaluator',
+		s3Title: 'Add one step to your pipeline',
+		s3Text: 'Exit code 6 fails the job on an error finding.',
+		copyInstall: 'Copy the install command',
+		copyCi: 'Copy the CI command',
+		okInstall: 'Install command copied.',
+		okCi: 'CI command copied.',
+		fail: 'Copy failed. Select the command and copy it by hand.',
+		proofTitle: 'What we measured',
+		c1Tag: 'experiments.pbuilder.dev · WB04 · supported',
+		c1Unit: 'median tokens per run',
+		c1Text: 'A feature schematic against an agent that copies an existing feature. Opus 5.5, SDK 0.12.0.',
+		c1Link: 'All experiments, failed ones included',
+		c2Tag: '@pbuilder/asvs · ASVS 5.0 level 1',
+		c2Recall: 'recall',
+		c2Precision: 'precision',
+		c2Text: 'The agent skill grading Juice Shop, NodeGoat and DVNA, 3 blind runs each. It measures the skill, not the evaluators.',
+		c2Link: 'Read the evaluation',
+		rolesTitle: 'Two kinds of schematic, and your agent in between',
+		r1Title: 'Evaluators check the code, whoever wrote it',
+		r1Before: 'An evaluator reads your code and returns findings with a rule, a file and a line. It never changes the code, and an error finding makes ',
+		r1After: ' exit with code 6.',
+		r1Links: [
+			['Make AI agents follow your rules', '/guides/agents-follow-architecture-rules/'],
+			['Write an evaluator', '/guides/evaluations/'],
+			['Run checks with builder validate', '/guides/validate/'],
+		],
+		r2Title: 'Generators write the parts that repeat',
+		r2Text: 'The same schematic with the same input writes the same bytes. A run edits a staged copy and writes nothing if it fails.',
+		r2Links: [
+			['Write your first schematic', '/getting-started/your-first-schematic/'],
+			['How a run works', '/concepts/life-of-a-run/'],
+		],
+		r3Title: 'Your agent decides what to build',
+		r3Text: 'Claude Code, Codex or Cursor picks the schematics and their inputs, writes the code specific to the feature, and runs the same checks CI runs. A failed check names the generator that fixes it, with its inputs.',
+		r3Links: [['Use with AI agents', '/guides/ai-agents/']],
+	},
+	es: {
+		title: 'Guardrails deterministas para código escrito con IA',
+		sub: 'Escribe tus reglas de arquitectura y seguridad como evaluadores, comprobaciones que dan el mismo veredicto en cada ejecución y hacen fallar el build cuando el código las incumple. Los generadores escriben el código repetible y tu agente escribe el resto. Evaluadores y generadores son schematics.',
+		getStarted: 'Empezar',
+		firstEvaluator: 'Escribe tu primer evaluador',
+		github: 'Ver en GitHub',
+		termTitle: 'CI · validate',
+		exit: 'exit 6 · el job de CI falla',
+		figcaption:
+			'builder validate informa de que a postInvoice le falta su guard y termina con el código 6; el generador que nombra añade el guard y la misma comprobación pasa.',
+		ciTitle: 'Lleva tu primera regla a CI',
+		ciLink: 'Del primer schematic a CI, paso a paso',
+		s1Title: 'Instala la CLI',
+		s1Before: 'Instala el comando ',
+		s1Mid: '. En Windows, ',
+		s1Link: 'instálala con Scoop',
+		s1After: '.',
+		s2Title: 'Escribe un evaluador',
+		s2Text: 'Una función de TypeScript que lee tus archivos y devuelve un hallazgo por cada lugar que incumple la regla.',
+		s2Link: 'Escribir un evaluador',
+		s3Title: 'Añade un paso a tu pipeline',
+		s3Text: 'El código de salida 6 hace fallar el job cuando hay un hallazgo de severidad error.',
+		copyInstall: 'Copiar el comando de instalación',
+		copyCi: 'Copiar el comando de CI',
+		okInstall: 'Comando de instalación copiado.',
+		okCi: 'Comando de CI copiado.',
+		fail: 'No se pudo copiar. Selecciona el comando y cópialo a mano.',
+		proofTitle: 'Lo que medimos',
+		c1Tag: 'experiments.pbuilder.dev · WB04 · respaldado',
+		c1Unit: 'mediana de tokens por ejecución',
+		c1Text: 'Un schematic de funcionalidad frente a un agente que copia una funcionalidad existente. Opus 5.5, SDK 0.12.0.',
+		c1Link: 'Todos los experimentos, incluidos los fallidos',
+		c2Tag: '@pbuilder/asvs · ASVS 5.0 nivel 1',
+		c2Recall: 'exhaustividad',
+		c2Precision: 'precisión',
+		c2Text: 'La skill de agente evaluando Juice Shop, NodeGoat y DVNA, con 3 ejecuciones ciegas cada uno. Mide la skill, no los evaluadores.',
+		c2Link: 'Leer la evaluación',
+		rolesTitle: 'Dos tipos de schematic, y tu agente entre ambos',
+		r1Title: 'Los evaluadores comprueban el código, lo haya escrito quien lo haya escrito',
+		r1Before: 'Un evaluador lee tu código y devuelve hallazgos con una regla, un archivo y una línea. Nunca modifica el código, y un hallazgo de severidad error hace que ',
+		r1After: ' termine con el código 6.',
+		r1Links: [
+			['Haz que los agentes respeten tus reglas', '/guides/agents-follow-architecture-rules/'],
+			['Escribir un evaluador', '/guides/evaluations/'],
+			['Comprobar el código con builder validate', '/guides/validate/'],
+		],
+		r2Title: 'Los generadores escriben las partes que se repiten',
+		r2Text: 'El mismo schematic con la misma entrada escribe los mismos bytes. Una ejecución modifica una copia preparada y no escribe nada si falla.',
+		r2Links: [
+			['Tu primer schematic', '/getting-started/your-first-schematic/'],
+			['Cómo funciona una ejecución', '/concepts/life-of-a-run/'],
+		],
+		r3Title: 'Tu agente decide qué construir',
+		r3Text: 'Claude Code, Codex o Cursor elige los schematics y sus entradas, escribe el código propio de la funcionalidad y ejecuta las mismas comprobaciones que CI. Una comprobación fallida nombra el generador que la corrige, con sus entradas.',
+		r3Links: [['Usar con agentes de IA', '/guides/ai-agents/']],
+	},
+}[lang];
+
+const accent = (s: string) => `<span class="pb-a">${s}</span>`;
+const codeRoute = `for (const h of handlers.filter((h) =&gt; !h.guarded)) {
+  items.push({
+    rule: ${accent('"route-without-guard"')},
+    severity: ${accent('"error"')},
+    message: ${accent('`${h.name} does not call ${GUARD}() as its first statement`')},
+    path,
+    range: { start: { line: h.line, column: 1 } },
+    fix: { schematic: ${accent('"default:guard-route"')}, inputs: { path, handler: h.name } },
+  });
+}`;
+const codeDiff = `<span class="pb-mute">  import { refund } from "../../../domain/refund";</span>
+<span class="pb-add">+ import { requireUser } from "../guard";</span>
+<span class="pb-mute">  export function postRefund(req: …) {</span>
+<span class="pb-add">+   requireUser(req);</span>
+<span class="pb-mute">    return refund(req.body.order, req.body.amount);
+  }</span>`;
+const codeJson = `{
+  "rule": ${accent('"route-without-guard"')},
+  "severity": ${accent('"error"')},
+  "path": ${accent('"src/infrastructure/http/routes/refunds.route.ts"')},
+  "range": { "start": { "line": 3 } },
+  "fix": {
+    "schematic": ${accent('"default:guard-route"')},
+    "inputs": { "handler": ${accent('"postRefund"')}, "path": ${accent('"src/infrastructure/http/routes/refunds.route.ts"')} }
+  }
+}`;
+
+const roles = [
+	{
+		id: 'r1',
+		title: strings.r1Title,
+		links: strings.r1Links,
+		href: `${demo}/schematics/route-guard/factory.ts`,
+		caption: 'schematics/route-guard/factory.ts',
+		code: codeRoute,
+	},
+	{
+		id: 'r2',
+		title: strings.r2Title,
+		text: strings.r2Text,
+		links: strings.r2Links,
+		href: `${demo}/schematics/guard-route/factory.ts`,
+		caption: 'builder execute default:guard-route --handler=postRefund --path=src/infrastructure/http/routes/refunds.route.ts',
+		code: codeDiff,
+	},
+	{
+		id: 'r3',
+		title: strings.r3Title,
+		text: strings.r3Text,
+		links: strings.r3Links,
+		href: `${demo}/.github/workflows/validate.yml`,
+		caption: 'builder validate --output=json · one finding',
+		code: codeJson,
+	},
+];
+
+const copyIcon =
+	'<svg class="pb-ico-copy" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><svg class="pb-ico-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#47cd89" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+---
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link
+	href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500&display=swap"
+	rel="stylesheet"
+/>
+
+<div class="pb-landing not-content" lang={lang}>
+	<main>
+		<div class="pb-hero-bg">
+			<section class="pb-wrap pb-hero">
+				<div class="pb-hero-copy">
+					<h1>{strings.title}</h1>
+					<p class="pb-sub">{strings.sub}</p>
+					<div class="pb-actions">
+						<a href={`${p}/getting-started/overview/`} class="pb-btn pb-btn-primary">{strings.getStarted}</a>
+						<a href={`${p}/guides/evaluations/`} class="pb-btn pb-btn-ghost">{strings.firstEvaluator}</a>
+					</div>
+					<a class="pb-plain" href="https://github.com/Project-Builder-Schematics/project-builder-sdk">{strings.github}</a>
+				</div>
+
+				<figure class="pb-term">
+					<div class="pb-mono pb-term-bar">
+						<span class="pb-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+						<span>{strings.termTitle}</span>
+					</div>
+					<div class="pb-mono pb-term-body">
+						<div class="pb-block">
+							<div><span class="pb-prompt">$</span> builder validate default:route-guard</div>
+							<div class="pb-finding">
+								<span class="pb-badge pb-badge-bad">error</span>
+								<span class="pb-wrapany">route-without-guard <span class="pb-muted">src/infrastructure/http/routes/invoices.route.ts:5:1 — postInvoice does not call requireUser() as its first statement (fix: default:guard-route) [default:route-guard]</span></span>
+							</div>
+							<div class="pb-wrapany">✗ [CLI] the evaluation reported 1 finding(s) with the severity error</div>
+							<div class="pb-bad">{strings.exit}</div>
+						</div>
+						<div class="pb-block pb-sep">
+							<div class="pb-wrapany"><span class="pb-prompt">$</span> builder execute default:guard-route <span class="pb-muted">--path=src/infrastructure/http/routes/invoices.route.ts --handler=postInvoice</span></div>
+							<div class="pb-dim pb-wrapany">modify  src/infrastructure/http/routes/invoices.route.ts</div>
+							<div class="pb-good">✓ done — 1 modify</div>
+						</div>
+						<div class="pb-block pb-sep">
+							<div><span class="pb-prompt">$</span> builder validate default:route-guard</div>
+							<div class="pb-pass"><span class="pb-badge pb-badge-good">PASS</span><span>passed: 0 finding(s), none with the severity error</span></div>
+						</div>
+					</div>
+					<figcaption class="pb-sr">{strings.figcaption}</figcaption>
+				</figure>
+			</section>
+		</div>
+
+		<section class="pb-wrap pb-section" aria-labelledby="pb-ci">
+			<div class="pb-panel">
+				<div class="pb-panel-head">
+					<h2 id="pb-ci">{strings.ciTitle}</h2>
+					<a class="pb-link" href={`${p}/tutorials/first-schematic-to-ci/`}>{strings.ciLink}</a>
+				</div>
+				<ol class="pb-steps">
+					<li>
+						<div class="pb-step-text">
+							<h3><span class="pb-num">1.</span> {strings.s1Title}</h3>
+							<p>{strings.s1Before}<code class="pb-mono">builder</code>{strings.s1Mid}<a href={`${p}/getting-started/installation/`}>{strings.s1Link}</a>{strings.s1After}</p>
+						</div>
+						<div class="pb-step-action">
+							<div class="pb-cmd">
+								<code class="pb-mono">brew install project-builder-schematics/<wbr />tap/<wbr />pbuilder</code>
+								<button
+									type="button"
+									class="pb-btn pb-btn-ghost pb-copy"
+									data-copy="brew install project-builder-schematics/tap/pbuilder"
+									data-ok={strings.okInstall}
+									data-fail={strings.fail}
+									aria-label={strings.copyInstall}
+									set:html={copyIcon}
+								/>
+							</div>
+							<p class="pb-status" role="status" aria-live="polite"></p>
+						</div>
+					</li>
+					<li>
+						<div class="pb-step-text">
+							<h3><span class="pb-num">2.</span> {strings.s2Title}</h3>
+							<p>{strings.s2Text}</p>
+						</div>
+						<a class="pb-link pb-step-action" href={`${p}/guides/evaluations/`}>{strings.s2Link}</a>
+					</li>
+					<li>
+						<div class="pb-step-text">
+							<h3><span class="pb-num">3.</span> {strings.s3Title}</h3>
+							<p>{strings.s3Text}</p>
+						</div>
+						<div class="pb-step-action">
+							<div class="pb-cmd">
+								<code class="pb-mono">builder validate</code>
+								<button
+									type="button"
+									class="pb-btn pb-btn-ghost pb-copy"
+									data-copy="builder validate"
+									data-ok={strings.okCi}
+									data-fail={strings.fail}
+									aria-label={strings.copyCi}
+									set:html={copyIcon}
+								/>
+							</div>
+							<p class="pb-status" role="status" aria-live="polite"></p>
+						</div>
+					</li>
+				</ol>
+			</div>
+		</section>
+
+		<section class="pb-wrap pb-section pb-proof" aria-labelledby="pb-proof">
+			<h2 id="pb-proof">{strings.proofTitle}</h2>
+			<div class="pb-grid">
+				<a class="pb-card" href="https://experiments.pbuilder.dev/#workbench-04-storefront-microfrontends">
+					<span class="pb-mono pb-tag">{strings.c1Tag}</span>
+					<p class="pb-stat"><span class="pb-big">−61%</span><span class="pb-unit">{strings.c1Unit}</span></p>
+					<p class="pb-card-text">{strings.c1Text}</p>
+					<span class="pb-card-link">{strings.c1Link} <span class="pb-arrow" aria-hidden="true">→</span></span>
+				</a>
+				<a class="pb-card" href="https://github.com/Project-Builder-Schematics/project-builder-asvs/blob/main/eval/RESULTS.md">
+					<span class="pb-mono pb-tag">{strings.c2Tag}</span>
+					<p class="pb-stat pb-stat-two">
+						<span><span class="pb-big">92–100%</span><span class="pb-unit">{strings.c2Recall}</span></span>
+						<span><span class="pb-big">95–97%</span><span class="pb-unit">{strings.c2Precision}</span></span>
+					</p>
+					<p class="pb-card-text">{strings.c2Text}</p>
+					<span class="pb-card-link">{strings.c2Link} <span class="pb-arrow" aria-hidden="true">→</span></span>
+				</a>
+			</div>
+		</section>
+
+		<section class="pb-wrap pb-section pb-roles" aria-labelledby="pb-roles">
+			<h2 id="pb-roles">{strings.rolesTitle}</h2>
+			{
+				roles.map((r) => (
+					<div class="pb-role">
+						<div class="pb-role-text">
+							<h3>{r.title}</h3>
+							{r.id === 'r1' ? (
+								<p>{strings.r1Before}<code class="pb-mono">builder validate</code>{strings.r1After}</p>
+							) : (
+								<p>{r.text}</p>
+							)}
+							<p class="pb-role-links">
+								{r.links.map(([label, href], i) => (
+									<>
+										{i > 0 && <span aria-hidden="true"> · </span>}
+										<a href={`${p}${href}`}>{label}</a>
+									</>
+								))}
+							</p>
+						</div>
+						<figure class="pb-lit pb-code">
+							<figcaption class="pb-mono">
+								<a href={r.href}>{r.caption}</a>
+							</figcaption>
+							<pre class="pb-mono" set:html={r.code} />
+						</figure>
+					</div>
+				))
+			}
+		</section>
+	</main>
+</div>
+
+<style is:global>
+	:root:has(.pb-landing) {
+		color-scheme: dark;
+		--sl-color-bg: #08080a;
+		--sl-color-bg-nav: #08080a;
+		--sl-color-bg-sidebar: #08080a;
+		--sl-color-hairline-shade: rgba(255, 255, 255, 0.08);
+		--sl-color-hairline: rgba(255, 255, 255, 0.1);
+		--sl-color-text: #a1a6b0;
+		--sl-color-text-accent: #d9c8fb;
+		--sl-color-white: #f4f4f6;
+		--sl-color-gray-1: #e6e6ea;
+		--sl-color-gray-2: #c4c7ce;
+		--sl-color-gray-3: #a1a6b0;
+		--sl-color-gray-4: #6f7480;
+		--sl-color-gray-5: #2a2a30;
+		--sl-color-gray-6: #121215;
+		--sl-color-black: #08080a;
+	}
+	html:has(.pb-landing),
+	html:has(.pb-landing) body {
+		overflow-x: clip;
+		background: #08080a;
+	}
+	html:has(.pb-landing) .content-panel,
+	html:has(.pb-landing) .main-pane,
+	html:has(.pb-landing) .sl-container {
+		padding: 0;
+		max-width: none;
+	}
+	html:has(.pb-landing) .sl-markdown-content {
+		margin: 0;
+	}
+
+	.pb-landing {
+		--accent: #7f56d9;
+		--accent-strong: color-mix(in srgb, var(--accent), #fff 35%);
+		--accent-soft: color-mix(in srgb, var(--accent), #fff 70%);
+		position: relative;
+		left: 50%;
+		width: 100vw;
+		margin-left: -50vw;
+		box-sizing: border-box;
+		font-family: Inter, system-ui, sans-serif;
+		font-optical-sizing: auto;
+		font-feature-settings: 'cv01', 'ss03';
+		-webkit-font-smoothing: antialiased;
+		color: #f4f4f6;
+		background:
+			radial-gradient(ellipse 70% 420px at 50% 0%, rgba(255, 255, 255, 0.045), transparent 100%) no-repeat,
+			#08080a;
+		min-height: 100vh;
+		line-height: 1.5;
+	}
+	.pb-landing *,
+	.pb-landing *::before,
+	.pb-landing *::after {
+		box-sizing: border-box;
+	}
+	.pb-landing ::selection {
+		background: var(--accent);
+		color: #fff;
+	}
+	.pb-landing a {
+		color: var(--accent-soft);
+		text-underline-offset: 4px;
+		text-decoration-thickness: 1px;
+	}
+	.pb-landing a:hover {
+		color: #fff;
+	}
+	.pb-landing a:focus-visible,
+	.pb-landing button:focus-visible {
+		outline: 2px solid var(--accent-strong);
+		outline-offset: 3px;
+		border-radius: 8px;
+	}
+	.pb-landing h1,
+	.pb-landing h2,
+	.pb-landing h3,
+	.pb-landing p,
+	.pb-landing ol,
+	.pb-landing figure,
+	.pb-landing pre {
+		margin: 0;
+		padding: 0;
+	}
+	.pb-landing h1,
+	.pb-landing h2,
+	.pb-landing h3 {
+		color: #f4f4f6;
+	}
+	.pb-landing .pb-mono,
+	.pb-landing code {
+		font-family: 'JetBrains Mono', ui-monospace, monospace;
+		font-feature-settings: 'calt' 0;
+	}
+	.pb-landing code {
+		background: none;
+		border: 0;
+		padding: 0;
+		color: #e6e6ea;
+	}
+	.pb-wrap {
+		max-width: 1160px;
+		margin: 0 auto;
+		padding-left: 32px;
+		padding-right: 32px;
+	}
+	.pb-section {
+		padding-bottom: 112px;
+	}
+
+	/* hero */
+	.pb-hero-bg {
+		position: relative;
+		isolation: isolate;
+	}
+	.pb-hero-bg::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -2;
+		pointer-events: none;
+		background-image:
+			linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+			linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+		background-size: 48px 48px;
+		background-position: center top;
+		-webkit-mask-image: radial-gradient(ellipse 42% 60% at 72% 48%, #000 25%, transparent 72%);
+		mask-image: radial-gradient(ellipse 42% 60% at 72% 48%, #000 25%, transparent 72%);
+	}
+	.pb-hero-bg::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+		background-size: 200px 200px;
+		opacity: 0.07;
+	}
+	.pb-hero {
+		padding-top: clamp(56px, 9vw, 120px);
+		padding-bottom: 64px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 48px 64px;
+		align-items: flex-start;
+	}
+	.pb-hero-copy {
+		flex: 5 1 420px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 28px;
+		padding-top: 8px;
+	}
+	.pb-landing h1 {
+		font-size: clamp(40px, 5.4vw, 64px);
+		line-height: 1.02;
+		font-weight: 560;
+		letter-spacing: -0.03em;
+		text-wrap: balance;
+	}
+	.pb-sub {
+		font-size: 18px;
+		line-height: 1.6;
+		color: #a1a6b0;
+		max-width: 32em;
+		text-wrap: pretty;
+	}
+	.pb-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+	.pb-plain {
+		font-size: 14px;
+		align-self: flex-start;
+	}
+	.pb-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		text-decoration: none;
+		font-weight: 500;
+		font-size: 15px;
+		padding: 0 22px;
+		height: 44px;
+		border-radius: 10px;
+		transition:
+			background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+			border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+	}
+	.pb-landing a.pb-btn-primary {
+		background: #ededed;
+		color: #0a0a0c;
+		font-weight: 550;
+	}
+	.pb-landing a.pb-btn-primary:hover {
+		background: #fff;
+		color: #0a0a0c;
+	}
+	.pb-landing .pb-btn-ghost {
+		color: #f4f4f6;
+		background: rgba(255, 255, 255, 0.05);
+		border: 1px solid rgba(255, 255, 255, 0.14);
+	}
+	.pb-landing .pb-btn-ghost:hover {
+		border-color: rgba(255, 255, 255, 0.32);
+		background: rgba(255, 255, 255, 0.04);
+		color: #f4f4f6;
+	}
+
+	/* terminal and lit surfaces */
+	.pb-term,
+	.pb-card,
+	.pb-lit {
+		background:
+			radial-gradient(80% 40% at 50% 0%, rgba(255, 255, 255, 0.045), transparent 70%),
+			#0f0f12;
+		box-shadow:
+			0 0 0 1px rgba(255, 255, 255, 0.08),
+			inset 0 1px 0 rgba(255, 255, 255, 0.04);
+		overflow: hidden;
+		min-width: 0;
+	}
+	.pb-term {
+		flex: 6 1 460px;
+		border-radius: 14px;
+		box-shadow:
+			0 0 0 1px rgba(255, 255, 255, 0.08),
+			inset 0 1px 0 rgba(255, 255, 255, 0.04),
+			0 1px 2px rgba(0, 0, 0, 0.5),
+			0 40px 80px -24px rgba(0, 0, 0, 0.75);
+	}
+	.pb-term-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 12px 16px;
+		border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+		font-size: 12px;
+		color: #8b909a;
+	}
+	.pb-dots {
+		display: flex;
+		gap: 7px;
+	}
+	.pb-dots span {
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: #2a2a30;
+	}
+	.pb-term-body {
+		padding: 26px 28px 28px;
+		font-size: 14px;
+		line-height: 1.7;
+		color: #e6e6ea;
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+	}
+	.pb-block {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.pb-sep {
+		border-top: 1px solid rgba(255, 255, 255, 0.07);
+		padding-top: 18px;
+		gap: 6px;
+	}
+	.pb-prompt {
+		color: var(--accent-strong);
+	}
+	.pb-finding {
+		display: grid;
+		grid-template-columns: 52px minmax(0, 1fr);
+		column-gap: 14px;
+	}
+	.pb-pass {
+		display: flex;
+		gap: 14px;
+		align-items: center;
+	}
+	.pb-badge {
+		align-self: start;
+		flex: none;
+		width: 52px;
+		margin-top: 3px;
+		text-align: center;
+		font-size: 12px;
+		font-weight: 500;
+		letter-spacing: 0.04em;
+		border-radius: 5px;
+		padding: 1px 0;
+	}
+	.pb-pass .pb-badge {
+		margin-top: 0;
+	}
+	.pb-badge-bad {
+		color: #f97066;
+		background: rgba(249, 112, 102, 0.18);
+	}
+	.pb-badge-good {
+		color: #47cd89;
+		background: rgba(71, 205, 137, 0.16);
+	}
+	.pb-muted {
+		color: #8b909a;
+	}
+	.pb-dim {
+		color: #a1a6b0;
+	}
+	.pb-bad {
+		color: #f97066;
+	}
+	.pb-good {
+		color: #47cd89;
+	}
+	.pb-wrapany {
+		overflow-wrap: anywhere;
+	}
+	.pb-sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+	.pb-term {
+		position: relative;
+	}
+
+	/* CI panel */
+	.pb-panel {
+		border-radius: 16px;
+		border: 1px solid rgba(255, 255, 255, 0.09);
+		background: #0e0e11;
+		padding: clamp(24px, 4vw, 44px);
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.pb-panel-head {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 32px;
+		align-items: baseline;
+		justify-content: space-between;
+	}
+	.pb-landing h2 {
+		font-size: clamp(30px, 3.6vw, 40px);
+		line-height: 1.12;
+		font-weight: 600;
+		letter-spacing: -0.03em;
+		text-wrap: balance;
+		border: 0;
+	}
+	.pb-link {
+		font-size: 14px;
+		text-decoration: underline;
+	}
+	.pb-steps {
+		list-style: none;
+		width: 100%;
+		max-width: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	:root .pb-landing ol.pb-steps {
+		max-width: none;
+	}
+	:root:has(.pb-landing) .content-panel:has(#_top) {
+		display: none;
+	}
+	.pb-steps li {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 14px 40px;
+		align-items: center;
+		padding: 22px 0;
+		margin: 0;
+	}
+	.pb-steps li + li {
+		border-top: 1px solid rgba(255, 255, 255, 0.07);
+	}
+	.pb-step-text {
+		flex: 1 1 280px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.pb-step-text h3 {
+		font-size: 16px;
+		font-weight: 600;
+	}
+	.pb-num {
+		color: #8b909a;
+		font-weight: 500;
+	}
+	.pb-step-text p {
+		color: #8b909a;
+		font-size: 14px;
+		line-height: 1.55;
+	}
+	.pb-step-text code {
+		font-size: 13px;
+	}
+	.pb-step-text p a {
+		color: var(--accent-soft);
+	}
+	.pb-step-action {
+		flex: 1 1 460px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.pb-cmd {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		background: #08080a;
+		border: 1px solid rgba(255, 255, 255, 0.1);
+		border-radius: 12px;
+		padding: 3px 3px 3px 16px;
+	}
+	.pb-cmd code {
+		flex: 1 1 auto;
+		min-width: 0;
+		font-size: 14px;
+		line-height: 1.5;
+		overflow-wrap: break-word;
+	}
+	.pb-landing .pb-copy {
+		flex: none;
+		width: 44px;
+		padding: 0;
+		border-radius: 9px;
+		cursor: pointer;
+		background: transparent;
+	}
+	.pb-ico-check {
+		display: none;
+	}
+	.pb-copy[data-copied] .pb-ico-copy {
+		display: none;
+	}
+	.pb-copy[data-copied] .pb-ico-check {
+		display: block;
+	}
+	.pb-status {
+		min-height: 20px;
+		font-size: 13px;
+		line-height: 20px;
+		color: #a1a6b0;
+	}
+
+	/* proof cards */
+	.pb-proof {
+		display: flex;
+		flex-direction: column;
+		gap: 28px;
+	}
+	.pb-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+		gap: 20px;
+	}
+	.pb-landing a.pb-card {
+		text-decoration: none;
+		color: inherit;
+		border-radius: 12px;
+		padding: 28px;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		transition: box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+	}
+	.pb-landing a.pb-card:hover {
+		color: inherit;
+		box-shadow:
+			0 0 0 1px rgba(255, 255, 255, 0.18),
+			inset 0 1px 0 rgba(255, 255, 255, 0.05);
+	}
+	.pb-landing a.pb-card:focus-visible {
+		border-radius: 12px;
+	}
+	.pb-tag {
+		font-size: 12px;
+		color: #8b909a;
+	}
+	.pb-stat {
+		line-height: 1;
+	}
+	.pb-stat-two {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px 28px;
+	}
+	.pb-big {
+		font-size: clamp(36px, 4vw, 48px);
+		line-height: 1;
+		font-weight: 560;
+		letter-spacing: -0.03em;
+		color: #f4f4f6;
+	}
+	.pb-unit {
+		font-size: 15px;
+		font-weight: 500;
+		letter-spacing: 0;
+		color: #a1a6b0;
+		margin-left: 6px;
+	}
+	.pb-card-text {
+		color: #a1a6b0;
+		font-size: 14px;
+		line-height: 1.6;
+	}
+	.pb-card-link {
+		margin-top: auto;
+		padding-top: 6px;
+		font-size: 14px;
+		color: var(--accent-soft);
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
+	.pb-arrow {
+		display: inline-block;
+		transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+	}
+	.pb-card:hover .pb-arrow,
+	.pb-card:focus-visible .pb-arrow {
+		transform: translateX(4px);
+	}
+
+	/* roles */
+	.pb-roles h2 {
+		margin-bottom: 8px;
+		max-width: 18em;
+	}
+	.pb-role {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+		gap: 24px 64px;
+		align-items: start;
+		padding: 40px 0;
+	}
+	.pb-role + .pb-role {
+		border-top: 1px solid rgba(255, 255, 255, 0.08);
+	}
+	.pb-role-text {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		max-width: 30em;
+	}
+	.pb-role-text h3 {
+		font-size: 18px;
+		font-weight: 600;
+		letter-spacing: -0.01em;
+	}
+	.pb-role-text p {
+		color: #a1a6b0;
+		font-size: 15px;
+		line-height: 1.65;
+	}
+	.pb-role-text code {
+		font-size: 14px;
+	}
+	.pb-landing .pb-role-links {
+		margin-top: 6px;
+		font-size: 13px;
+		line-height: 1.7;
+		color: #8b909a;
+	}
+	.pb-code {
+		border-radius: 12px;
+		box-shadow:
+			0 0 0 1px rgba(255, 255, 255, 0.08),
+			inset 0 1px 0 rgba(255, 255, 255, 0.04),
+			0 24px 48px -24px rgba(0, 0, 0, 0.7);
+	}
+	.pb-code figcaption {
+		padding: 10px 16px;
+		border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+		font-size: 12px;
+		color: #8b909a;
+		overflow-wrap: anywhere;
+	}
+	.pb-code figcaption a {
+		color: #8b909a;
+	}
+	.pb-code figcaption a:hover {
+		color: #fff;
+	}
+	.pb-code pre {
+		padding: 18px 20px;
+		font-size: 13px;
+		line-height: 1.7;
+		color: #e6e6ea;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		background: none;
+		border: 0;
+	}
+	.pb-a {
+		color: var(--accent-soft);
+	}
+	.pb-mute {
+		color: #8b909a;
+	}
+	.pb-add {
+		display: inline-block;
+		width: 100%;
+		background: rgba(71, 205, 137, 0.08);
+		color: #47cd89;
+	}
+
+	@media (max-width: 520px) {
+		.pb-wrap {
+			padding-left: 20px;
+			padding-right: 20px;
+		}
+		.pb-term-body {
+			padding: 20px 16px;
+			font-size: 13px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.pb-btn,
+		.pb-arrow,
+		.pb-card {
+			transition: none !important;
+		}
+		.pb-card:hover .pb-arrow,
+		.pb-card:focus-visible .pb-arrow {
+			transform: none;
+		}
+	}
+	@media (prefers-contrast: more), (forced-colors: active) {
+		.pb-hero-bg::before,
+		.pb-hero-bg::after {
+			display: none;
+		}
+		.pb-landing .pb-btn-ghost,
+		.pb-cmd,
+		.pb-panel {
+			border-color: currentColor;
+		}
+		.pb-term,
+		.pb-card,
+		.pb-lit {
+			outline: 1px solid currentColor;
+		}
+	}
+</style>
+
+<script>
+	const timers = new WeakMap<HTMLElement, number>();
+	document.addEventListener('click', (event) => {
+		const btn = (event.target as Element).closest<HTMLButtonElement>('.pb-copy');
+		if (!btn) return;
+		const status = btn.closest('.pb-step-action')?.querySelector<HTMLElement>('[role="status"]');
+		const done = (ok: boolean) => {
+			if (ok) btn.setAttribute('data-copied', '');
+			else btn.removeAttribute('data-copied');
+			if (status) status.textContent = (ok ? btn.dataset.ok : btn.dataset.fail) ?? '';
+			clearTimeout(timers.get(btn));
+			timers.set(
+				btn,
+				window.setTimeout(() => {
+					btn.removeAttribute('data-copied');
+					if (status) status.textContent = '';
+				}, 2400),
+			);
+		};
+		if (!navigator.clipboard) return done(false);
+		navigator.clipboard.writeText(btn.dataset.copy ?? '').then(
+			() => done(true),
+			() => done(false),
+		);
+	});
+</script>
