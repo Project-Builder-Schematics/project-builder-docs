@@ -256,8 +256,10 @@ ambos.
 ## Consultar un archivo Go
 
 El dialecto Go responde con queries las preguntas habituales sobre un archivo, así que una
-evaluación no necesita un parser propio. `calls`, `getImports` y `getDeclarations` devuelven datos
-simples y dejan el archivo como está. Esta evaluación falla cuando un archivo llama a `md5.New`:
+evaluación no necesita un parser propio. `calls`, `getAssignments`, `getImports` y `getDeclarations` devuelven
+datos simples y dejan el archivo como está. Esta evaluación falla cuando un archivo llama a
+`md5.New`. Compara `qualified ?? callee`, así que también encuentra una llamada hecha a través de
+un alias de import:
 
 ```ts title="schematics/no-md5/factory.ts"
 import * as go from "@pbuilder/sdk/go";
@@ -268,10 +270,11 @@ const FILES = ["internal/hash/hash.go", "internal/auth/token.go"];
 export default async (input: Input): Promise<Result> => {
   const items: Result["items"] = [];
   for (const path of FILES) {
-    for (const call of await go.find(path).calls("md5.New")) {
+    for (const call of await go.find(path).calls()) {
+      if ((call.qualified ?? call.callee) !== "crypto/md5.New") continue;
       items.push({
         rule: "no-md5",
-        message: "md5.New is not allowed",
+        message: "crypto/md5.New is not allowed",
         severity: "error",
         path,
         range: { start: { line: call.line, column: call.column } },
