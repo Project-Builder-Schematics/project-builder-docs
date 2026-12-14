@@ -1,5 +1,6 @@
 ---
 import leo from '../assets/leo-hero.webp';
+import leoPeek from '../assets/leo-happy-peek.webp';
 
 interface Props {
 	lang: 'en' | 'es';
@@ -214,6 +215,8 @@ const copyIcon =
 					<a class="pb-plain" href="https://github.com/Project-Builder-Schematics/project-builder-sdk">{strings.github}</a>
 				</div>
 
+				<div class="pb-term-wrap">
+				<img class="pb-term-leo" src={leoPeek.src} alt="" width="72" height="68" decoding="async" />
 				<figure class="pb-term">
 					<div class="pb-mono pb-term-bar">
 						<span class="pb-dots" aria-hidden="true"><span></span><span></span><span></span></span>
@@ -244,6 +247,7 @@ const copyIcon =
 					</div>
 					<figcaption class="pb-sr">{strings.figcaption}</figcaption>
 				</figure>
+				</div>
 				<script is:inline>
 					if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.currentScript.previousElementSibling.classList.add('pb-play');
 				</script>
@@ -726,8 +730,21 @@ const copyIcon =
 		overflow: hidden;
 		min-width: 0;
 	}
-	.pb-term {
+	.pb-term-wrap {
 		flex: 6 1 460px;
+		min-width: 0;
+		position: relative;
+	}
+	.pb-term-leo {
+		position: absolute;
+		top: -56px;
+		right: 36px;
+		width: 72px;
+		height: auto;
+		transform: translate3d(0, 64px, 0);
+	}
+	.pb-term {
+		z-index: 1;
 		border-radius: 14px;
 		box-shadow:
 			0 0 0 1px rgba(255, 255, 255, 0.08),
@@ -828,7 +845,7 @@ const copyIcon =
 	@keyframes pb-line-in {
 		from {
 			opacity: 0;
-			transform: translateY(4px);
+			transform: translate3d(0, 6px, 0);
 		}
 	}
 	@keyframes pb-sep-in {
@@ -837,43 +854,63 @@ const copyIcon =
 		}
 	}
 	.pb-play .pb-block > * {
-		animation: pb-line-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+		animation: pb-line-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+		will-change: opacity, transform;
 	}
 	.pb-play .pb-sep {
-		animation: pb-sep-in 0.35s ease-out both;
+		animation: pb-sep-in 0.6s ease-out both;
 	}
 	.pb-play .pb-block:nth-child(1) > :nth-child(1) {
-		animation-delay: 100ms;
+		animation-delay: 200ms;
 	}
 	.pb-play .pb-block:nth-child(1) > :nth-child(2) {
 		animation-delay: 600ms;
 	}
 	.pb-play .pb-block:nth-child(1) > :nth-child(3) {
-		animation-delay: 800ms;
+		animation-delay: 900ms;
 	}
 	.pb-play .pb-block:nth-child(1) > :nth-child(4) {
-		animation-delay: 1100ms;
+		animation-delay: 1200ms;
 	}
 	.pb-play .pb-block:nth-child(2) {
-		animation-delay: 1450ms;
+		animation-delay: 1600ms;
 	}
 	.pb-play .pb-block:nth-child(2) > :nth-child(1) {
-		animation-delay: 1550ms;
+		animation-delay: 1650ms;
 	}
 	.pb-play .pb-block:nth-child(2) > :nth-child(2) {
-		animation-delay: 2000ms;
+		animation-delay: 2050ms;
 	}
 	.pb-play .pb-block:nth-child(2) > :nth-child(3) {
-		animation-delay: 2250ms;
+		animation-delay: 2350ms;
 	}
 	.pb-play .pb-block:nth-child(3) {
-		animation-delay: 2650ms;
+		animation-delay: 2850ms;
 	}
 	.pb-play .pb-block:nth-child(3) > :nth-child(1) {
-		animation-delay: 2750ms;
+		animation-delay: 2900ms;
 	}
 	.pb-play .pb-block:nth-child(3) > :nth-child(2) {
-		animation-delay: 3250ms;
+		animation-delay: 3300ms;
+	}
+	@keyframes pb-leo-peek {
+		0%,
+		100% {
+			transform: translate3d(0, 64px, 0);
+		}
+		18% {
+			transform: translate3d(0, -4px, 0);
+		}
+		24%,
+		76% {
+			transform: none;
+		}
+		82% {
+			transform: translate3d(0, -4px, 0);
+		}
+	}
+	.pb-play .pb-term-leo {
+		animation: pb-leo-peek 3.4s ease-in-out 3.7s both;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.pb-play .pb-block > *,
