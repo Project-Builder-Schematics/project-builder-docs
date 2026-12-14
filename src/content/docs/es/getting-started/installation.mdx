@@ -81,7 +81,7 @@ npx @pbuilder/cli --version
 
 El comando que instala es `builder`. Ejecuta `builder --version` para comprobar que funciona.
 El número de versión de npm coincide con el de los releases de Homebrew y Scoop, así que
-`@pbuilder/cli@0.58.5` es la CLI v0.58.5.
+`@pbuilder/cli@X.Y.Z` es la CLI vX.Y.Z.
 
 El paquete raíz es un shim pequeño de Node (`bin/builder.js`) con seis dependencias
 opcionales, una por plataforma: `@pbuilder/cli-darwin-arm64`, `-darwin-x64`,
@@ -107,7 +107,7 @@ importar el método de instalación. Consulta [macOS / Linux](#macos--linux) par
 
 <Aside type="caution" title="Actualizar desde 1.x">
 Las versiones 1.x de `@pbuilder/cli` son una CLI heredada, anterior al rediseño, y están
-obsoletas (deprecated). Si tienes una instalada, `npm update` no te lleva a la 0.58.5, porque
+obsoletas (deprecated). Si tienes una instalada, `npm update` no te lleva al release actual, porque
 semver considera que 1.9.4 es más reciente. Ejecuta `npm i -g @pbuilder/cli@latest`.
 </Aside>
 
