@@ -1,0 +1,786 @@
+---
+title: Dialecto PHP
+description: Lee y edita archivos .php con @pbuilder/sdk/php. Consulta llamadas, sentencias use y tipos en un evaluador, y agrega sentencias use, padres, interfaces, miembros y parámetros promovidos de constructor en un generador.
+sidebar:
+  order: 13
+---
+
+`@pbuilder/sdk/php` lee y edita archivos `.php` a partir de su árbol sintáctico. Tiene dos mitades.
+
+- Tres **consultas**, `calls`, `getUses` y `getTypes`, devuelven datos planos sobre un archivo y
+  nunca lo modifican. Sirven para una [evaluación](/es/guides/evaluations/) que revisa cómo está
+  escrito un código PHP: qué funciones llama un archivo, qué clases importa, qué atributos
+  protegen una acción de un controlador.
+- Cinco **ops**, `addUse`, `addBaseType`, `addInterface`, `addMember` y
+  `addConstructorParameter`, modifican un archivo. Sirven para un generador que crea una clase: un
+  adaptador que implementa una interfaz, recibe sus dependencias en el constructor e importa los
+  namespaces que necesita. Todas las ops se encadenan sobre un handle y el archivo se escribe una
+  sola vez; ver [Dialectos](/es/concepts/dialects/#cómo-funciona-un-handle-de-dialecto) para cómo
+  funciona un handle.
+
+```php title="src/Infra/SqlOrders.php (antes)"
+<?php
+
+namespace Shop\Infra;
+
+class SqlOrders
+{
+}
+```
+
+```ts title="factory.ts"
+import * as php from "@pbuilder/sdk/php";
+
+export const run = async () => {
+  await php
+    .find("src/Infra/SqlOrders.php")
+    .addInterface("SqlOrders", "OrderStore", { from: "Shop\\Ports" })
+    .addConstructorParameter("SqlOrders", "db", "PDO");
+};
+```
+
+```php title="src/Infra/SqlOrders.php (después)"
+<?php
+
+namespace Shop\Infra;
+
+use Shop\Ports\OrderStore;
+
+class SqlOrders implements OrderStore
+{
+    public function __construct(private readonly PDO $db)
+    {
+    }
+}
+```
+
+Toda op es idempotente: si ejecutas la misma factory otra vez, el archivo no cambia.
+
+## Archivos
+
+- **`find(path)` acepta solo `.php`.** El nombre del archivo debe terminar en `.php` después de
+  una raíz no vacía. Cualquier otra ruta, incluidos `.phtml` e `.inc`, lanza un error síncrono con
+  el prefijo `dialect operation failed: `, antes de que corra cualquier op.
+  `glob(pattern, { ignore })` devuelve un handle por cada archivo que coincide y deja afuera, sin
+  error, los archivos de otras extensiones.
+- **El dialecto lee un archivo como lo ejecuta PHP.** El texto fuera de las etiquetas
+  `<?php ... ?>` es salida, así que una plantilla que mezcla HTML y PHP es válida, y también lo es
+  un archivo de clase que cierra su última etiqueta y termina con HTML. Un archivo sin etiqueta de
+  apertura también es válido, pero PHP lo trata entero como texto, así que las consultas no
+  encuentran nada en él y las ops no encuentran ningún tipo.
+- **Un archivo que la gramática no puede analizar hace fallar la factory** con
+  `could not parse "<path>"`, y el archivo queda como está. Una llave sin cerrar o un `;` faltante
+  son ejemplos.
+
+```php title="a.php"
+<?php
+class A {
+```
+
+```text title="error"
+dialect operation failed: could not parse "a.php"
+```
+
+### Lo que la verificación de sintaxis no detecta
+
+La gramática es más permisiva que el parser de PHP, así que la verificación detecta estructura
+rota y nada más. Un archivo que PHP rechaza puede analizarse igual aquí: una clase con dos padres,
+`abstract final`, un parámetro promovido fuera de un constructor, o un parámetro después de uno
+variádico. Tampoco hace fallar un error que PHP encuentra recién al ejecutar el código, como una
+clase desconocida o un método inexistente, porque el dialecto ve solo su archivo y nunca ejecuta
+PHP. Ejecuta `php -l` en CI cuando necesites el veredicto de PHP.
+
+### Dos formas que la gramática rechaza
+
+La gramática rechaza dos formas de `use` agrupado que PHP acepta, y un archivo que contiene
+cualquiera de las dos hace fallar la factory con `could not parse`:
+
+```php
+use \App\{User, Order};   // grupo que empieza con una barra invertida
+use App\{User, Order,};   // coma final dentro del grupo
+```
+
+Escribe el grupo sin ellas, por ejemplo `use App\{User, Order};`.
+
+### Por qué la gramática `php`
+
+tree-sitter-php incluye dos gramáticas. `php` lee un archivo como lo hace PHP, con HTML fuera de
+las etiquetas. `php_only` lee código que no tiene etiquetas, como un editor lee un fragmento
+incrustado en otro lenguaje. Un archivo `.php` real empieza con `<?php` y puede terminar con `?>`
+y HTML, lo que `php_only` informa como error de sintaxis. El dialecto usa `php` para no rechazar
+nunca un archivo que PHP ejecuta. El parser es
+[tree-sitter-php](https://github.com/tree-sitter/tree-sitter-php) 0.24.2, compilado a WebAssembly
+y ejecutado por `web-tree-sitter`, así que el SDK no incluye ningún binario nativo.
+
+## Argumentos
+
+Las ops validan cada nombre que escriben antes de mirar el archivo, así que un valor inválido se
+rechaza incluso donde la op dejaría el archivo como está.
+
+- **Un nombre de parámetro o un alias** cumple `^[A-Za-z_][A-Za-z0-9_]*$` y se escribe sin `$`.
+  Un alias no es una palabra reservada de PHP, y un parámetro no se llama `this`.
+- **Un nombre de clase, función o constante** es una serie de esos nombres unidos por `\`, con
+  un `\` inicial opcional, cuya última parte no es una palabra reservada. Las palabras reservadas
+  se comparan sin distinguir mayúsculas, así que `App\Class` se rechaza.
+- **Un namespace** es una serie de esos nombres unidos por `\`.
+- **Un tipo** se analiza como exactamente un tipo de PHP: un nombre, un tipo nulable como `?int`,
+  una unión, una intersección o una unión de intersecciones.
+- **El código fuente de `addMember`** debe analizarse como exactamente una declaración de miembro.
+  Se escribe tal cual y se confía en él como código de la factory.
+
+```ts
+await php.find("a.php").addUse("App\\Class");
+```
+
+```text title="error"
+dialect operation failed: addUse — `name` "App\\Class" is a name whose last part is a reserved word of PHP
+```
+
+## Destinos
+
+`typeName` nombra la única clase, interfaz, trait o enum de ese nombre declarada en el nivel
+superior del archivo o dentro de un namespace, escrito como sentencia o como bloque. Los nombres
+se comparan sin distinguir mayúsculas, como PHP compara nombres de clase. La op se rechaza, y el
+archivo queda como está, cuando:
+
+- no hay ningún tipo declarado con ese nombre;
+- coinciden dos declaraciones, como una clase en cada uno de dos namespaces;
+- la única coincidencia está declarada dentro de una función o un `if`. Esas no son destinos.
+
+```text title="error, addMember sobre un tipo inexistente"
+dialect operation failed: addMember("A") — no class, interface, trait or enum named `A` is declared at the top level or in a namespace
+```
+
+## `addUse(name, { function?, const?, alias? })`
+
+Escribe `use name;` sin `\` inicial. `function: true` escribe `use function`, `const: true`
+escribe `use const`, y `alias` escribe `use name as alias;`. Cada fila parte del mismo archivo y
+hace una sola llamada:
+
+```php title="a.php (antes)"
+<?php
+
+namespace Shop;
+
+class Orders {}
+```
+
+| Llamada | Sentencia escrita |
+|---|---|
+| `addUse("Psr\\Log\\LoggerInterface")` | `use Psr\Log\LoggerInterface;` |
+| `addUse("Shop\\Support\\route", { function: true })` | `use function Shop\Support\route;` |
+| `addUse("Shop\\Support\\VERSION", { const: true })` | `use const Shop\Support\VERSION;` |
+| `addUse("Psr\\Clock\\ClockInterface", { alias: "Clock" })` | `use Psr\Clock\ClockInterface as Clock;` |
+
+Ubicación:
+
+- La sentencia va después de la última sentencia `use` del archivo.
+- Cuando el archivo no tiene ninguna, va después de la sentencia `namespace`, o como primera
+  sentencia de un namespace en bloque, con una línea en blanco alrededor.
+- Un archivo sin namespace la recibe después de las sentencias `declare`, o si no después de la
+  etiqueta de apertura, con una línea en blanco alrededor.
+
+```ts title="factory.ts"
+await php.find("a.php").addUse("Psr\\Log\\LoggerInterface");
+```
+
+```php title="a.php (después)"
+<?php
+
+namespace Shop;
+
+use Psr\Log\LoggerInterface;
+
+class Orders {}
+```
+
+Un nombre que el archivo ya importa con el mismo tipo y alias deja el archivo como está, ya sea
+en su propia sentencia, en una lista o en un grupo como `use Psr\{Clock, Log};`. Los nombres de
+clase y de función se comparan sin distinguir mayúsculas, y los de constante exactamente, como los
+resuelve PHP.
+
+La op se rechaza, y el archivo queda como está, en dos casos:
+
+- Un nombre corto, el alias o si no la última parte del nombre, que el archivo ya importa para
+  otro nombre. PHP rechaza un archivo así.
+- Un archivo que declara varios namespaces, porque la op no puede saber cuál importa el nombre.
+  Edítalo con [`.modify()`](#ediciones-a-medida-con-modify).
+
+```text title="error, el archivo ya tiene use Legacy\Clock;"
+dialect operation failed: addUse("Psr\\Clock") — the short name `Clock` already imports "Legacy\\Clock", and PHP refuses a second import of it
+```
+
+## `addBaseType(typeName, base, { from? })`
+
+Escribe `extends base` después del nombre de una clase que no tiene padre, antes de cualquier
+cláusula `implements`. En una interfaz agrega `base` a la lista `extends`, y crea la lista cuando
+no hay ninguna. Cada fila llama a `addBaseType("A", "Base")` sobre la declaración indicada:
+
+| Declaración antes | Declaración después |
+|---|---|
+| `class A {}` | `class A extends Base {}` |
+| `class A implements I {}` | `class A extends Base implements I {}` |
+| `class A extends \Base {}` | `class A extends \Base {}` (sin cambios) |
+| `interface A extends I {}` | `interface A extends I, Base {}` |
+
+Los nombres se comparan sin distinguir mayúsculas y sin contar un `\` inicial, así que un padre ya
+presente deja el archivo como está. La op rechaza una clase que ya extiende otra clase, porque una
+clase de PHP tiene un solo padre, y rechaza un trait o un enum:
+
+```text title="error, sobre class A extends B {}"
+dialect operation failed: addBaseType("A") — `A` already extends `B`, and a PHP class has one parent
+```
+
+## `addInterface(typeName, interface, { from? })`
+
+Agrega `interface` a la lista `implements` de una clase o un enum, y crea la lista cuando no hay
+ninguna: después del padre de una clase y después del tipo de respaldo de un enum. Cada fila llama
+a `addInterface("A", "I")`:
+
+| Declaración antes | Declaración después |
+|---|---|
+| `class A {}` | `class A implements I {}` |
+| `class A extends B implements J {}` | `class A extends B implements J, I {}` |
+| `enum A: string {}` | `enum A: string implements I {}` |
+| `class A implements J, i {}` | `class A implements J, i {}` (sin cambios) |
+
+Una interfaz que ya está en la lista, comparada sin distinguir mayúsculas y sin contar un `\`
+inicial, deja el archivo como está, y la lista nunca se reordena. La op rechaza una interfaz o un
+trait: una interfaz recibe sus padres con `addBaseType`.
+
+## `addMember(typeName, source)`
+
+Escribe `source` después del último miembro del tipo. `source` debe analizarse como exactamente un
+miembro: una constante, una propiedad, un método, un `use` de trait o un case de enum. Una
+declaración de varias propiedades, como `public $a, $b;`, es un solo miembro; dos declaraciones no
+lo son. El código se escribe tal cual y se confía en él como código de la factory. La op solo
+verifica que se analice como exactamente un miembro.
+
+```php title="Orders.php (antes)"
+<?php
+
+class Orders
+{
+    public int $x = 0;
+}
+```
+
+```ts title="factory.ts"
+await php
+  .find("Orders.php")
+  .addMember("Orders", "public function total(): int\n{\n    return $this->x;\n}");
+```
+
+```php title="Orders.php (después)"
+<?php
+
+class Orders
+{
+    public int $x = 0;
+
+    public function total(): int
+    {
+        return $this->x;
+    }
+}
+```
+
+El miembro nuevo se separa del último como se separan los dos últimos miembros, con una línea en
+blanco o sin ella. Cuando el tipo tiene un solo miembro, uno que entra en una línea va en la
+línea siguiente, y uno más largo, como `total` arriba, va después de una línea en blanco.
+`addMember("Orders", "public int $y = 0;")` sobre el mismo archivo da:
+
+```php
+class Orders
+{
+    public int $x = 0;
+    public int $y = 0;
+}
+```
+
+Un miembro con el mismo texto, ignorando los espacios, deja el archivo como está: sobre este
+archivo, `addMember("Orders", "public  int $x  = 0;")` no cambia nada. Un miembro distinto nunca
+se reemplaza. La op rechaza un `source` de dos declaraciones, como
+`"public int $a = 0; public int $b = 0;"`:
+
+```text title="error"
+dialect operation failed: addMember — `source` must be exactly one member declaration (a constant, a property, a method, a trait `use` or an enum case)
+```
+
+## `addConstructorParameter(typeName, name, type, { from?, visibility?, readonly? })`
+
+Agrega `private readonly type $name`, una propiedad promovida de constructor, a los parámetros del
+`__construct` de una clase. `visibility` escribe `public` o `protected` en lugar de `private`, y
+`readonly: false` omite `readonly`. Cada fila llama a
+`addConstructorParameter("A", "db", "PDO")`:
+
+| Declaración antes | Declaración después |
+|---|---|
+| `__construct(private readonly Clock $clock)` | `__construct(private readonly Clock $clock, private readonly PDO $db)` |
+| `__construct(private readonly PDO $db)` | sin cambios |
+
+Con `{ visibility: "public", readonly: false }`, la misma llamada sobre una clase sin constructor
+escribe `public function __construct(public PDO $db)`.
+
+Una clase sin constructor recibe uno con el cuerpo vacío, antes de su primer método, o después de
+su último miembro cuando no tiene métodos:
+
+```php title="A.php (antes)"
+<?php
+class A
+{
+    public function run(): void {}
+}
+```
+
+```php title="A.php (después)"
+<?php
+class A
+{
+    public function __construct(private readonly PDO $db)
+    {
+    }
+
+    public function run(): void {}
+}
+```
+
+Una lista escrita con un parámetro por línea recibe el parámetro nuevo en su propia línea con la
+misma sangría, y conserva la coma final cuando la lista la tiene:
+
+```php title="A.php (antes)"
+<?php
+class A
+{
+    public function __construct(
+        private readonly Clock $clock,
+    ) {
+    }
+}
+```
+
+```php title="A.php (después)"
+<?php
+class A
+{
+    public function __construct(
+        private readonly Clock $clock,
+        private readonly PDO $db,
+    ) {
+    }
+}
+```
+
+Un parámetro de ese nombre escrito como lo escribiría la op deja el archivo como está. La op
+rechaza, y el archivo queda como está, en estos casos:
+
+- un parámetro de ese nombre escrito de otra manera, como `PDO $db` sin `private readonly`;
+- una lista que termina con un parámetro variádico, porque nada puede seguirlo;
+- una interfaz, un trait o un enum. Edítalos con [`.modify()`](#ediciones-a-medida-con-modify).
+
+```text title="error, ya existe __construct(PDO $db)"
+dialect operation failed: addConstructorParameter("A") — the constructor already declares `$db` as `PDO $db`
+```
+
+El nombre del parámetro se escribe sin `$`: `"$db"` se rechaza.
+
+## Importar con `from`
+
+`addBaseType`, `addInterface` y `addConstructorParameter` aceptan `from`, el namespace que declara
+el tipo. La op entonces escribe `use from\Type;` con las reglas de
+[`addUse`](#addusename--function-const-alias-), en la misma edición. Cada fila llama a
+`addInterface("Orders", "OrderStore", { from })` sobre una clase `Orders` en el namespace
+`Shop\Infra`:
+
+| `from` | `use` agregado |
+|---|---|
+| `"Shop\\Ports"` | `use Shop\Ports\OrderStore;` |
+| `"Shop"` | `use Shop\OrderStore;`, porque PHP no hace visibles los tipos de un namespace que lo contiene |
+| `"Shop\\Infra"` | ninguno, es el namespace del archivo |
+
+No se agrega ninguna sentencia cuando el archivo ya importa ese nombre. Con `from`, el tipo debe
+ser un único nombre de clase sin calificar: `App\Clock`, `int` y `?Clock` se rechazan. Si el
+archivo ya importa otra clase con el mismo nombre corto, la op se rechaza:
+
+```text title="error, el archivo ya tiene use Legacy\OrderStore;"
+dialect operation failed: addInterface("Shop\\Ports\\OrderStore") — the short name `OrderStore` already imports "Legacy\\OrderStore", and PHP refuses a second import of it
+```
+
+Sin `from`, no se importa nada y el tipo se escribe tal cual. El dialecto nunca verifica que el
+tipo exista.
+
+## Preservación del formato
+
+Una op cambia solo los bytes que debe, y un archivo que ninguna op tocó queda idéntico byte a byte.
+
+- Las líneas insertadas toman el fin de línea del archivo. Se conservan la marca de orden de
+  bytes UTF-8 y el salto de línea final.
+- Un miembro o sentencia nuevo se sangra una unidad más que la declaración que lo contiene. La
+  unidad es la sangría que el archivo ya usa para los miembros, y cuatro espacios cuando no usa
+  ninguna. El dialecto nunca lee `.editorconfig`.
+- Cada línea de un `source` de varias líneas conserva su sangría relativa a la primera.
+- Un cuerpo escrito en una línea, como `{}`, se divide cuando entra un miembro. La llave de
+  apertura queda donde está y la de cierre va en su propia línea.
+
+Un archivo sangrado con dos espacios recibe un miembro de dos espacios:
+
+```php title="a.php (antes)"
+<?php
+
+namespace Shop;
+
+class A
+{
+  public int $x = 0;
+}
+```
+
+```ts title="factory.ts"
+await php.find("a.php").addMember("A", "public int $y = 0;");
+```
+
+```php title="a.php (después)"
+<?php
+
+namespace Shop;
+
+class A
+{
+  public int $x = 0;
+  public int $y = 0;
+}
+```
+
+Y un cuerpo de una línea se divide:
+
+```ts
+// a.php antes: final class A {}
+await php.find("a.php").addMember("A", "public int $x = 0;");
+// -> final class A {
+// ->     public int $x = 0;
+// -> }
+```
+
+## Consultas
+
+Una consulta se resuelve en datos planos y deja el archivo como está. Nunca emite una directiva.
+El resultado se serializa a JSON, nunca es un nodo del AST. Cada entrada que apunta al archivo
+lleva `line` y `column`, contadas desde 1, y las entradas vienen en el orden en que las encuentra
+un recorrido del archivo, así que una expresión que contiene a otras viene antes que ellas. Una
+consulta sin coincidencias devuelve `[]` y nunca falla porque lo que busca no esté. Para el
+mecanismo general, ver [Evaluaciones](/es/guides/evaluations/).
+
+### Valores leídos
+
+Una consulta informa cada valor PHP que encuentra como `{ text, constant }`:
+
+- `text` es el texto fuente tal como está escrito.
+- `constant` indica si el valor se resuelve, dentro de su archivo, a literales que ninguna
+  petición puede influir.
+- `value` está presente cuando el valor se resuelve a una cadena entre comillas o a un literal
+  numérico, y contiene ese literal: la cadena decodificada, o el número.
+- `name` está presente en un argumento con nombre, como `sql: 'NOW()'`.
+
+Un nombre simple se resuelve al inicializador de un `const` del mismo archivo con ese nombre,
+declarado en el nivel superior o en un namespace. `self::NAME` y `static::NAME` se resuelven a la
+constante con ese nombre de la clase, interfaz, trait o enum que los contiene. Cuando un nombre se
+declara dos veces en el mismo lugar, gana la primera declaración. Cualquier otro valor se resuelve
+a sí mismo.
+
+Un valor es constante cuando se resuelve a una cadena entre comillas o a un literal numérico, o a
+una concatenación con `.` cuyos dos lados son constantes. Una cadena entre comillas dobles que
+interpola una variable no es constante. Tampoco lo es una llamada, una variable, una propiedad, un
+argumento con spread como `...$rest`, o un valor que vuelve sobre sí mismo.
+
+```php title="routes.php"
+<?php
+const PREFIX = 'api';
+route(PREFIX . '/users');
+route("/{$section}");
+```
+
+```ts
+await php.find("routes.php").calls("route");
+```
+
+```json title="resultado"
+[
+  { "callee": "route", "line": 3, "column": 1, "args": [{ "text": "PREFIX . '/users'", "constant": true }] },
+  { "callee": "route", "line": 4, "column": 1, "args": [{ "text": "\"/{$section}\"", "constant": false }] }
+]
+```
+
+Límites: un heredoc o un nowdoc nunca se lee como literal, porque su valor depende de la sangría
+de su marcador de cierre, así que no es constante. `parent::NAME` y `OtherClass::NAME` no se
+resuelven, ni tampoco una constante que una clase hereda de una interfaz o de un trait. Una
+constante definida con `define()` no se lee. Un número negativo como `-1` es una expresión, no un
+literal, así que no es constante.
+
+### `calls(callee?)`
+
+Devuelve cada llamada a función, llamada a método (`->` y `?->`), llamada estática (`::`) y
+expresión `new` cuyo callee, tal como está escrito antes de su lista de argumentos, es `callee`:
+`md5`, `$db->query`, `DB::raw` o `PDO`. El callee de un `new` es la clase tal como está escrita, y
+`class` para una clase anónima. Sin argumento devuelve todas.
+
+Devuelve `[{ callee, line, column, args }]`. `args` contiene un valor leído por cada argumento, en
+orden. `line` y `column` ubican el inicio de la expresión. Una llamada escrita dentro de otra es
+una entrada propia.
+
+```php title="users.php"
+<?php
+$hash = md5($password);
+$rows = $db->query("SELECT * FROM users WHERE id = " . $id);
+$raw = DB::raw(sql: 'NOW()');
+$pdo = new PDO('sqlite::memory:');
+```
+
+```ts
+await php.find("users.php").calls();
+```
+
+```json title="resultado"
+[
+  { "callee": "md5", "line": 2, "column": 9, "args": [{ "text": "$password", "constant": false }] },
+  { "callee": "$db->query", "line": 3, "column": 9,
+    "args": [{ "text": "\"SELECT * FROM users WHERE id = \" . $id", "constant": false }] },
+  { "callee": "DB::raw", "line": 4, "column": 8,
+    "args": [{ "name": "sql", "text": "'NOW()'", "constant": true, "value": "NOW()" }] },
+  { "callee": "PDO", "line": 5, "column": 8,
+    "args": [{ "text": "'sqlite::memory:'", "constant": true, "value": "sqlite::memory:" }] }
+]
+```
+
+Límites: el callee se compara por su texto. `md5` no coincide con `\md5`, y `$db->query` no
+coincide con `$this->db->query`. Una llamada a través de una función variable como `$fn()` tiene
+`$fn` como callee.
+
+### `getUses()`
+
+Devuelve `[{ name, kind, namespace, line, column }]`, una entrada por cada nombre que importan las
+sentencias use del archivo, en el nivel superior o en un namespace, más `alias` para un nombre
+importado con alias. Una lista como `use A, B;` y un grupo como `use Psr\{Clock, Log};` dan una
+entrada por nombre, y las entradas de un grupo llevan su prefijo. `name` es el nombre completo,
+sin `\` inicial. `kind` es `class`, `function` o `const`. `namespace` es el namespace al que
+pertenece el código de la sentencia, `""` fuera de cualquier namespace, así que un archivo con
+varios namespaces los distingue.
+
+```php title="a.php"
+<?php
+namespace App\Http;
+
+use App\Services\{Mailer, Clock as SystemClock};
+use function App\Support\route;
+```
+
+```ts
+await php.find("a.php").getUses();
+```
+
+```json title="resultado"
+[
+  { "name": "App\\Services\\Mailer", "kind": "class", "namespace": "App\\Http", "line": 4, "column": 19 },
+  { "name": "App\\Services\\Clock", "alias": "SystemClock", "kind": "class", "namespace": "App\\Http", "line": 4, "column": 27 },
+  { "name": "App\\Support\\route", "kind": "function", "namespace": "App\\Http", "line": 5, "column": 14 }
+]
+```
+
+Límites: un `use` de trait dentro de una clase no es una sentencia use, y `getTypes` lo lista en
+`traits`. El `use` de una closure tampoco se lista.
+
+### `getTypes()`
+
+Devuelve una entrada por cada clase, interfaz, trait y enum declarado en el nivel superior del
+archivo o dentro de un namespace, los tipos que editan las ops. Una clase declarada dentro de una
+función o de un `if` no se lista. Una entrada es
+`{ name, namespace, kind, modifiers, attributes, extends, implements, traits, members, line, column }`:
+
+- `namespace` es el namespace que declara el tipo, `""` fuera de cualquier namespace.
+- `kind` es `class`, `interface`, `trait` o `enum`.
+- `modifiers` lista los modificadores tal como están escritos, como `final`, `abstract` o
+  `readonly`.
+- `attributes` lista el texto de cada atributo dentro de su `#[...]`, como
+  `IsGranted('ROLE_ADMIN')`, una entrada por atributo aunque varios compartan un par de
+  corchetes.
+- `extends` lista el padre de una clase, o los padres de una interfaz.
+- `implements` lista las interfaces de una clase o de un enum.
+- `traits` lista cada trait que usa el tipo, tal como está escrito.
+- `members` lista cada miembro como `{ name, kind, modifiers, attributes, line, column }`, más
+  `type`, el tipo declarado o de retorno, cuando el miembro tiene uno. `kind` es `constant`,
+  `property`, `method` o `case`. Una declaración de varias propiedades o constantes da una
+  entrada por cada una. Un parámetro promovido de constructor también es una propiedad, listada
+  justo después del constructor. El nombre de una propiedad se escribe sin `$`.
+- `line` y `column` ubican el nombre, del tipo y de cada miembro.
+
+```php title="src/Entity/User.php"
+<?php
+namespace App;
+
+#[Entity]
+final class User extends Base implements JsonSerializable
+{
+    use Timestamps;
+
+    public const ROLE = 'user';
+    private ?string $email = null;
+
+    public function __construct(private readonly int $id)
+    {
+    }
+}
+```
+
+```ts
+await php.find("src/Entity/User.php").getTypes();
+```
+
+```json title="resultado"
+[
+  {
+    "name": "User", "namespace": "App", "kind": "class", "modifiers": ["final"],
+    "attributes": ["Entity"], "extends": ["Base"], "implements": ["JsonSerializable"],
+    "traits": ["Timestamps"],
+    "members": [
+      { "name": "ROLE", "kind": "constant", "modifiers": ["public"], "attributes": [], "line": 9, "column": 18 },
+      { "name": "email", "kind": "property", "type": "?string", "modifiers": ["private"], "attributes": [], "line": 10, "column": 21 },
+      { "name": "__construct", "kind": "method", "modifiers": ["public"], "attributes": [], "line": 12, "column": 21 },
+      { "name": "id", "kind": "property", "type": "int", "modifiers": ["private", "readonly"], "attributes": [], "line": 12, "column": 54 }
+    ],
+    "line": 5, "column": 13
+  }
+]
+```
+
+Límites: el tipo de respaldo de un enum, como `string` en `enum Status: string`, no se informa.
+Las sentencias dentro del cuerpo de un método no se listan; usa `calls` o `withTree` para ellas.
+
+### Ejemplo: acciones sin control de acceso
+
+Los atributos son la forma en que Symfony y otros frameworks declaran rutas y control de acceso,
+así que un evaluador puede encontrar una acción de controlador que lleva `#[Route]` pero no
+`#[IsGranted]`, ni en el método ni en la clase:
+
+```php title="src/Controller/UserController.php"
+<?php
+
+namespace App\Controller;
+
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
+
+final class UserController
+{
+    #[Route('/users', methods: ['GET'])]
+    public function list(): array
+    {
+        return [];
+    }
+
+    #[Route('/users/{id}')]
+    #[IsGranted('ROLE_ADMIN')]
+    public function show(int $id): array
+    {
+        return [];
+    }
+
+    #[Route('/health')]
+    public function health(): string
+    {
+        return 'ok';
+    }
+}
+```
+
+```ts
+const [controller] = await php.find("src/Controller/UserController.php").getTypes();
+const unprotected = controller.members.filter(
+  (m) =>
+    m.kind === "method" &&
+    m.attributes.some((a) => a.startsWith("Route(")) &&
+    !m.attributes.some((a) => a.startsWith("IsGranted(")) &&
+    !controller.attributes.some((a) => a.startsWith("IsGranted(")),
+);
+// -> `list` (línea 11) y `health` (línea 24)
+```
+
+`show` lleva `#[IsGranted]`, así que no se informa.
+
+`calls` encuentra hashes débiles de la misma manera. Sobre este archivo:
+
+```php title="hashes.php"
+<?php
+function a($p) {
+    return md5($p);
+}
+$x = md5('static');
+$y = sha1('z');
+```
+
+`php.find("hashes.php").calls("md5")` devuelve dos entradas y deja afuera `sha1`:
+
+```json title="resultado"
+[
+  { "callee": "md5", "line": 3, "column": 12, "args": [{ "text": "$p", "constant": false }] },
+  { "callee": "md5", "line": 5, "column": 6, "args": [{ "text": "'static'", "constant": true, "value": "static" }] }
+]
+```
+
+## Ediciones a medida con `.modify()`
+
+Para lo que las ops y las consultas no cubren, accede directamente al árbol sintáctico.
+
+- `withTree(text, fn)` analiza `text` con el parser del dialecto, ejecuta `fn` sobre el nodo raíz
+  y libera el árbol cuando `fn` retorna o lanza. Haz que `fn` devuelva datos planos, como
+  desplazamientos o cadenas, porque un nodo deja de ser usable una vez liberado el árbol.
+- `isValidPhp(text)` es verdadero cuando la gramática analiza `text` sin errores, con los límites
+  descritos en [Archivos](#lo-que-la-verificación-de-sintaxis-no-detecta).
+- `astLibrary` es `web-tree-sitter` y `language` es la gramática de PHP, para construir un parser
+  propio. Libera cada árbol que construyas con `delete()`.
+
+`.inspect(fn)` entrega a `fn` el `PhpDocument` vivo, cuyo `text` es el archivo sin su marca de
+orden de bytes, y no cambia nada. `.modify(fn)` le entrega el mismo documento para editarlo:
+asigna una cadena nueva a `doc.text`. El dialecto escribe ese texto tal cual y no lo analiza de
+nuevo, así que verifica con `isValidPhp` el texto que armes a mano.
+
+```php title="A.php (antes)"
+<?php
+class A {}
+```
+
+```ts title="factory.ts"
+import * as php from "@pbuilder/sdk/php";
+
+export const run = async () => {
+  await php.find("A.php").modify((doc) => {
+    const at = php.withTree(doc.text, (root) => root.descendantsOfType("class_declaration")[0]!.startIndex);
+    doc.text = doc.text.slice(0, at) + "final " + doc.text.slice(at);
+  });
+};
+```
+
+```php title="A.php (después)"
+<?php
+final class A {}
+```
+
+Leer sin editar funciona de la misma manera:
+
+```ts
+const echoes = await php.find("index.php").inspect((doc) =>
+  php.withTree(doc.text, (root) => root.descendantsOfType("echo_statement").map((node) => node!.text)),
+);
+// sobre "<?php\necho 'hi';\necho 1 + 2;\n" -> ["echo 'hi';", "echo 1 + 2;"]
+```
+
+Las reglas generales para las ediciones personalizadas están en
+[Dialectos](/es/concepts/dialects/#reglas-para-las-ediciones-personalizadas).
+
+## Próximos pasos
+
+- [Evaluaciones](/es/guides/evaluations/#consultar-un-archivo-php): convierte una consulta en un
+  hallazgo.
+- [Librerías AST](/es/reference/ast-libraries/): qué librería y qué versión respalda cada
+  dialecto.
+- La [guía del dialecto PHP](https://github.com/Project-Builder-Schematics/project-builder-sdk/blob/main/docs/guides/php-dialect.md)
+  y la [guía de consultas PHP](https://github.com/Project-Builder-Schematics/project-builder-sdk/blob/main/docs/guides/php-queries.md)
+  del SDK.

@@ -23,7 +23,8 @@ JSON y YAML tienen sus propios dialectos: ver [Dialecto JSON](/es/reference/dial
 Los archivos `.cs` usan el [Dialecto C#](/es/reference/dialects/csharp/), que el
 [Dialecto ASP.NET](/es/reference/dialects/aspnet/) extiende, y los archivos de proyecto de .NET
 usan el [Dialecto MSBuild](/es/reference/dialects/msbuild/). Los archivos `.py` usan el
-[Dialecto Python](/es/reference/dialects/python/).
+[Dialecto Python](/es/reference/dialects/python/). Los archivos `.php` usan el
+[Dialecto PHP](/es/reference/dialects/php/).
 
 ## Cómo funciona un handle de dialecto
 
@@ -80,6 +81,7 @@ edición:
 | Registrar un componente, provider o ruta, o agregar un miembro signal o `inject()` en Angular | El [dialecto Angular](/es/reference/dialects/angular/) |
 | Editar un archivo JSON, YAML o CSS | El dialecto [JSON](/es/reference/dialects/json/), [YAML](/es/reference/dialects/yaml/) o [CSS](/es/reference/dialects/css/) |
 | Agregar una directiva using, un tipo base, un miembro o un parámetro de constructor a un archivo `.cs` | El [dialecto C#](/es/reference/dialects/csharp/) |
+| Agregar una sentencia use, una clase padre, una interfaz, un miembro o un parámetro promovido de constructor a un archivo `.php`, o consultar sus llamadas, sentencias use y tipos | El [dialecto PHP](/es/reference/dialects/php/) |
 | Registrar un servicio en el contenedor de inyección de dependencias de ASP.NET Core | El [dialecto ASP.NET](/es/reference/dialects/aspnet/) |
 | Agregar una referencia de proyecto a un archivo `.csproj`, `.props`, `.targets` o `.slnx` | El [dialecto MSBuild](/es/reference/dialects/msbuild/) |
 | Agregar un import, una clase base o un miembro de clase a un archivo `.py`, o leer sus llamadas, imports y definiciones | El [dialecto Python](/es/reference/dialects/python/) |
@@ -209,6 +211,8 @@ Dos diferencias con una edición de dialecto:
   `.csproj`, `.props`, `.targets` y `.slnx`.
 - [Dialecto Python](/es/reference/dialects/python/): agrega imports, clases base y miembros de clase a
   archivos `.py`, y lee sus llamadas, imports y definiciones.
+- [Dialecto PHP](/es/reference/dialects/php/): agrega sentencias use, padres, interfaces, miembros
+  y parámetros promovidos de constructor a archivos `.php`, y consulta sus llamadas, usos y tipos.
 - [Librerías AST](/es/reference/ast-libraries/): qué librería y versión respaldan a cada
   dialecto, y cómo las expone `astLibrary`.
 - [Publicar y usar un paquete de dialecto](/es/guides/published-dialect/): distribuye un dialecto como
