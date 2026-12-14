@@ -5,15 +5,15 @@ sidebar:
   order: 12
 ---
 
-`@pbuilder/sdk/python` reads and edits `.py` files. Four queries, `calls`, `getAssignments`,
-`getImports` and `getDefinitions`, serve evaluators that check Python code. Five named ops,
+`@pbuilder/sdk/python` reads and edits `.py` files. Five queries, `calls`, `getAssignments`,
+`getDictEntries`, `getImports` and `getDefinitions`, serve evaluators that check Python code. Five named ops,
 `addImport`, `addBaseClass`, `addMember`, `addFunction` and `addParameter`, serve generators that
 write it. The dialect is available from `@pbuilder/sdk` 0.39.0. `getAssignments`, `addFunction` and
 the `kind`, `name`, `receiver` and `qualified` fields of `calls` need `@pbuilder/sdk` 0.43.0 or
 later. `addParameter`, the `kind` field of each argument of `calls`, the `parameters`, `attributes`
 and `nested` fields of `getDefinitions` and the `absoluteModule` field of `getImports` need
 `@pbuilder/sdk` 0.46.0 or later. `.pyi` files need 0.48.0 or later, and the `resolved` field of a
-`calls` argument needs 0.50.0 or later.
+`calls` argument needs 0.50.0 or later. `getDictEntries` needs 0.53.0 or later.
 
 In Python, indentation is syntax. An op writes each new line at the indentation its block already
 uses, and it refuses any edit that would leave the file invalid Python. All ops chain on one handle
@@ -416,7 +416,7 @@ An op changes only the bytes it must, and a file no op touched is byte-identical
 
 ## Queries
 
-Four queries read the file and leave it as it is. Each returns plain data that serializes to
+Five queries read the file and leave it as it is. Each returns plain data that serializes to
 JSON, never an AST node. Every entry that points into the file carries `line` and `column`,
 counted from 1. Entries come in the order a walk of the file meets them, so an enclosing call
 comes before the calls inside it. A query returns `[]` when nothing matches and never fails
@@ -686,6 +686,53 @@ Limits: the query returns no entry for:
   an attribute or subscript among the names and a name written `_`.
 
 A `value` is never resolved through a name, so `x = y` is an `identifier` whatever `y` holds.
+
+### `getDictEntries()`
+
+Every key and value pair of a dict literal, anywhere in the file: at module level, inside a class,
+a function or a block, and also in a decorator, a default value, an argument, a lambda, an element
+of a comprehension and an interpolation of an f-string. A secrets evaluator uses it to see
+`{"password": "..."}` without walking the syntax tree.
+
+It returns `[{ key, value, line, column, container, target? }]`, one entry for each `key: value`
+pair.
+
+- `key` is the read value of the key expression: `{ text, constant }`, plus `value` when the key
+  resolves to a string, bytes or numeric literal.
+- `value` is the read value of the value expression, plus `kind` with the values of `value.kind` in
+  `getAssignments`, classified from the syntax alone. It has no `resolved`.
+- `line` and `column` place the start of the key.
+- `container` is `{ line, column }`, the opening brace of the dict that holds the pair. The pairs of
+  one dict share it.
+- `target` is the source text of the target that receives the dict. It is present only when the
+  dict is the whole right side of an assignment or annotated assignment with one target, and that
+  target is a name, an attribute or a string key. It is left out otherwise, never `null`.
+
+```python
+SETTINGS = {"password": "hunter2", "port": 5432}
+```
+
+```ts
+await python.find("app.py").getDictEntries();
+// -> [{ key: { text: '"password"', constant: true, value: "password" },
+//       value: { text: '"hunter2"', constant: true, value: "hunter2", kind: "string" },
+//       line: 1, column: 13, container: { line: 1, column: 12 }, target: "SETTINGS" },
+//     { key: { text: '"port"', constant: true, value: "port" },
+//       value: { text: "5432", constant: true, value: 5432, kind: "number" },
+//       line: 1, column: 36, container: { line: 1, column: 12 }, target: "SETTINGS" }]
+```
+
+A key can be any expression, and none is skipped: `{1: "n"}`, `{None: 0}`, `{make(): 2}` and
+`{NAME: "x"}` each give an entry. A name that the file assigns once reads as what it holds, so after
+`NAME = "token"` the key `NAME` is constant and its `value` is `token`. A pair whose value is a dict
+gives its own entry first, then the entries of the inner dict, then the next pair of the outer
+dict. A key written twice gives an entry for each. The pairs of an inner dict have no `target`.
+
+A `**spread` gives no entry, and the pairs around it stay. A dict comprehension, a set, an empty
+dict and a `dict(...)` call give no entry either; `calls("dict")` reports the keyword arguments of
+that call by name. `target` is left out for a chained assignment, an assignment to several names,
+`_`, an augmented assignment, and a dict that is an element of a list, a call argument, a returned
+value or a default.
 
 ### `getImports()`
 

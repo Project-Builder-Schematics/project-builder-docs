@@ -5,8 +5,8 @@ sidebar:
   order: 12
 ---
 
-`@pbuilder/sdk/python` lee y edita archivos `.py`. Cuatro queries, `calls`, `getAssignments`,
-`getImports` y `getDefinitions`, sirven a los evaluadores que revisan código Python. Cinco ops con
+`@pbuilder/sdk/python` lee y edita archivos `.py`. Cinco queries, `calls`, `getAssignments`,
+`getDictEntries`, `getImports` y `getDefinitions`, sirven a los evaluadores que revisan código Python. Cinco ops con
 nombre, `addImport`, `addBaseClass`, `addMember`, `addFunction` y `addParameter`, sirven a los
 generadores que lo escriben. El dialecto está disponible desde `@pbuilder/sdk` 0.39.0.
 `getAssignments`, `addFunction` y los campos `kind`, `name`, `receiver` y `qualified` de `calls`
@@ -14,7 +14,7 @@ requieren `@pbuilder/sdk` 0.43.0 o posterior. `addParameter`, el campo `kind` de
 `calls`, los campos `parameters`, `attributes` y `nested` de `getDefinitions` y el campo
 `absoluteModule` de `getImports` requieren `@pbuilder/sdk` 0.46.0 o posterior. Los archivos `.pyi`
 requieren 0.48.0 o posterior, y el campo `resolved` de un argumento de `calls` requiere 0.50.0 o
-posterior.
+posterior. `getDictEntries` requiere 0.53.0 o posterior.
 
 En Python, la indentación es sintaxis. Una op escribe cada línea nueva con la indentación que su
 bloque ya usa, y rechaza cualquier edición que deje el archivo como Python inválido. Todas las ops
@@ -434,7 +434,7 @@ byte.
 
 ## Queries
 
-Cuatro queries leen el archivo y lo dejan como está. Cada una devuelve datos simples que se
+Cinco queries leen el archivo y lo dejan como está. Cada una devuelve datos simples que se
 serializan a JSON, nunca un nodo del AST. Cada entrada que apunta al archivo lleva `line` y
 `column`, contadas desde 1. Las entradas llegan en el orden en que un recorrido del archivo las
 encuentra, así que una llamada envolvente viene antes de las llamadas que contiene. Una query
@@ -708,6 +708,54 @@ Límites: la query no devuelve entrada para:
 
 Un `value` nunca se resuelve a través de un nombre, así que `x = y` es un `identifier` sea cual sea
 el contenido de `y`.
+
+### `getDictEntries()`
+
+Cada par clave y valor de un dict literal, en cualquier lugar del archivo: a nivel de módulo,
+dentro de una clase, una función o un bloque, y también en un decorador, un valor por defecto, un
+argumento, un lambda, un elemento de una comprehension y una interpolación de un f-string. Un
+evaluador de secretos lo usa para ver `{"password": "..."}` sin recorrer el árbol sintáctico.
+
+Devuelve `[{ key, value, line, column, container, target? }]`, una entrada por cada par
+`key: value`.
+
+- `key` es el valor leído de la expresión de la clave: `{ text, constant }`, más `value` cuando la
+  clave se resuelve a un literal de string, bytes o número.
+- `value` es el valor leído de la expresión del valor, más `kind` con los valores de `value.kind` de
+  `getAssignments`, clasificado solo por la sintaxis. No tiene `resolved`.
+- `line` y `column` ubican el comienzo de la clave.
+- `container` es `{ line, column }`, la llave de apertura del dict que contiene el par. Los pares de
+  un mismo dict lo comparten.
+- `target` es el texto del destino que recibe el dict. Aparece solo cuando el dict es todo el lado
+  derecho de una asignación o asignación anotada con un solo destino, y ese destino es un nombre, un
+  atributo o una clave string. Si no, se omite, nunca es `null`.
+
+```python
+SETTINGS = {"password": "hunter2", "port": 5432}
+```
+
+```ts
+await python.find("app.py").getDictEntries();
+// -> [{ key: { text: '"password"', constant: true, value: "password" },
+//       value: { text: '"hunter2"', constant: true, value: "hunter2", kind: "string" },
+//       line: 1, column: 13, container: { line: 1, column: 12 }, target: "SETTINGS" },
+//     { key: { text: '"port"', constant: true, value: "port" },
+//       value: { text: "5432", constant: true, value: 5432, kind: "number" },
+//       line: 1, column: 36, container: { line: 1, column: 12 }, target: "SETTINGS" }]
+```
+
+Una clave puede ser cualquier expresión, y ninguna se saltea: `{1: "n"}`, `{None: 0}`,
+`{make(): 2}` y `{NAME: "x"}` dan una entrada cada una. Un nombre que el archivo asigna una sola vez
+se lee como lo que guarda, así que después de `NAME = "token"` la clave `NAME` es constante y su
+`value` es `token`. Un par cuyo valor es un dict da primero su propia entrada, después las entradas
+del dict interno y después el par siguiente del dict externo. Una clave escrita dos veces da una
+entrada por cada una. Los pares de un dict interno no tienen `target`.
+
+Un `**spread` no da entrada, y los pares que lo rodean se mantienen. Una dict comprehension, un set,
+un dict vacío y una llamada `dict(...)` tampoco dan entradas; `calls("dict")` informa los argumentos
+con nombre de esa llamada. `target` se omite en una asignación encadenada, una asignación a varios
+nombres, `_`, una asignación aumentada y un dict que es elemento de una lista, argumento de una
+llamada, valor de retorno o valor por defecto.
 
 ### `getImports()`
 
