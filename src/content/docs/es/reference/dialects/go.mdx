@@ -31,7 +31,16 @@ export const run = async () => {
   prefijo `dialect operation failed: `, antes de que corra cualquier op.
 - **Un archivo que no es sintaxis Go válida hace fallar la factory** con
   `could not parse "<path>"`, y el archivo queda como está. Lo mismo ocurre con un archivo que
-  tiene contenido pero no tiene cláusula `package`. Un archivo vacío se analiza sin error.
+  tiene contenido pero no tiene cláusula `package`. Un archivo vacío se analiza sin error. La
+  sintaxis Go válida es la que acepta el parser de Go: el chequeo inserta los punto y coma que Go
+  inserta al final de cada línea, así que una llave de apertura en la línea siguiente o una lista
+  de varias líneas sin su coma final hace fallar la factory. También exige una sola cláusula
+  `package`, al principio, todos los imports antes de las demás declaraciones y una llamada
+  después de `go` y `defer`.
+- **Dos formas recientes de Go hacen fallar la factory.** La gramática, tree-sitter-go 0.25.0, es
+  anterior a los métodos con parámetros de tipo, como `func (r *Rand) N[Int intType](n Int) Int`,
+  y a `new` con un valor, como `new(42)`. Un archivo que usa alguna de las dos falla aunque
+  `go build` lo acepte.
 - **Un error de compilación que no es de sintaxis no hace fallar la factory.** Un tipo desconocido
   o un import sin usar pasan: el dialecto ve solo su archivo y no tiene un compilador detrás.
 - **El parser es [tree-sitter-go](https://github.com/tree-sitter/tree-sitter-go)**, compilado a
@@ -465,6 +474,8 @@ está, cuando:
 - el nombre es el de otra clase de tipo, como `type User int`;
 - el struct ya tiene un campo de ese nombre con otro tipo u otro tag, o un campo embebido de ese
   nombre;
+- el struct está escrito en una línea y tiene un comentario, que la op no puede ubicar; se edita
+  con `.modify()`;
 - el nombre del campo, el tipo o el tag no es un argumento válido (ver
   [Argumentos](#argumentos)).
 
@@ -575,8 +586,8 @@ lo tiene, el archivo después de la op tiene el formato que imprime gofmt.
 - Un campo nuevo de struct se alinea como lo alinea gofmt: los nombres, los tipos, los tags y los
   comentarios finales de los campos de una sección de alineación quedan en columnas. La op realinea
   los demás campos de la sección a la que agrega un campo. Una sección es una serie de campos
-  consecutivos que termina con una línea en blanco, una línea de comentario, un campo embebido o un
-  campo escrito en varias líneas.
+  consecutivos que termina con una línea en blanco, una línea de comentario, un campo embebido sin
+  tag ni comentario final, o un campo escrito en varias líneas.
 
 ```go title="config.go (antes)"
 package config

@@ -29,7 +29,13 @@ export const run = async () => {
   `dialect operation failed: ` prefix, before any op runs.
 - **A file that is not valid Go syntax fails the factory** with `could not parse "<path>"`, and
   the file is left as it is. So does a file with content but no package clause. An empty file
-  parses.
+  parses. Valid Go syntax is what the Go parser accepts: the check inserts the semicolons Go
+  inserts at line ends, so an opening brace on the next line or a multi-line list without its
+  trailing comma fails. It also requires one package clause, first, every import before the other
+  declarations, and a call after `go` and `defer`.
+- **Two recent Go forms fail the factory.** The grammar, tree-sitter-go 0.25.0, predates a method
+  with type parameters, such as `func (r *Rand) N[Int intType](n Int) Int`, and `new` given a
+  value, such as `new(42)`. A file that uses either fails even though `go build` accepts it.
 - **A compile error that is not a syntax error does not fail the factory.** An unknown type or an
   unused import passes: the dialect sees only its file and has no compiler behind it.
 - **The parser is [tree-sitter-go](https://github.com/tree-sitter/tree-sitter-go)**, compiled to
@@ -452,6 +458,8 @@ the file as it is. The op rejects, and the file is left as it is, when:
 - the name is that of another kind of type, such as `type User int`;
 - the struct already has a field of that name with another type or tag, or an embedded field of
   that name;
+- the struct is written on one line and holds a comment, which the op cannot place; edit it with
+  `.modify()`;
 - the field name, the type or the tag is not a valid argument (see [Arguments](#arguments)).
 
 ### `addFunction(source)`
@@ -560,7 +568,8 @@ after the op is formatted as gofmt prints it.
 - A new struct field is aligned as gofmt aligns it: the names, the types, the tags and the
   trailing comments of the fields of one alignment section line up in columns. The op realigns the
   other fields of the section it adds a field to. A section is a run of consecutive fields that a
-  blank line, a comment line, an embedded field or a field written over several lines ends.
+  blank line, a comment line, an embedded field with neither a tag nor a trailing comment, or a
+  field written over several lines ends.
 
 ```go title="config.go (before)"
 package config
