@@ -247,6 +247,38 @@ For a question the queries do not answer, `withTree(text, fn)` and `isValidPhp(t
 `@pbuilder/sdk/php` work as the C# ones above, and the
 [PHP dialect reference](/reference/dialects/php/#custom-edits-with-modify) shows both.
 
+## Query a Go file
+
+The Go dialect answers the common questions about a file with queries, so an evaluation needs no
+parser of your own. `calls`, `getImports` and `getDeclarations` return plain data and leave the
+file as it is. This evaluation fails when a file calls `md5.New`:
+
+```ts title="schematics/no-md5/factory.ts"
+import * as go from "@pbuilder/sdk/go";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["internal/hash/hash.go", "internal/auth/token.go"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    for (const call of await go.find(path).calls("md5.New")) {
+      items.push({
+        rule: "no-md5",
+        message: "md5.New is not allowed",
+        severity: "error",
+        path,
+        range: { start: { line: call.line, column: call.column } },
+      });
+    }
+  }
+  return { items };
+};
+```
+
+`calls` also reports conversions such as `[]byte(s)`. The [Go dialect reference](/reference/dialects/go/#queries)
+shows how to filter them out and lists the shape and limits of each query.
+
 ## Files over the read cap
 
 The engine serves at most 8 MiB (8388608 bytes) of one file per read (rule E-41). The cap is per

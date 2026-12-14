@@ -24,7 +24,8 @@ Los archivos `.cs` usan el [Dialecto C#](/es/reference/dialects/csharp/), que el
 [Dialecto ASP.NET](/es/reference/dialects/aspnet/) extiende, y los archivos de proyecto de .NET
 usan el [Dialecto MSBuild](/es/reference/dialects/msbuild/). Los archivos `.py` usan el
 [Dialecto Python](/es/reference/dialects/python/). Los archivos `.php` usan el
-[Dialecto PHP](/es/reference/dialects/php/).
+[Dialecto PHP](/es/reference/dialects/php/). Los archivos `.go` usan el
+[Dialecto Go](/es/reference/dialects/go/).
 
 ## Cómo funciona un handle de dialecto
 
@@ -85,6 +86,7 @@ edición:
 | Registrar un servicio en el contenedor de inyección de dependencias de ASP.NET Core | El [dialecto ASP.NET](/es/reference/dialects/aspnet/) |
 | Agregar una referencia de proyecto a un archivo `.csproj`, `.props`, `.targets` o `.slnx` | El [dialecto MSBuild](/es/reference/dialects/msbuild/) |
 | Agregar un import, una clase base o un miembro de clase a un archivo `.py`, o leer sus llamadas, imports y definiciones | El [dialecto Python](/es/reference/dialects/python/) |
+| Leer las llamadas, los imports y las declaraciones de un archivo `.go`, o agregarle un import, un campo de struct, una función o un método | El [dialecto Go](/es/reference/dialects/go/) |
 | Editar un tipo de archivo que ningún dialecto cubre, como Markdown | [`find` de `@pbuilder/sdk/commons`](#archivos-sin-dialecto) |
 
 El callback recibe **solo el AST**: un `SourceFile` de ts-morph en los dialectos de TypeScript y React,
@@ -213,6 +215,8 @@ Dos diferencias con una edición de dialecto:
   archivos `.py`, y lee sus llamadas, imports y definiciones.
 - [Dialecto PHP](/es/reference/dialects/php/): agrega sentencias use, padres, interfaces, miembros
   y parámetros promovidos de constructor a archivos `.php`, y consulta sus llamadas, usos y tipos.
+- [Dialecto Go](/es/reference/dialects/go/): consulta las llamadas, los imports y las declaraciones
+  de archivos `.go`, y agrega imports, campos de struct, funciones y métodos.
 - [Librerías AST](/es/reference/ast-libraries/): qué librería y versión respaldan a cada
   dialecto, y cómo las expone `astLibrary`.
 - [Publicar y usar un paquete de dialecto](/es/guides/published-dialect/): distribuye un dialecto como

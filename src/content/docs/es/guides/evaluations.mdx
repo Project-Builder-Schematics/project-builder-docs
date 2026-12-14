@@ -253,6 +253,38 @@ Para una pregunta que las consultas no responden, `withTree(text, fn)` e `isVali
 [referencia del dialecto PHP](/es/reference/dialects/php/#ediciones-a-medida-con-modify) muestra
 ambos.
 
+## Consultar un archivo Go
+
+El dialecto Go responde con queries las preguntas habituales sobre un archivo, así que una
+evaluación no necesita un parser propio. `calls`, `getImports` y `getDeclarations` devuelven datos
+simples y dejan el archivo como está. Esta evaluación falla cuando un archivo llama a `md5.New`:
+
+```ts title="schematics/no-md5/factory.ts"
+import * as go from "@pbuilder/sdk/go";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["internal/hash/hash.go", "internal/auth/token.go"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    for (const call of await go.find(path).calls("md5.New")) {
+      items.push({
+        rule: "no-md5",
+        message: "md5.New is not allowed",
+        severity: "error",
+        path,
+        range: { start: { line: call.line, column: call.column } },
+      });
+    }
+  }
+  return { items };
+};
+```
+
+`calls` también informa conversiones como `[]byte(s)`. La [referencia del dialecto Go](/es/reference/dialects/go/#queries)
+muestra cómo filtrarlas y lista la forma y los límites de cada query.
+
 ## Archivos que superan el límite de lectura
 
 El engine sirve como mucho 8 MiB (8388608 bytes) de un archivo por lectura (regla E-41). El límite
