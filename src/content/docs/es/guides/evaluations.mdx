@@ -29,6 +29,7 @@ Un evaluador es un schematic con el rol `evaluation`; el `role` del Manifest dis
   captura falle con su propio código de error, `execute_read_ceiling_exceeded`.
 - `@pbuilder/sdk` 0.25.0 y la CLI `builder` v0.24.0 o posterior para leer la ruta de un handle;
   consulta [Listar los archivos con glob](#listar-los-archivos-con-glob).
+- La CLI `builder` v0.27.0 o posterior para crear una evaluación con `--role evaluation`.
 
 Cada salida de abajo viene de `builder` v0.20.1 y `@pbuilder/sdk` 0.23.0, salvo la sección sobre
 archivos que superan el límite de lectura, que viene de `builder` v0.24.0 y `@pbuilder/sdk`
@@ -37,31 +38,34 @@ archivos que superan el límite de lectura, que viene de `builder` v0.24.0 y `@p
 
 ## Crear el schematic
 
-Créalo como cualquier schematic:
+Créalo con el rol `evaluation`:
 
 ```sh
-builder new schematic no-todo --title "Check for TODOs" --job "find a leftover TODO"
+builder new schematic no-todo --role evaluation
 ```
 
-Desde la CLI v0.21.0, `builder new schematic` crea un generador y no se ejecuta sin `--title` y
-al menos un `--job`. Cuando la entrada declara otro rol, la CLI ignora su título y sus jobs.
-`builder new schematic` todavía no tiene la opción `--role`, así que añade tú el rol a su entrada
-en `project-builder.json`:
+Desde la CLI v0.27.0, `--role evaluation` escribe el rol en la entrada del schematic en
+`project-builder.json`. Una evaluación no necesita título ni jobs, así que con este rol el
+comando rechaza `--title`, `--job` y `--keyword`; `--description` se conserva. La entrada que
+escribe:
 
 ```json title="project-builder.json"
 "collections": {
   "default": {
     "no-todo": {
       "path": "./schematics/no-todo",
-      "title": "Check for TODOs",
-      "jobs": ["find a leftover TODO"],
       "role": "evaluation"
     }
   }
 }
 ```
 
-Después vuelve a ejecutar codegen para que los tipos generados sigan el rol:
+En una CLI anterior a v0.27.0 la opción no existe: crea el schematic como generador con
+`--title` y `--job`, y después añade tú `"role": "evaluation"` a su entrada.
+
+El comando genera los tipos cuando encuentra `@pbuilder/sdk`. Cuando avisa de que omitió
+`schema.generated.ts`, o después de añadir el rol a mano, ejecuta codegen para que los tipos
+generados sigan el rol:
 
 ```sh
 npx pbuilder-codegen
@@ -455,8 +459,6 @@ Valen para las versiones del SDK y de la CLI de arriba.
   una llamada importada de otro archivo devuelve `any`.
 - Una evaluación puede usar cualquier verbo, pero sus ediciones nunca se aplican:
   `builder validate` nunca escribe, y las ediciones de una evaluación invocada se descartan.
-- `builder new schematic` todavía no tiene la opción `--role` (cli#269). Añade el rol en
-  `project-builder.json` y vuelve a ejecutar `npx pbuilder-codegen`.
 - Codegen exige un `label` en cada entrada y, si falta, falla con
   `property "x" is missing a label` (sdk#307).
 - Una lectura sirve como mucho 8 MiB de un archivo. Un archivo más grande se rechaza con
@@ -489,7 +491,8 @@ El [roadmap](/es/roadmap/#trabajo-abierto) lista el trabajo abierto sobre estos 
 | `an evaluator declares the input "include", which the role imposes` | `pbuilder-codegen` | `schema.json` declara `include` o `exclude` | Quita la entrada; la aporta el rol |
 | `property "x" is missing a label` | `pbuilder-codegen` | Una entrada no tiene `label` | Añade un `label` a la entrada |
 | `warn_fix_schematic_unresolved` (aviso, CLI v0.20.1) | `builder validate` | El `fix` de un hallazgo nombra un schematic que el Manifest no tiene | Crea el schematic, o corrige el nombre en `fix` |
-| `cli_unknown_flag · --role` | `builder new schematic` | La opción todavía no existe | Añade el rol en `project-builder.json` |
+| `cli_unknown_flag · --role` | `builder new schematic` | La CLI es anterior a v0.27.0 | Actualiza la CLI, o añade el rol en `project-builder.json` |
+| `new_selection_metadata_invalid` | `builder new schematic` | Se pasó `--role evaluation` con `--title`, `--job` o `--keyword` | Quita esas opciones; `--description` se sigue aceptando |
 | `new_selection_metadata_invalid`, salida 2 | `builder new schematic` (CLI v0.21.0 o posterior) | Falta `--title` o `--job` | Pasa `--title` y al menos un `--job` |
 | `execute_read_ceiling_exceeded` (`schematic_developer_fault`), salida 5 | `builder execute`, `builder validate` (CLI v0.26.0, SDK 0.26.0 o posterior) | Un `ReadTooLargeError` sin capturar | Captúralo y salta o informa el archivo; consulta [Cuando nada captura la lectura](#cuando-nada-captura-la-lectura) |
 | `the file "<path>" is <size> bytes, over the read limit of 8388608 bytes` | log del runner, `runner_note` | Un `ReadTooLargeError` sin capturar. Antes de la CLI v0.26.0 o del SDK 0.26.0, el error es `engine_native_developer_fault` | Captúralo y salta o informa el archivo; consulta [Archivos que superan el límite de lectura](#archivos-que-superan-el-límite-de-lectura) |

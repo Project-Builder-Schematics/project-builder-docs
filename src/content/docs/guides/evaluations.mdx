@@ -28,6 +28,7 @@ An evaluator is a schematic with the role `evaluation`; the `role` in the Manife
   to fail with its own error code, `execute_read_ceiling_exceeded`.
 - `@pbuilder/sdk` 0.25.0 and the `builder` CLI v0.24.0 or later to read the path of a handle; see
   [List the files with glob](#list-the-files-with-glob).
+- The `builder` CLI v0.27.0 or later to create an evaluation with `--role evaluation`.
 
 Every output below comes from `builder` v0.20.1 and `@pbuilder/sdk` 0.23.0, except the section on
 files over the read cap, which comes from `builder` v0.24.0 and `@pbuilder/sdk` 0.24.0, except
@@ -36,31 +37,33 @@ section on `glob` shows no command output.
 
 ## Create the schematic
 
-Scaffold it as any schematic:
+Scaffold it with the `evaluation` role:
 
 ```sh
-builder new schematic no-todo --title "Check for TODOs" --job "find a leftover TODO"
+builder new schematic no-todo --role evaluation
 ```
 
-From CLI v0.21.0, `builder new schematic` creates a generator and refuses to run without
-`--title` and at least one `--job`. Once the entry declares another role, the CLI ignores its
-title and jobs. `builder new schematic` has no `--role` flag yet, so add the role to its entry in
-`project-builder.json` yourself:
+From CLI v0.27.0, `--role evaluation` writes the role into the schematic's entry in
+`project-builder.json`. An evaluation needs no title or jobs, so the command refuses `--title`,
+`--job` and `--keyword` with this role; `--description` is kept. The entry it writes:
 
 ```json title="project-builder.json"
 "collections": {
   "default": {
     "no-todo": {
       "path": "./schematics/no-todo",
-      "title": "Check for TODOs",
-      "jobs": ["find a leftover TODO"],
       "role": "evaluation"
     }
   }
 }
 ```
 
-Then run codegen again so the generated types follow the role:
+On a CLI before v0.27.0 the flag does not exist: create the schematic as a generator with
+`--title` and `--job`, then add `"role": "evaluation"` to its entry yourself.
+
+The command generates the types when it finds `@pbuilder/sdk`. When it prints that it skipped
+`schema.generated.ts`, or after you add the role by hand, run codegen so the generated types
+follow the role:
 
 ```sh
 npx pbuilder-codegen
@@ -447,8 +450,6 @@ These hold for the SDK and CLI versions above.
   another file returns `any`.
 - An evaluation may call any verb, but its edits never land: `builder validate` never writes,
   and an invoked evaluation's edits are discarded.
-- `builder new schematic` has no `--role` flag yet (cli#269). Add the role to
-  `project-builder.json` and rerun `npx pbuilder-codegen`.
 - Codegen requires a `label` on every input and fails with `property "x" is missing a label`
   otherwise (sdk#307).
 - A read serves at most 8 MiB of one file. A larger file rejects with `ReadTooLargeError`; see
@@ -480,7 +481,8 @@ The [roadmap](/roadmap/#open-follow-ups) lists the open work on these limits.
 | `an evaluator declares the input "include", which the role imposes` | `pbuilder-codegen` | `schema.json` declares `include` or `exclude` | Remove the input; the role provides it |
 | `property "x" is missing a label` | `pbuilder-codegen` | An input has no `label` | Add a `label` to the input |
 | `warn_fix_schematic_unresolved` (warning, CLI v0.20.1) | `builder validate` | A finding's `fix` names a schematic the Manifest does not have | Create the schematic, or fix the name in `fix` |
-| `cli_unknown_flag · --role` | `builder new schematic` | The flag does not exist yet | Add the role in `project-builder.json` |
+| `cli_unknown_flag · --role` | `builder new schematic` | The CLI is older than v0.27.0 | Upgrade the CLI, or add the role in `project-builder.json` |
+| `new_selection_metadata_invalid` | `builder new schematic` | `--role evaluation` was given with `--title`, `--job` or `--keyword` | Drop those flags; `--description` is still accepted |
 | `new_selection_metadata_invalid`, exit 2 | `builder new schematic` (CLI v0.21.0 or later) | `--title` or `--job` is missing | Pass `--title` and at least one `--job` |
 | `execute_read_ceiling_exceeded` (`schematic_developer_fault`), exit 5 | `builder execute`, `builder validate` (CLI v0.26.0, SDK 0.26.0 or later) | An uncaught `ReadTooLargeError` | Catch it and skip or report the file; see [When nothing catches the read](#when-nothing-catches-the-read) |
 | `the file "<path>" is <size> bytes, over the read limit of 8388608 bytes` | runner log, `runner_note` | An uncaught `ReadTooLargeError`. Before CLI v0.26.0 or SDK 0.26.0, the error is `engine_native_developer_fault` | Catch it and skip or report the file; see [Files over the read cap](#files-over-the-read-cap) |
