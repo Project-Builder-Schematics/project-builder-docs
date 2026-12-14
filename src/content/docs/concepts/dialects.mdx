@@ -21,7 +21,7 @@ The [React dialect](/reference/dialects/react/), the [NestJS dialect](/reference
 `.cs` files use the [C# dialect](/reference/dialects/csharp/), which the
 [ASP.NET dialect](/reference/dialects/aspnet/) extends, and .NET project files use the
 [MSBuild dialect](/reference/dialects/msbuild/). `.py` files use the
-[Python dialect](/reference/dialects/python/). `.php` files use the [PHP dialect](/reference/dialects/php/).
+[Python dialect](/reference/dialects/python/). `.php` files use the [PHP dialect](/reference/dialects/php/). `.go` files use the [Go dialect](/reference/dialects/go/).
 
 ## How a dialect handle works
 
@@ -78,6 +78,7 @@ Named ops cover the common edits. When the change you need is not in that vocabu
 | Register a service in an ASP.NET Core dependency injection container | The [ASP.NET dialect](/reference/dialects/aspnet/) |
 | Add a project reference to a `.csproj`, `.props`, `.targets` or `.slnx` file | The [MSBuild dialect](/reference/dialects/msbuild/) |
 | Add an import, a base class or a class member to a `.py` file, or read its calls, imports and definitions | The [Python dialect](/reference/dialects/python/) |
+| Read the calls, imports and declarations of a `.go` file, or add an import, struct field, function or method to it | The [Go dialect](/reference/dialects/go/) |
 | Edit a file type no dialect covers, such as Markdown | [`find` from `@pbuilder/sdk/commons`](#files-without-a-dialect) |
 
 The callback receives **only the AST**: a ts-morph `SourceFile` for the TypeScript and React dialects,
@@ -202,6 +203,8 @@ Two differences from a dialect edit:
   files, and read their calls, imports and definitions.
 - [PHP dialect](/reference/dialects/php/): add use statements, parents, interfaces, members and
   promoted constructor parameters to `.php` files, and query their calls, uses and types.
+- [Go dialect](/reference/dialects/go/): query the calls, imports and declarations of `.go` files,
+  and add imports, struct fields, functions and methods.
 - [AST libraries](/reference/ast-libraries/): which library and version back each dialect,
   and how `astLibrary` exposes them.
 - [Publish and use a dialect package](/guides/published-dialect/): ship a dialect as an npm package

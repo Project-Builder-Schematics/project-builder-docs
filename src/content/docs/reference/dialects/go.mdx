@@ -1,0 +1,663 @@
+---
+title: Go dialect
+description: Read the imports, calls and declarations of .go files in evaluation schematics, and add imports, struct fields, functions and methods in gofmt layout, with @pbuilder/sdk/go.
+sidebar:
+  order: 12
+---
+
+`@pbuilder/sdk/go` reads and edits `.go` files. Three queries, `calls`, `getImports` and
+`getDeclarations`, return plain data about a file, so an [evaluation schematic](/guides/evaluations/)
+can check Go code: which calls a file makes and with what arguments, which packages it imports,
+which structs carry which tags. Four ops, `addImport`, `addStructField`, `addFunction` and
+`addMethod`, add code to a file and write it the way gofmt does, so a generator leaves no
+formatting diff behind. Ops chain on one handle and the file is written once; see
+[Dialects](/concepts/dialects/#how-a-dialect-handle-works) for how a handle works.
+
+```ts title="factory.ts"
+import * as go from "@pbuilder/sdk/go";
+
+export const run = async () => {
+  const uses = await go.find("internal/hash/hash.go").calls("md5.New");
+  // -> [{ callee: "md5.New", line: 6, column: 7, args: [] }]
+};
+```
+
+## Files
+
+- **`find(path)` accepts only `.go`.** The file name must end in `.go` after a non-empty stem.
+  Any other path, `go.mod` and `go.sum` included, throws synchronously with the
+  `dialect operation failed: ` prefix, before any op runs.
+- **A file that is not valid Go syntax fails the factory** with `could not parse "<path>"`, and
+  the file is left as it is. So does a file with content but no package clause. An empty file
+  parses and a query on it returns `[]`, but an op on it rejects, because there is no package
+  clause to write after. Valid Go syntax is what the Go parser accepts: the check inserts the semicolons Go
+  inserts at line ends, so an opening brace on the next line or a multi-line list without its
+  trailing comma fails. It also requires one package clause, first, every import before the other
+  declarations, and a call after `go` and `defer`. The `source` of `addFunction` and `addMethod`
+  and the `type` of `addStructField` go through the same check.
+- **Two recent Go forms fail the factory.** The grammar, tree-sitter-go 0.25.0, predates a method
+  with type parameters, such as `func (r *Rand) N[Int intType](n Int) Int`, and `new` given a
+  value, such as `new(42)`. A file that uses either fails even though `go build` accepts it.
+- **Two forms that parse but never compile fail the factory**: a function type used as a value,
+  such as `_ = func()`, and `.(type)` outside a type switch.
+- **A compile error that is not a syntax error does not fail the factory.** An unknown type or an
+  unused import passes: the dialect sees only its file and has no compiler behind it.
+- **The parser is [tree-sitter-go](https://github.com/tree-sitter/tree-sitter-go)**, compiled to
+  WebAssembly and run by `web-tree-sitter`, so the SDK ships no native binary.
+
+`go.glob(pattern)` opens every `.go` file a pattern matches, so one evaluation can read a whole
+package tree.
+
+## Queries
+
+A query resolves to plain data about the file and leaves the file as it is. Use one in an
+evaluation schematic, where the rule depends on how the code is written and a text search would
+match comments and strings.
+
+- The data serializes to JSON. It never holds an AST node; for a node, use
+  [`.inspect()` with `withTree`](#custom-edits-with-modify).
+- Every entry that points into the file carries `line` and `column`, counted from 1.
+- Entries come in the order a walk of the file meets them, so a call comes before the calls inside
+  its arguments.
+- A query returns `[]` when nothing matches. It never fails because what it looks for is absent.
+
+### Read values
+
+A query reports each Go value it finds, such as the argument of a call, as `{ text, constant }`:
+
+- `text` is the source text as written.
+- `constant` says whether the value resolves, inside its file, to literals.
+- `value` is present when the value resolves to a string, an integer or a floating-point
+  literal, and holds it: the string with its escapes decoded, or the number, whatever the base.
+
+An identifier resolves to the value that a `const` declaration of the same file gives that name,
+at the top level or inside a function. A `const` spec that gives no value, as after `iota`,
+resolves to nothing. Any other value resolves to itself. A value is constant when it resolves to a
+string, integer, floating-point, imaginary or rune literal, to a `+` whose two sides are constant,
+or to a constant between parentheses. A call, a parameter or a field is never constant, and the
+dialect never evaluates a `+`: it reports `constant: true` for `prefix + "/users"` and no `value`.
+
+```go title="routes.go"
+package routes
+
+const prefix = "/api"
+
+func Register() {
+	const admin = prefix + "/admin"
+	Route(prefix + "/users")
+	Route(admin)
+	Route(`/raw`)
+	Route(0x1F)
+	Route(r.URL.Path)
+}
+```
+
+```ts title="factory.ts"
+await go.find("routes.go").calls("Route");
+// -> [{ callee: "Route", line: 7,  column: 2, args: [{ text: 'prefix + "/users"', constant: true }] },
+//     { callee: "Route", line: 8,  column: 2, args: [{ text: "admin", constant: true }] },
+//     { callee: "Route", line: 9,  column: 2, args: [{ text: "`/raw`", constant: true, value: "/raw" }] },
+//     { callee: "Route", line: 10, column: 2, args: [{ text: "0x1F", constant: true, value: 31 }] },
+//     { callee: "Route", line: 11, column: 2, args: [{ text: "r.URL.Path", constant: false }] }]
+```
+
+### `calls(callee?)`
+
+Returns `[{ callee, line, column, args }]`, one entry for each call whose function, as written, is
+`callee`, such as `md5.New`, `db.Query` or `New[int]`. With no argument it returns every call.
+`args` holds the read value of each argument, in order, and a spread argument keeps its `...` in
+its text. `line` and `column` place the start of the call. The match is on the text as written, so
+`md5.New` does not match a call made through an import alias.
+
+```go title="main.go"
+package main
+
+const alg = "sha1"
+
+func main() {
+	h := md5.New()
+	hash.Create(alg)
+	db.Query("SELECT * FROM users WHERE id = " + id)
+	b := []byte(s)
+	run(args...)
+}
+```
+
+```ts title="factory.ts"
+await go.find("main.go").calls();
+// -> [{ callee: "md5.New",     line: 6,  column: 7, args: [] },
+//     { callee: "hash.Create", line: 7,  column: 2, args: [{ text: "alg", constant: true, value: "sha1" }] },
+//     { callee: "db.Query",    line: 8,  column: 2, args: [{ text: '"SELECT * FROM users WHERE id = " + id', constant: false }] },
+//     { callee: "[]byte",      line: 9,  column: 7, args: [{ text: "s", constant: false }] },
+//     { callee: "run",         line: 10, column: 2, args: [{ text: "args...", constant: false }] }]
+```
+
+#### Conversions come back as calls
+
+A conversion such as `[]byte(s)` reads like a call, and the dialect has no types to tell it from
+one. `Map[int, string](x)` is a generic call that reads the same way. `calls` reports both with
+the type as the callee, as the `[]byte` entry above shows. A validator that looks for forbidden
+functions has to drop the entries that name a type. A type literal callee starts with `[`, `map[`,
+`*`, `chan`, `func(`, `struct` or `interface`, and a callee can be one of Go's predeclared type
+names:
+
+```ts title="factory.ts"
+const TYPE_LITERAL = /^(\[|map\[|\*|chan|func\(|struct|interface)/;
+const PREDECLARED_TYPES = new Set([
+  "bool", "byte", "complex64", "complex128", "error", "float32", "float64", "int", "int8", "int16",
+  "int32", "int64", "rune", "string", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "any",
+]);
+
+const found = await go.find("main.go").calls();
+const realCalls = found.filter(
+  (call) => !TYPE_LITERAL.test(call.callee) && !PREDECLARED_TYPES.has(call.callee),
+);
+```
+
+With `b := []byte(s)`, `n := int(x)` and `h := md5.New()` in the file, `found` holds all three
+and `realCalls` holds `md5.New` only.
+
+Limits of `calls`:
+
+- A conversion to a type the codebase declares, such as `UserID(x)`, looks exactly like a call.
+  Without types, the filter above cannot drop it.
+- A type written in parentheses, such as `(*T)(x)`, keeps its parentheses in the callee, so the
+  filter above does not drop it.
+- `calls` reports no type arguments. The grammar cannot tell `F[T](x)` from an index expression,
+  so `New[int]` is part of the callee text.
+
+### `getImports()`
+
+Returns `[{ path, line, column }]`, one entry for each import of the file, from every import
+declaration with or without parentheses, plus `name` when the import gives one: an alias, `_` or
+`.`. `path` is the imported path without its quotes. `line` and `column` place the start of the
+import.
+
+```go title="main.go"
+package main
+
+import "fmt"
+
+import (
+	"os"
+	str "strings"
+
+	_ "embed"
+	. "math"
+)
+```
+
+```ts title="factory.ts"
+await go.find("main.go").getImports();
+// -> [{ path: "fmt",     line: 3,  column: 8 },
+//     { path: "os",      line: 6,  column: 2 },
+//     { path: "strings", name: "str", line: 7,  column: 2 },
+//     { path: "embed",   name: "_",   line: 9,  column: 2 },
+//     { path: "math",    name: ".",   line: 10, column: 2 }]
+```
+
+### `getDeclarations()`
+
+Returns one entry for each struct type, interface type, function and method declared at the top
+level of the file, a type of a grouped `type ( ... )` declaration included. Other types, such as
+`type ID int`, are not reported, and neither is a declaration inside a function body. Every entry
+has `kind`, `name`, `line` and `column`, where `line` and `column` place the name, and `kind` is
+`struct`, `interface`, `func` or `method`.
+
+- A struct has `fields`, each `{ name, type, embedded, line, column }` plus `tag` when the field
+  has one, holding the tag's text without its quotes. A field written `a, b int` gives an entry
+  for each name. An embedded field has the name Go gives it, its type name without `*`, package or
+  type arguments, and `embedded: true`.
+- An interface has `methods`, each `{ name, parameters, results, line, column }`, and `embeds`,
+  the text of each embedded interface or type constraint.
+- A function has `parameters` and `results`. A method has them too, plus `receiver`, which is
+  `{ type, pointer }` plus `name` when the receiver is named. `type` is the receiver's type name
+  without `*` and type parameters.
+- A parameter or a result is `{ type }` plus `name` when it is named, and `a, b int` gives an
+  entry for each name. A variadic parameter has its `...` in its type.
+
+```go title="store.go"
+package store
+
+type User struct {
+	ID   int    `json:"id"`
+	Name string `json:"name" db:"name"`
+	*Base
+}
+
+type Store interface {
+	Get(ctx context.Context, id int) (*User, error)
+	io.Closer
+}
+
+func New(db *sql.DB) *Store {
+	return nil
+}
+
+func (s *store) Get(ctx context.Context, id int) (*User, error) {
+	return nil, nil
+}
+```
+
+```ts title="factory.ts"
+await go.find("store.go").getDeclarations();
+// -> [{ kind: "struct", name: "User", line: 3, column: 6, fields: [
+//       { name: "ID",   type: "int",    tag: 'json:"id"',                 embedded: false, line: 4, column: 2 },
+//       { name: "Name", type: "string", tag: 'json:"name" db:"name"',     embedded: false, line: 5, column: 2 },
+//       { name: "Base", type: "*Base",                                    embedded: true,  line: 6, column: 2 } ] },
+//     { kind: "interface", name: "Store", line: 9, column: 6, embeds: ["io.Closer"], methods: [
+//       { name: "Get", line: 10, column: 2,
+//         parameters: [{ name: "ctx", type: "context.Context" }, { name: "id", type: "int" }],
+//         results: [{ type: "*User" }, { type: "error" }] } ] },
+//     { kind: "func", name: "New", line: 14, column: 6,
+//       parameters: [{ name: "db", type: "*sql.DB" }], results: [{ type: "*Store" }] },
+//     { kind: "method", name: "Get", line: 18, column: 17,
+//       receiver: { name: "s", type: "store", pointer: true },
+//       parameters: [{ name: "ctx", type: "context.Context" }, { name: "id", type: "int" }],
+//       results: [{ type: "*User" }, { type: "error" }] }]
+```
+
+## Evaluator examples
+
+Both examples return [Findings](/guides/evaluations/#return-findings) and change no file.
+
+A schematic that fails when a file calls `md5.New`:
+
+```ts title="schematics/no-md5/factory.ts"
+import * as go from "@pbuilder/sdk/go";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["internal/hash/hash.go", "internal/auth/token.go"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    for (const call of await go.find(path).calls("md5.New")) {
+      items.push({
+        rule: "no-md5",
+        message: "md5.New is not allowed",
+        severity: "error",
+        path,
+        range: { start: { line: call.line, column: call.column } },
+      });
+    }
+  }
+  return { items };
+};
+```
+
+A schematic that fails when a field of a request struct has no `json` tag:
+
+```ts title="schematics/request-json-tags/factory.ts"
+import * as go from "@pbuilder/sdk/go";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["internal/api/requests.go"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    for (const decl of await go.find(path).getDeclarations()) {
+      if (decl.kind !== "struct" || !decl.name.endsWith("Request")) continue;
+      for (const field of decl.fields) {
+        if (field.embedded || field.tag?.includes('json:"')) continue;
+        items.push({
+          rule: "request-json-tag",
+          message: `${decl.name}.${field.name} has no json tag`,
+          severity: "error",
+          path,
+          range: { start: { line: field.line, column: field.column } },
+        });
+      }
+    }
+  }
+  return { items };
+};
+```
+
+## Ops
+
+The ops add code and write it in gofmt's layout. They chain on one handle, and the file is written
+once. Every op is idempotent: run the same factory again and the file does not change.
+
+### Arguments
+
+The ops check their arguments before anything else, so an invalid value rejects even where the op
+would otherwise leave the file as it is.
+
+- **A name** (a field `name`, an import `name`) is a Go identifier: a letter or `_` followed by
+  letters, digits and `_`, where a letter is any Unicode letter. It is not one of the 25 keywords
+  of Go, and it is not `_` alone. An import `name` also accepts `_` and `.`.
+- **An import path** is non-empty and holds no space, no control character and none of
+  ``!"#$%&'()*,:;<=>?[\]^`{|}``.
+- **A type** (the `type` of a field) parses as exactly one Go type. `"int)"` rejects.
+- **A struct tag** holds no backquote and no line break.
+- **A function or method `source`** is written as given and trusted as factory code, but it must
+  parse as exactly one declaration of the right kind (see the ops below).
+
+A rejected argument fails the factory naming the argument, and the file is left as it is.
+
+### `addImport(path, { name? })`
+
+Imports `path`, under `name` when one is given, such as an alias, `_` or `.`. The op adds the
+import to the first import declaration written with parentheses:
+
+- It goes into the first group of that declaration, a group being a run of imports between blank
+  lines, that holds an import of its kind: a standard library path, whose first element has no
+  dot, or any other path.
+- Within the group it goes before the first import whose path sorts after it, as gofmt sorts them.
+- When no group holds its kind, a standard library import starts a new group before the first one,
+  and any other import starts a new group after the last one.
+
+```go title="main.go (before)"
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/acme/log"
+)
+```
+
+```ts title="factory.ts"
+await go.find("main.go").addImport("context").addImport("github.com/acme/db");
+```
+
+```go title="main.go (after)"
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/acme/db"
+	"github.com/acme/log"
+)
+```
+
+An import of a kind no group holds starts a group. Here the file has only standard library
+imports, and `addImport("github.com/acme/db", { name: "store" })` writes:
+
+```go title="main.go (after)"
+package main
+
+import (
+	"fmt"
+	"os"
+
+	store "github.com/acme/db"
+)
+```
+
+When the file has no import declaration with parentheses, `addImport("fmt")` gives:
+
+| File before | File after |
+|---|---|
+| `import "os"` | One declaration with parentheses that holds `"fmt"` and `"os"`, one per line, indented with a tab |
+| `package a`, a blank line, then a function | `import "fmt"` after the package clause, with a blank line on each side |
+| A comment, then `import "C"` | `import "C"` as it was, then a blank line and `import "fmt"` |
+
+The first import declaration other than `import "C"` becomes one with parentheses and holds both
+imports. When there is none, the op writes `import "path"` after the last import declaration, or
+after the package clause when the file has none. `import "C"` is never touched, because cgo reads
+the comment written just before it.
+
+The op leaves the file as it is when the file already imports that path under that name, or the
+path without a name when no `name` is given. For example, `addImport("embed", { name: "_" })` on a
+file with `import _ "embed"` changes nothing.
+
+The op rejects, and the file is left as it is, when:
+
+- the file imports the path under another name: `import "fmt"` and `addImport("fmt", { name: "f" })`;
+- the file gives the alias to another path: `import db "example.com/db"` and
+  `addImport("example.com/store", { name: "db" })`. The names `_` and `.` never clash, because Go
+  allows several blank and several dot imports;
+- the path or the name is not a valid argument (see [Arguments](#arguments)).
+
+### `addStructField(typeName, name, type, { tag? })`
+
+Writes the field `name type` after the last field of the struct, with `tag` written between
+backquotes when given. `typeName` names a struct type declared at the top level of the file, alone
+or in a grouped `type ( ... )` declaration, generic or not. The new field is aligned with the
+other fields of its section, as gofmt aligns them (see [gofmt layout](#gofmt-layout)).
+
+```go title="user.go (before)"
+package domain
+
+type User struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+```
+
+```ts title="factory.ts"
+await go.find("user.go").addStructField("User", "CreatedAt", "time.Time", { tag: 'json:"created_at"' });
+```
+
+```go title="user.go (after)"
+package domain
+
+type User struct {
+	ID        int       `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+```
+
+A struct written on one line is written over several lines when a field goes into it:
+`type User struct{}` plus `addStructField("User", "ID", "int")` gives
+
+```go
+type User struct {
+	ID int
+}
+```
+
+A field of that name with the same type and tag, compared as written ignoring whitespace, leaves
+the file as it is. The op rejects, and the file is left as it is, when:
+
+- no struct of that name is declared at the top level, such as a struct declared inside a function;
+- the name is that of another kind of type, such as `type User int`;
+- the struct already has a field of that name with another type or tag, or an embedded field of
+  that name;
+- the struct is written on one line and holds a comment, which the op cannot place; edit it with
+  `.modify()`;
+- the field name, the type or the tag is not a valid argument (see [Arguments](#arguments)).
+
+### `addFunction(source)`
+
+Writes `source` at the end of the file, after one blank line. `source` must parse as exactly one
+function declaration without a receiver.
+
+```go title="a.go (before)"
+package a
+
+func A() {}
+```
+
+```ts title="factory.ts"
+await go.find("a.go").addFunction("func B() error { return nil }");
+```
+
+```go title="a.go (after)"
+package a
+
+func A() {}
+
+func B() error { return nil }
+```
+
+Go forbids two functions of one name, so the op compares by name:
+
+- A function of the same name with the same text, ignoring whitespace, leaves the file as it is:
+  `addFunction("func B()  error { return nil }")` on the file above changes nothing.
+- A function of the same name with another text rejects.
+- `init` is the exception. A file may declare it more than once, so an `init` whose text differs
+  from every `init` of the file is appended.
+
+The op also rejects a `source` that is not exactly one function: two functions, a method such as
+`func (s *S) C() {}`, or a declaration such as `var x = 1`.
+
+### `addMethod(typeName, source)`
+
+Writes `source`, which must parse as exactly one method declaration whose receiver type is
+`typeName`, with or without `*` and type parameters. It is separated from the code around it by
+one blank line. The method goes:
+
+1. after the last method of that type in the file;
+2. else after the declaration of the type, when the file declares it;
+3. else at the end of the file, since Go lets the methods of a type live in any file of its
+   package.
+
+```go title="store.go (before)"
+package store
+
+type Store struct {
+	db *sql.DB
+}
+
+func New(db *sql.DB) *Store {
+	return &Store{db: db}
+}
+```
+
+```ts title="factory.ts"
+await go
+  .find("store.go")
+  .addMethod("Store", "func (s *Store) Close() error {\n\treturn s.db.Close()\n}")
+  .addMethod("Store", "func (s *Store) Ping() error {\n\treturn s.db.Ping()\n}");
+```
+
+```go title="store.go (after)"
+package store
+
+type Store struct {
+	db *sql.DB
+}
+
+func (s *Store) Close() error {
+	return s.db.Close()
+}
+
+func (s *Store) Ping() error {
+	return s.db.Ping()
+}
+
+func New(db *sql.DB) *Store {
+	return &Store{db: db}
+}
+```
+
+A method of that type and name with the same text, ignoring whitespace, leaves the file as it is.
+On a file with `func (s S) Run() {}`, `addMethod("S", "func (s S)  Run() { }")` changes nothing.
+The op rejects, and the file is left as it is, when:
+
+- `source` is not exactly one method of `typeName`: a function such as `func Run() {}`, or a
+  method of another type such as `func (t *T) Stop() {}`;
+- a method of that type and name exists with another text, whatever its receiver is, pointer or
+  value: `func (s *S) Run() {}` and `func (s S) Run() { stop() }` both reject against
+  `func (s S) Run() {}`.
+
+## gofmt layout
+
+When the file is formatted as gofmt prints it before an op, and the code you pass is too, the file
+after the op is formatted as gofmt prints it.
+
+- Inserted lines are indented with tabs and take the file's line ending. A UTF-8 byte order mark
+  and the final newline are kept.
+- A new import goes in its sorted place, and a new top-level declaration is separated from the
+  code around it by one blank line.
+- A new struct field is aligned as gofmt aligns it: the names, the types, the tags and the
+  trailing comments of the fields of one alignment section line up in columns. The op realigns the
+  other fields of the section it adds a field to. A section is a run of consecutive fields that a
+  blank line, a comment line, an embedded field with neither a tag nor a trailing comment, or a
+  field written over several lines ends.
+
+```go title="config.go (before)"
+package config
+
+type Config struct {
+	Host string
+	Port int
+
+	Debug bool
+}
+```
+
+`addStructField("Config", "TimeoutSeconds", "int")` realigns the section it joins and leaves the
+first one as it is:
+
+```go title="config.go (after)"
+package config
+
+type Config struct {
+	Host string
+	Port int
+
+	Debug          bool
+	TimeoutSeconds int
+}
+```
+
+Limits of the contract:
+
+- The dialect does not run gofmt. A `source` you pass to `addFunction` or `addMethod` is written as
+  given, so it is gofmt-clean only if you wrote it that way.
+- Apart from the realignment above, an op changes only the bytes it must. A file that gofmt would
+  change keeps every difference the op did not write; the dialect never formats the rest of it.
+
+## Custom edits with `.modify()`
+
+`.modify(fn)` hands `fn` the live `GoDocument`, whose `text` you may replace, for any edit the ops
+do not cover. tree-sitter trees are read-only views of a text, so a custom edit parses `text`,
+finds the range it wants and splices the string.
+
+`withTree(text, fn)` parses `text` with the dialect's parser, runs `fn` over the root node and
+frees the tree when `fn` returns or throws. Have `fn` return plain data, such as offsets or
+strings, since a node is unusable once the tree is freed. `isValidGo(text)` is true when `text`
+parses with no syntax error and has a package clause. Both are exported by `@pbuilder/sdk/go`.
+
+```ts title="factory.ts"
+import * as go from "@pbuilder/sdk/go";
+
+export const run = async () => {
+  await go.find("main.go").modify((doc) => {
+    const [start, end] = go.withTree(doc.text, (root) => {
+      const name = root.descendantsOfType("identifier").find((node) => node!.text === "old")!;
+      return [name.startIndex, name.endIndex];
+    });
+    doc.text = doc.text.slice(0, start) + "renamed" + doc.text.slice(end);
+  });
+};
+```
+
+`.inspect(fn)` reads the document without editing it, and `withTree` queries it the same way:
+
+```ts
+const specs = await go.find("main.go").inspect((doc) =>
+  go.withTree(doc.text, (root) => root.descendantsOfType("import_spec").map((node) => node!.text)),
+);
+```
+
+For what `withTree` does not cover, such as reparsing an edited tree, the module exports
+`web-tree-sitter` as `astLibrary` and the Go grammar as `language`. Build a parser from them and
+free each tree with `delete()`.
+
+The general rules for custom edits are in [Dialects](/concepts/dialects/#rules-for-custom-edits).
+
+## Limits
+
+- The dialect has no compiler. It never checks that a type exists or that an import is used.
+- A query reads the file it opens. It resolves an identifier only through `const` declarations of
+  the same file.
+- `getDeclarations` reports struct, interface, function and method declarations at the top level
+  only. Other types, constants and variables are not reported.
+- `calls` reports conversions and generic calls with the type as the callee, and no type arguments.
+
+## Next steps
+
+- [Evaluations](/guides/evaluations/): write the schematic that runs a query and returns Findings.
+- [Dialects](/concepts/dialects/): how handles, ops and custom edits work.
+- [AST libraries](/reference/ast-libraries/): which library and version back each dialect.
