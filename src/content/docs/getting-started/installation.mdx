@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Install the builder CLI with Homebrew, Scoop or an archive, then add the SDK to your project. The CLI provides the runtime, so there is no Bun to install.
+description: Install the builder CLI with Homebrew, Scoop, npm or an archive, then add the SDK to your project. The CLI provides the runtime, so there is no Bun to install.
 sidebar:
   order: 2
 ---
@@ -61,6 +61,54 @@ workspace. `builder execute` is not verified on Windows yet, and part of the CLI
 test suite still fails, including the trust checks on the manifest root and the SDK root
 that `execute` runs. To run schematics, WSL2 (Ubuntu) with the Linux instructions above
 remains the tested path.
+</Aside>
+
+## npm
+
+The `@pbuilder/cli` package installs the same `builder` CLI through npm. Pick it when
+Node.js is already on the machine, for example on a developer laptop or in a CI image that
+ships Node. It needs Node.js 18 or later.
+
+```sh
+npm i -g @pbuilder/cli    # or: pnpm add -g @pbuilder/cli / bun add -g @pbuilder/cli
+```
+
+To run a command without installing the CLI, use `npx`:
+
+```sh
+npx @pbuilder/cli --version
+```
+
+The command it installs is `builder`. Run `builder --version` to check that it works.
+The npm version number matches the Homebrew and Scoop release number, so `@pbuilder/cli@0.58.5`
+is CLI v0.58.5.
+
+The root package is a small Node shim (`bin/builder.js`) with six optional dependencies,
+one per platform: `@pbuilder/cli-darwin-arm64`, `-darwin-x64`, `-linux-arm64`,
+`-linux-x64`, `-win32-arm64` and `-win32-x64`. npm installs only the one that matches your
+machine, and the shim runs its binary. These are the same release binaries that Homebrew and
+Scoop ship, checked against the release's `checksums.txt`. The package has no `postinstall`
+script, so it also works with `--ignore-scripts`.
+
+The first `builder execute` downloads a pinned Bun runtime into your user cache, whatever
+install method you used. See [macOS / Linux](#macos--linux) for how that works.
+
+### Errors and limits
+
+- **The platform package is missing.** If optional dependencies were skipped
+  (`--omit=optional` or `--no-optional`), running `builder` prints
+  `builder: the platform package <name> is not installed.` and exits with code 1. Reinstall
+  `@pbuilder/cli` without omitting optional dependencies.
+- **The platform is not supported.** Only the six platforms above are covered. On any other
+  one, `builder` prints `builder: unsupported platform <platform>-<arch>.`, lists the
+  supported platforms and exits with code 1.
+- **Node.js is too old.** The package declares `engines.node >= 18`. On an older Node, upgrade
+  Node, or install the CLI with Homebrew or Scoop instead.
+
+<Aside type="caution" title="Upgrading from 1.x">
+The 1.x versions of `@pbuilder/cli` are a legacy CLI from before the redesign, and they are
+deprecated. If you have one installed, `npm update` does not move you to 0.58.5, because
+semver treats 1.9.4 as newer. Run `npm i -g @pbuilder/cli@latest` instead.
 </Aside>
 
 ## The SDK itself

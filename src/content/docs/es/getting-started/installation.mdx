@@ -1,6 +1,6 @@
 ---
 title: Instalación
-description: Instala la CLI builder con Homebrew, Scoop o un archivo y luego incorpora el SDK a tu proyecto. La CLI provee el runtime, así que no hay que instalar Bun.
+description: Instala la CLI builder con Homebrew, Scoop, npm o un archivo y luego incorpora el SDK a tu proyecto. La CLI provee el runtime, así que no hay que instalar Bun.
 sidebar:
   order: 2
 ---
@@ -61,6 +61,54 @@ nuevo. `builder execute` todavía no está verificado en Windows, y parte de la 
 de la CLI en Windows sigue fallando, incluidos los chequeos de confianza del manifest root y
 del SDK root que ejecuta `execute`. Para ejecutar schematics, WSL2 (Ubuntu) con las
 instrucciones de Linux de arriba sigue siendo la vía probada.
+</Aside>
+
+## npm
+
+El paquete `@pbuilder/cli` instala la misma CLI `builder` a través de npm. Elígelo cuando
+Node.js ya está en la máquina, por ejemplo en un equipo de desarrollo o en una imagen de CI
+que incluye Node. Requiere Node.js 18 o posterior.
+
+```sh
+npm i -g @pbuilder/cli    # o bien: pnpm add -g @pbuilder/cli / bun add -g @pbuilder/cli
+```
+
+Para ejecutar un comando sin instalar la CLI, usa `npx`:
+
+```sh
+npx @pbuilder/cli --version
+```
+
+El comando que instala es `builder`. Ejecuta `builder --version` para comprobar que funciona.
+El número de versión de npm coincide con el de los releases de Homebrew y Scoop, así que
+`@pbuilder/cli@0.58.5` es la CLI v0.58.5.
+
+El paquete raíz es un shim pequeño de Node (`bin/builder.js`) con seis dependencias
+opcionales, una por plataforma: `@pbuilder/cli-darwin-arm64`, `-darwin-x64`,
+`-linux-arm64`, `-linux-x64`, `-win32-arm64` y `-win32-x64`. npm instala solo la que
+corresponde a tu máquina, y el shim ejecuta su binario. Son los mismos binarios de release
+que publican Homebrew y Scoop, verificados contra el `checksums.txt` del release. El paquete
+no tiene script `postinstall`, así que también funciona con `--ignore-scripts`.
+
+El primer `builder execute` descarga una versión fija de Bun en la caché de usuario, sin
+importar el método de instalación. Consulta [macOS / Linux](#macos--linux) para ver cómo funciona.
+
+### Errores y límites
+
+- **Falta el paquete de plataforma.** Si se omitieron las dependencias opcionales
+  (`--omit=optional` o `--no-optional`), al ejecutar `builder` se imprime
+  `builder: the platform package <nombre> is not installed.` y termina con código 1.
+  Reinstala `@pbuilder/cli` sin omitir las dependencias opcionales.
+- **La plataforma no es compatible.** Solo se cubren las seis plataformas anteriores. En
+  cualquier otra, `builder` imprime `builder: unsupported platform <plataforma>-<arquitectura>.`,
+  lista las plataformas compatibles y termina con código 1.
+- **Node.js es demasiado antiguo.** El paquete declara `engines.node >= 18`. Con un Node más
+  antiguo, actualiza Node o instala la CLI con Homebrew o Scoop.
+
+<Aside type="caution" title="Actualizar desde 1.x">
+Las versiones 1.x de `@pbuilder/cli` son una CLI heredada, anterior al rediseño, y están
+obsoletas (deprecated). Si tienes una instalada, `npm update` no te lleva a la 0.58.5, porque
+semver considera que 1.9.4 es más reciente. Ejecuta `npm i -g @pbuilder/cli@latest`.
 </Aside>
 
 ## El SDK en sí
