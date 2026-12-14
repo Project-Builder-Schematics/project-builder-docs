@@ -463,11 +463,31 @@ header.header {
 	border-bottom: 1px solid var(--sl-color-hairline);
 }
 
-/* Wordmark uses the accent family, readable on both canvases */
+/* Wordmark: neutral text, the logo mark carries the accent */
 .site-title {
-	color: var(--pb-accent-strong);
+	color: var(--sl-color-white);
+	font-size: 1.0625rem;
 	font-weight: 600;
 	letter-spacing: -0.01em;
+}
+
+/* Search reads as a secondary control */
+site-search button[data-open-modal] {
+	height: 2.25rem;
+	background: color-mix(in srgb, var(--sl-color-white) 4%, transparent);
+	border-color: var(--sl-color-hairline);
+	border-radius: 8px;
+}
+
+@media (min-width: 50rem) {
+	site-search button[data-open-modal] {
+		max-width: 18rem;
+	}
+}
+
+/* The landing is always dark, so the theme picker does nothing there */
+:root:has(.pb-landing) starlight-theme-select {
+	display: none;
 }
 
 /* Sidebar: quiet by default, purple only marks the current page */

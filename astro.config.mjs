@@ -110,6 +110,7 @@ export default defineConfig({
 			components: {
 				Head: './src/components/Head.astro',
 				TableOfContents: './src/components/TableOfContents.astro',
+				SocialIcons: './src/components/SocialIcons.astro',
 			},
 			customCss: [
 				'@fontsource-variable/inter/opsz.css',

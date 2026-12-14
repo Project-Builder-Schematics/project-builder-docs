@@ -17,6 +17,8 @@ const strings = {
 		github: 'View on GitHub',
 		footNote: 'Project Builder is in beta. Behavior can change between releases.',
 		footInstall: 'Install options',
+		betaText: 'Project Builder is in beta. Some commands are not implemented yet, and behavior can change between releases.',
+		betaClose: 'Dismiss the beta notice',
 		footExperiments: 'Experiments',
 		termTitle: 'CI · validate',
 		exit: 'exit 6 · the CI job fails',
@@ -76,6 +78,8 @@ const strings = {
 		github: 'Ver en GitHub',
 		footNote: 'Project Builder está en beta. El comportamiento puede cambiar entre versiones.',
 		footInstall: 'Opciones de instalación',
+		betaText: 'Project Builder está en beta. Algunos comandos todavía no están implementados y el comportamiento puede cambiar entre versiones.',
+		betaClose: 'Cerrar el aviso de beta',
 		footExperiments: 'Experimentos',
 		termTitle: 'CI · validate',
 		exit: 'exit 6 · el job de CI falla',
@@ -353,6 +357,13 @@ const copyIcon =
 			}
 		</section>
 	</main>
+	<aside class="pb-toast" aria-label="Beta" hidden>
+		<span class="pb-toast-dot" aria-hidden="true"></span>
+		<p>{strings.betaText}</p>
+		<button type="button" class="pb-toast-close" aria-label={strings.betaClose}>
+			<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+		</button>
+	</aside>
 	<footer class="pb-foot">
 		<span class="pb-foot-note"><img src={leo.src} alt="" width="28" height="28" loading="lazy" />{strings.footNote}</span>
 		<span class="pb-foot-links">
@@ -373,12 +384,79 @@ const copyIcon =
 	:root:has(.pb-landing) main footer:not(.pb-foot) {
 		display: none;
 	}
-	:root:has(.pb-landing) .sl-banner {
-		background: rgba(127, 86, 217, 0.1);
+	:root .pb-landing aside.pb-toast {
+		max-width: 380px;
+	}
+	.pb-toast {
+		position: fixed;
+		z-index: 50;
+		right: 24px;
+		bottom: 24px;
+		max-width: 380px;
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
+		padding: 14px 14px 14px 16px;
+		border-radius: 12px;
+		background: #121216;
+		box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 24px 48px -16px rgba(0, 0, 0, 0.8);
 		color: #cdd0d7;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-		font-size: 13px;
-		padding-block: 9px;
+		font-size: 14px;
+		line-height: 1.5;
+		animation: pb-toast-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+	}
+	.pb-toast[hidden] {
+		display: none;
+	}
+	.pb-toast p {
+		margin: 0;
+	}
+	.pb-toast-dot {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		margin-top: 7px;
+		border-radius: 50%;
+		background: var(--accent-strong, #b692f6);
+	}
+	.pb-toast-close {
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		margin: -6px -6px 0 0;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: #a1a6b0;
+		cursor: pointer;
+	}
+	.pb-toast-close:hover {
+		background: rgba(255, 255, 255, 0.06);
+		color: #f4f4f6;
+	}
+	@keyframes pb-toast-in {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+	@media (max-width: 480px) {
+		.pb-toast {
+			left: 16px;
+			right: 16px;
+			bottom: 16px;
+			max-width: none;
+		}
+		:root .pb-landing aside.pb-toast {
+			max-width: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.pb-toast {
+			animation: none;
+		}
 	}
 	.pb-foot {
 		max-width: 1160px;
@@ -1082,6 +1160,20 @@ const copyIcon =
 </style>
 
 <script>
+	const BETA_KEY = 'pb-beta-dismissed';
+	const toast = document.querySelector<HTMLElement>('.pb-toast');
+	let dismissed = false;
+	try {
+		dismissed = localStorage.getItem(BETA_KEY) === '1';
+	} catch {}
+	if (toast && !dismissed) toast.hidden = false;
+	toast?.querySelector('.pb-toast-close')?.addEventListener('click', () => {
+		toast.hidden = true;
+		try {
+			localStorage.setItem(BETA_KEY, '1');
+		} catch {}
+	});
+
 	const timers = new WeakMap<HTMLElement, number>();
 	document.addEventListener('click', (event) => {
 		const btn = (event.target as Element).closest<HTMLButtonElement>('.pb-copy');

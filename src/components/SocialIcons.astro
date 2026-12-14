@@ -1,0 +1,30 @@
+---
+import Default from '@astrojs/starlight/components/SocialIcons.astro';
+
+const { id, locale } = Astro.locals.starlightRoute;
+const isHome = id === '' || (locale !== undefined && id === locale);
+const prefix = locale ? `/${locale}` : '';
+---
+
+{
+	isHome && (
+		<a class="pb-docs-link" href={`${prefix}/getting-started/overview/`}>
+			{locale === 'es' ? 'Documentación' : 'Docs'}
+		</a>
+	)
+}
+<Default />
+
+<style>
+	.pb-docs-link {
+		color: var(--sl-color-gray-2);
+		font-size: var(--sl-text-sm);
+		font-weight: 500;
+		text-decoration: none;
+		padding: 0.5em 0;
+		margin-inline-end: 0.5rem;
+	}
+	.pb-docs-link:hover {
+		color: var(--sl-color-white);
+	}
+</style>
