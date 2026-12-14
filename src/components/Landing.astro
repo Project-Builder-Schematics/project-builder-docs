@@ -452,6 +452,15 @@ const copyIcon =
 			transform: translateY(8px);
 		}
 	}
+	@keyframes pb-toast-out {
+		to {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+	.pb-toast.pb-toast-out {
+		animation: pb-toast-out 0.3s ease-in forwards;
+	}
 	@media (max-width: 480px) {
 		.pb-toast {
 			left: 16px;
@@ -464,7 +473,8 @@ const copyIcon =
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.pb-toast {
+		.pb-toast,
+		.pb-toast.pb-toast-out {
 			animation: none;
 		}
 	}
@@ -1265,7 +1275,21 @@ const copyIcon =
 	try {
 		dismissed = localStorage.getItem(BETA_KEY) === '1';
 	} catch {}
-	if (toast && !dismissed) toast.hidden = false;
+	if (toast && !dismissed) {
+		toast.hidden = false;
+		const hide = () => {
+			if (toast.matches(':hover, :focus-within')) return;
+			if (matchMedia('(prefers-reduced-motion: reduce)').matches) toast.hidden = true;
+			else toast.classList.add('pb-toast-out');
+		};
+		toast.addEventListener('animationend', () => {
+			if (toast.classList.contains('pb-toast-out')) toast.hidden = true;
+		});
+		// Wait for the pointer or keyboard focus to leave so the note never vanishes while someone reads it.
+		toast.addEventListener('mouseleave', hide);
+		toast.addEventListener('focusout', () => setTimeout(hide));
+		setTimeout(hide, 2000);
+	}
 	toast?.querySelector('.pb-toast-close')?.addEventListener('click', () => {
 		toast.hidden = true;
 		try {
