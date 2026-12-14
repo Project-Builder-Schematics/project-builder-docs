@@ -221,21 +221,24 @@ const copyIcon =
 					</div>
 					<div class="pb-mono pb-term-body">
 						<div class="pb-block">
-							<div><span class="pb-prompt">$</span> builder validate default:route-guard</div>
+							<div><span class="pb-prompt">$</span> builder validate</div>
 							<div class="pb-finding">
-								<span class="pb-badge pb-badge-bad">error</span>
-								<span class="pb-wrapany">route-without-guard <span class="pb-muted">src/infrastructure/http/routes/invoices.route.ts:5:1 — postInvoice does not call requireUser() as its first statement (fix: default:guard-route) [default:route-guard]</span></span>
+								<span class="pb-badge pb-badge-bad">FAIL</span>
+								<span class="pb-wrapany">route-guard <span class="pb-muted">invoices.route.ts:5</span><br /><span class="pb-muted">postInvoice does not call requireUser()</span></span>
 							</div>
-							<div class="pb-wrapany">✗ [CLI] the evaluation reported 1 finding(s) with the severity error</div>
+							<div class="pb-finding">
+								<span class="pb-badge pb-badge-good">PASS</span>
+								<span>layer-boundaries</span>
+							</div>
 							<div class="pb-bad">{strings.exit}</div>
 						</div>
 						<div class="pb-block pb-sep">
-							<div class="pb-wrapany"><span class="pb-prompt">$</span> builder execute default:guard-route <span class="pb-muted">--path=src/infrastructure/http/routes/invoices.route.ts --handler=postInvoice</span></div>
+							<div class="pb-wrapany"><span class="pb-prompt">$</span> builder execute default:guard-route <span class="pb-muted">--handler=postInvoice</span></div>
 							<div class="pb-dim pb-wrapany">modify  src/infrastructure/http/routes/invoices.route.ts</div>
 							<div class="pb-good">✓ done — 1 modify</div>
 						</div>
 						<div class="pb-block pb-sep">
-							<div><span class="pb-prompt">$</span> builder validate default:route-guard</div>
+							<div><span class="pb-prompt">$</span> builder validate</div>
 							<div class="pb-pass"><span class="pb-badge pb-badge-good">PASS</span><span>passed: 0 finding(s), none with the severity error</span></div>
 						</div>
 					</div>
@@ -846,10 +849,10 @@ const copyIcon =
 		animation-delay: 600ms;
 	}
 	.pb-play .pb-block:nth-child(1) > :nth-child(3) {
-		animation-delay: 850ms;
+		animation-delay: 800ms;
 	}
 	.pb-play .pb-block:nth-child(1) > :nth-child(4) {
-		animation-delay: 1050ms;
+		animation-delay: 1100ms;
 	}
 	.pb-play .pb-block:nth-child(2) {
 		animation-delay: 1450ms;
