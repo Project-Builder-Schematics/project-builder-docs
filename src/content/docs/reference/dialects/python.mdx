@@ -1,14 +1,15 @@
 ---
 title: Python dialect
-description: Read calls, imports and definitions of .py files in evaluators, and add imports, base classes and class members to them in generators, with @pbuilder/sdk/python.
+description: Read calls, assignments, imports and definitions of .py files in evaluators, and add imports, base classes, class members and functions to them in generators, with @pbuilder/sdk/python.
 sidebar:
   order: 12
 ---
 
-`@pbuilder/sdk/python` reads and edits `.py` files. Three queries, `calls`, `getImports` and
-`getDefinitions`, serve evaluators that check Python code. Three named ops, `addImport`,
-`addBaseClass` and `addMember`, serve generators that write it. The dialect is available from
-`@pbuilder/sdk` 0.39.0.
+`@pbuilder/sdk/python` reads and edits `.py` files. Four queries, `calls`, `getAssignments`,
+`getImports` and `getDefinitions`, serve evaluators that check Python code. Four named ops,
+`addImport`, `addBaseClass`, `addMember` and `addFunction`, serve generators that write it. The
+dialect is available from `@pbuilder/sdk` 0.39.0. `getAssignments`, `addFunction` and the `kind`,
+`name`, `receiver` and `qualified` fields of `calls` need `@pbuilder/sdk` 0.43.0 or later.
 
 In Python, indentation is syntax. An op writes each new line at the indentation its block already
 uses, and it refuses any edit that would leave the file invalid Python. All ops chain on one handle
@@ -92,7 +93,9 @@ for (const file of await python.glob("src/**/*.py")) {
   0.25.0**, compiled to WebAssembly and run by `web-tree-sitter`, so the SDK ships no native
   binary. It reads the syntax of Python 3.12, including `match`, `type` aliases, type parameters
   and the `except*` clause. A construct newer than that, such as a type parameter default
-  (`def f[T = int]()`, 3.13) or `lazy import`, is refused as invalid.
+  (`def f[T = int]()`, 3.13) or `lazy import` (3.15), is refused as invalid. No tree-sitter-python
+  release parses either one yet, since 0.25.0 is the latest, so both stay unsupported until one
+  does.
 
 ## Arguments
 
@@ -105,6 +108,9 @@ op would otherwise leave the file as it is.
   `..`, is allowed only where the op writes `from module import name`.
 - **A base** parses as exactly one base class: a name, a dotted name or a subscript of one, such
   as `models.Model` or `Generic[T]`.
+- **A function `source`** parses as exactly one function definition at the top level, async or
+  decorated. A class, an assignment, several statements and a source whose first line is indented
+  are refused.
 - **A member `source`** is written as given and trusted as factory code, but it must parse as
   exactly one function, class or assignment. A decorated function or class counts as one.
 
@@ -209,6 +215,49 @@ never replaced.
 A body written on the class line, as in `class A: pass`, is first moved to its own line, at the
 indentation the file uses.
 
+## `addFunction(source)`
+
+Appends one function to the end of the module, after one blank line, and keeps the final newline of
+the file. Use it to add a helper to a module without naming a class. `source` must parse as exactly
+one function definition at the top level, async or decorated.
+
+```python title="util.py (before)"
+def half(n):
+    return n / 2
+```
+
+```ts title="factory.ts"
+await python.find("util.py").addFunction("def double(n):\n    return n * 2");
+```
+
+```python title="util.py (after)"
+def half(n):
+    return n / 2
+
+def double(n):
+    return n * 2
+```
+
+Each row starts from its own file and makes one call:
+
+| File before | `source` | Result |
+|---|---|---|
+| `def a():`<br />`    pass` | `def b():`<br />`    return 1` | `b` is appended after a blank line |
+| `def b():`<br />`    return 1` | `def b():`<br />`  return 1` | unchanged: same name, same text ignoring whitespace |
+| `x = 1` | `@cache`<br />`async def c():`<br />`    return 1` | the decorated async function is appended |
+| `class A:`<br />`    def b(self):`<br />`        pass` | `def b():`<br />`    return 1` | `b` is appended: a method is not a function of the module |
+
+Limits and errors:
+
+- A function with the same name and the same text, ignoring whitespace, leaves the file as it is.
+- A function with the same name and another text rejects, and the file is left as it is. Python
+  would let the second definition replace the first, so the op refuses instead of hiding the
+  change.
+- A method, and a function nested in another function or block, is not a function of the module, so
+  it does not count for the name check.
+- A `source` that is several functions, a class, an assignment, invalid Python or text whose first
+  line is indented rejects.
+
 ## Format preservation
 
 An op changes only the bytes it must, and a file no op touched is byte-identical.
@@ -228,7 +277,7 @@ An op changes only the bytes it must, and a file no op touched is byte-identical
 
 ## Queries
 
-Three queries read the file and leave it as it is. Each returns plain data that serializes to
+Four queries read the file and leave it as it is. Each returns plain data that serializes to
 JSON, never an AST node. Every entry that points into the file carries `line` and `column`,
 counted from 1. Entries come in the order a walk of the file meets them, so an enclosing call
 comes before the calls inside it. A query returns `[]` when nothing matches and never fails
@@ -267,10 +316,24 @@ Every call whose callee, as written, is `callee`, such as `hashlib.md5`, `subpro
 `requests.get`. With no argument it returns every call of the file, the calls of decorators
 included. Python creates an object by calling its class, so `User(name="a")` is a call too.
 
-It returns `[{ callee, line, column, args }]`. `args` holds a read value for each argument, in
-order, with `name` on a keyword argument. An unpacked argument, `*args` or `**options`, is
-reported with its stars and is never constant. `line` and `column` place the start of the call. A
-call written inside another call is an entry of its own.
+It returns `[{ callee, line, column, args, kind?, name?, receiver?, qualified? }]`. `args` holds a
+read value for each argument, in order, with `name` on a keyword argument. An unpacked argument,
+`*args` or `**options`, is reported with its stars and is never constant. `line` and `column`
+place the start of the call. A call written inside another call is an entry of its own.
+
+The last four fields are optional. An entry leaves one out, and never sets it to `null`, when it
+does not apply.
+
+- `kind` is `function` when the callee is a bare name, such as `f()` or `User()`, and `method`
+  when it is an attribute, such as `db.execute()`. Python has no `new` and no `static` call
+  syntax, so those kinds are never returned: `User()` is a `function` call.
+- `name` is the name called: the bare name, or the last identifier of the attribute.
+- `receiver` is the source text before the last `.`, as written, such as `self.conn`, `db` or
+  `get_db()`. Only a `method` has one.
+- A callee that is neither a name nor an attribute, such as `handlers[0]()`, has no `kind`, no
+  `name` and no `receiver`.
+- `qualified` is the callee with its first name replaced by what an import of the file loads. See
+  [`qualified`](#qualified) below.
 
 ```python title="app.py"
 d = hashlib.md5(b"x", usedforsecurity=False)
@@ -281,11 +344,48 @@ requests.get(url, verify=False, **opts)
 await python.find("app.py").calls();
 // -> [{ callee: "hashlib.md5", line: 1, column: 5, args: [
 //        { text: 'b"x"', constant: true, value: "x" },
-//        { name: "usedforsecurity", text: "False", constant: true }] },
+//        { name: "usedforsecurity", text: "False", constant: true }],
+//        kind: "method", name: "md5", receiver: "hashlib" },
 //     { callee: "requests.get", line: 2, column: 1, args: [
 //        { text: "url", constant: false },
 //        { name: "verify", text: "False", constant: true },
-//        { text: "**opts", constant: false }] }]
+//        { text: "**opts", constant: false }],
+//        kind: "method", name: "get", receiver: "requests" }]
+```
+
+The snippet has no imports, so no entry has `qualified`.
+
+#### `qualified`
+
+`qualified` is set when the callee is a bare name, or a chain of names joined by dots, and an
+import of the file binds its first name. The import can sit anywhere in the file. The file is the
+only scope: no other module is read.
+
+| Import | Call | `qualified` |
+|---|---|---|
+| `import subprocess as sp` | `sp.run()` | `subprocess.run` |
+| `import a as x` | `x.f()` | `a.f` |
+| `import a.b as x` | `x.f()` | `a.b.f` |
+| `import a.b` | `a.b.f()` | `a.b.f` |
+| `from os import system` | `system()` | `os.system` |
+| `from a import b as c` | `c.d()` | `a.b.d` |
+
+`import a.b` binds `a`, so a call written `a.b.f()` keeps its written name.
+
+`qualified` is left out when:
+
+- no import binds the first name, as with a builtin (`eval`, `len`), a name the file defines or a
+  method on a local variable (`h.update()`);
+- the name is bound anywhere else too, by an assignment, a parameter, a loop, a definition or an
+  import of another module, which is how the read values treat a name;
+- the import is relative (`from .m import g`), because the file alone cannot name its module;
+- the import is a wildcard, which binds no name;
+- the callee is not a chain of names, as in `get_db().commit()`.
+
+To get the best name for a call, read `qualified ?? callee`:
+
+```ts
+const dangerous = (await file.calls()).filter((call) => (call.qualified ?? call.callee) === "subprocess.run");
 ```
 
 An evaluator that flags TLS verification turned off looks for the keyword argument:
@@ -298,10 +398,86 @@ const insecure = (await file.calls("requests.get")).filter((call) =>
 
 Limits:
 
-- The callee is matched by its text, so `md5(...)` after `from hashlib import md5` does not match
-  `hashlib.md5`. Check `getImports` to learn the local names a module goes by.
+- The `callee` argument matches the callee by its text, so `md5(...)` after
+  `from hashlib import md5` does not match `hashlib.md5`. Call `calls()` with no argument and read
+  `qualified` to match through imports.
 - A method call on an expression keeps the expression, as in `session().query`.
 - A t-string (`t"..."`) builds a template, not a string, so it has no `value`.
+
+### `getAssignments()`
+
+Every assignment of a variable, an attribute or a string key, anywhere in the file: at the top,
+inside a class, a function or a block. Use it to look at what a file assigns, such as a hard-coded
+secret.
+
+It returns `[{ kind, target, name, value, line, column }]`, one entry for each target of an
+assignment statement, or of an annotated assignment that has a value:
+
+- `kind` is `variable` for a plain name (`x = 1`, `x: str = "a"`), `attribute` for an attribute
+  (`self.password = "x"`) and `key` for a subscript whose key is a plain string literal
+  (`config["api_key"] = "x"`). Python has no constant, property or field syntax, so those kinds
+  are never returned.
+- `target` is the source text of the target.
+- `name` is the name for a variable, the last identifier for an attribute (`b` for `obj.a.b`) and
+  the decoded key for a key.
+- `value` is `{ kind, text }`, plus `string` when its kind is `string`.
+- `line` and `column` place the start of the target.
+
+`value.kind` is classified from the syntax of the right side alone, with no name resolved.
+Parentheses around the right side are ignored, and `text` is the expression they wrap.
+
+| `value.kind` | Right side |
+|---|---|
+| `string` | A string literal, an f-string with no interpolation, adjacent literals, or a `+` of such literals. `string` holds the decoded, joined value. |
+| `interpolated` | An f-string with an interpolation, adjacent strings of which one is such an f-string, or a `%` whose left operand is a string literal. |
+| `concatenation` | A `+` with an operand that is not a string literal. |
+| `number` | An integer, float or complex literal, signed or not. |
+| `boolean` | `True` or `False`. |
+| `null` | `None`. |
+| `call` | Any call, `.format()` included. |
+| `identifier` | A bare name. |
+| `other` | Everything else: a bytes literal, an attribute, a subscript, a list, a dict, a lambda, a conditional and any other operator. |
+
+A chained assignment such as `a = b = "x"` gives one entry for each target, in source order, all
+with the same value. An assignment to several names, such as `a, b = f()`, gives one entry for each
+name, in source order. When the right side is a tuple or list with as many elements as there are
+names, as in `a, b = 1, "x"`, each name gets the element at its position. Otherwise every name gets
+the whole right side.
+
+```python title="app.py"
+class Client:
+    def __init__(self):
+        self.password = "hunter2"
+config["api_key"] = "k"
+```
+
+```ts title="evaluator.ts"
+await python.find("app.py").getAssignments();
+// -> [{ kind: "attribute", target: "self.password", name: "password", line: 3, column: 9,
+//       value: { kind: "string", text: '"hunter2"', string: "hunter2" } },
+//     { kind: "key", target: 'config["api_key"]', name: "api_key", line: 4, column: 1,
+//       value: { kind: "string", text: '"k"', string: "k" } }]
+```
+
+An evaluator that looks for hard-coded secrets filters on the name and the kind of the value:
+
+```ts
+const secrets = (await file.getAssignments()).filter(
+  (entry) => /password|secret|api_key/i.test(entry.name) && entry.value.kind === "string",
+);
+```
+
+Limits: the query returns no entry for:
+
+- an augmented assignment (`x += 1`), an annotation without a value (`x: int`) or an assignment
+  expression (`(x := 1)`);
+- the target of a `for`, a `with ... as`, an `except ... as` or a comprehension, a default value of
+  a parameter, a keyword argument or a `type` statement;
+- a subscript whose key is not a plain string literal (`d[0]`, `d[k]`);
+- in a destructuring assignment, a starred name (`a, *b = f()`), a name nested in an inner tuple,
+  an attribute or subscript among the names and a name written `_`.
+
+A `value` is never resolved through a name, so `x = y` is an `identifier` whatever `y` holds.
 
 ### `getImports()`
 
@@ -407,6 +583,8 @@ attributes or the statements inside a body. Read them with `.inspect()` and `wit
 | An argument is not a valid name, module, base or member | The op rejects, even where it would otherwise leave the file as it is |
 | `className` matches no top-level class, or several | The op rejects and the file is left as it is |
 | `addImport` finds the name bound to something else | The op rejects. Give an `alias` |
+| `addFunction` receives a `source` that is not exactly one top-level function | The op rejects and the file is left as it is |
+| `addFunction` finds a function of the module with the same name and another text | The op rejects and the file is left as it is |
 | An edit would leave the file invalid Python | The op rejects and the file is left as it is |
 
 ## Custom edits with `.modify()`

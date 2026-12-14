@@ -1,14 +1,16 @@
 ---
 title: Dialecto Python
-description: Lee llamadas, imports y definiciones de archivos .py en evaluadores, y agrega imports, clases base y miembros de clase en generadores, con @pbuilder/sdk/python.
+description: Lee llamadas, asignaciones, imports y definiciones de archivos .py en evaluadores, y agrega imports, clases base, miembros de clase y funciones en generadores, con @pbuilder/sdk/python.
 sidebar:
   order: 12
 ---
 
-`@pbuilder/sdk/python` lee y edita archivos `.py`. Tres queries, `calls`, `getImports` y
-`getDefinitions`, sirven a los evaluadores que revisan código Python. Tres ops con nombre,
-`addImport`, `addBaseClass` y `addMember`, sirven a los generadores que lo escriben. El dialecto
-está disponible desde `@pbuilder/sdk` 0.39.0.
+`@pbuilder/sdk/python` lee y edita archivos `.py`. Cuatro queries, `calls`, `getAssignments`,
+`getImports` y `getDefinitions`, sirven a los evaluadores que revisan código Python. Cuatro ops con
+nombre, `addImport`, `addBaseClass`, `addMember` y `addFunction`, sirven a los generadores que lo
+escriben. El dialecto está disponible desde `@pbuilder/sdk` 0.39.0. `getAssignments`,
+`addFunction` y los campos `kind`, `name`, `receiver` y `qualified` de `calls` requieren
+`@pbuilder/sdk` 0.43.0 o posterior.
 
 En Python, la indentación es sintaxis. Una op escribe cada línea nueva con la indentación que su
 bloque ya usa, y rechaza cualquier edición que deje el archivo como Python inválido. Todas las ops
@@ -95,7 +97,9 @@ for (const file of await python.glob("src/**/*.py")) {
   0.25.0**, compilado a WebAssembly y ejecutado por `web-tree-sitter`, así que el SDK no incluye
   ningún binario nativo. Lee la sintaxis de Python 3.12, incluidos `match`, los alias `type`, los
   parámetros de tipo y la cláusula `except*`. Una construcción más nueva, como el valor por defecto
-  de un parámetro de tipo (`def f[T = int]()`, 3.13) o `lazy import`, se rechaza como inválida.
+  de un parámetro de tipo (`def f[T = int]()`, 3.13) o `lazy import` (3.15), se rechaza como
+  inválida. Ninguna versión de tree-sitter-python analiza todavía ninguna de las dos, porque 0.25.0
+  es la última, así que ambas siguen sin soporte hasta que alguna lo haga.
 
 ## Argumentos
 
@@ -109,6 +113,9 @@ cuando la op habría dejado el archivo como está.
   o `..`, se permite solo donde la op escribe `from module import name`.
 - **Una base** se analiza como exactamente una clase base: un nombre, un nombre con puntos o un
   subíndice de uno, como `models.Model` o `Generic[T]`.
+- **El `source` de una función** se analiza como exactamente una definición de función en el nivel
+  superior, async o decorada. Se rechazan una clase, una asignación, varias sentencias y un
+  `source` cuya primera línea está indentada.
 - **El `source` de un miembro** se escribe tal como se da y se confía como código de la factory,
   pero debe analizarse como exactamente una función, una clase o una asignación. Una función o
   clase decorada cuenta como una.
@@ -216,6 +223,51 @@ distinto nunca se reemplaza.
 Un cuerpo escrito en la línea de la clase, como en `class A: pass`, se mueve primero a su propia
 línea, con la indentación que usa el archivo.
 
+## `addFunction(source)`
+
+Agrega una función al final del módulo, después de una línea en blanco, y conserva el salto de
+línea final del archivo. Sirve para agregar una función auxiliar a un módulo sin nombrar una clase.
+`source` debe analizarse como exactamente una definición de función en el nivel superior, async o
+decorada.
+
+```python title="util.py (antes)"
+def half(n):
+    return n / 2
+```
+
+```ts title="factory.ts"
+await python.find("util.py").addFunction("def double(n):\n    return n * 2");
+```
+
+```python title="util.py (después)"
+def half(n):
+    return n / 2
+
+def double(n):
+    return n * 2
+```
+
+Cada fila parte de su propio archivo y hace una llamada:
+
+| Archivo antes | `source` | Resultado |
+|---|---|---|
+| `def a():`<br />`    pass` | `def b():`<br />`    return 1` | `b` se agrega después de una línea en blanco |
+| `def b():`<br />`    return 1` | `def b():`<br />`  return 1` | sin cambios: mismo nombre y mismo texto, ignorando los espacios |
+| `x = 1` | `@cache`<br />`async def c():`<br />`    return 1` | se agrega la función async decorada |
+| `class A:`<br />`    def b(self):`<br />`        pass` | `def b():`<br />`    return 1` | `b` se agrega: un método no es una función del módulo |
+
+Límites y errores:
+
+- Una función con el mismo nombre y el mismo texto, ignorando los espacios, deja el archivo como
+  está.
+- Una función con el mismo nombre y otro texto se rechaza, y el archivo queda como está. Python
+  dejaría que la segunda definición reemplazara a la primera, así que la op se niega en lugar de
+  ocultar el cambio.
+- Un método, y una función anidada en otra función o bloque, no es una función del módulo, así que
+  no cuenta para la comprobación del nombre.
+- Un `source` que sean varias funciones, una clase, una asignación, Python inválido o un texto cuya
+  primera línea esté indentada se rechaza.
+
 ## Preservación del formato
 
 Una op cambia solo los bytes que debe, y un archivo que ninguna op tocó queda idéntico byte a
@@ -239,7 +291,7 @@ byte.
 
 ## Queries
 
-Tres queries leen el archivo y lo dejan como está. Cada una devuelve datos simples que se
+Cuatro queries leen el archivo y lo dejan como está. Cada una devuelve datos simples que se
 serializan a JSON, nunca un nodo del AST. Cada entrada que apunta al archivo lleva `line` y
 `column`, contadas desde 1. Las entradas llegan en el orden en que un recorrido del archivo las
 encuentra, así que una llamada envolvente viene antes de las llamadas que contiene. Una query
@@ -280,10 +332,24 @@ o `requests.get`. Sin argumento devuelve todas las llamadas del archivo, incluid
 decoradores. Python crea un objeto llamando a su clase, así que `User(name="a")` también es una
 llamada.
 
-Devuelve `[{ callee, line, column, args }]`. `args` contiene un valor leído por cada argumento, en
-orden, con `name` en un argumento con nombre. Un argumento desempaquetado, `*args` o `**options`,
-se informa con sus asteriscos y nunca es constante. `line` y `column` ubican el inicio de la
-llamada. Una llamada escrita dentro de otra es una entrada propia.
+Devuelve `[{ callee, line, column, args, kind?, name?, receiver?, qualified? }]`. `args` contiene
+un valor leído por cada argumento, en orden, con `name` en un argumento con nombre. Un argumento
+desempaquetado, `*args` o `**options`, se informa con sus asteriscos y nunca es constante. `line` y
+`column` ubican el inicio de la llamada. Una llamada escrita dentro de otra es una entrada propia.
+
+Los últimos cuatro campos son opcionales. Una entrada omite el campo que no aplica, y nunca lo
+pone en `null`.
+
+- `kind` es `function` cuando el callee es un nombre simple, como `f()` o `User()`, y `method`
+  cuando es un atributo, como `db.execute()`. Python no tiene sintaxis de llamada `new` ni
+  `static`, así que esos kinds nunca se devuelven: `User()` es una llamada `function`.
+- `name` es el nombre llamado: el nombre simple, o el último identificador del atributo.
+- `receiver` es el texto fuente antes del último `.`, tal como está escrito, como `self.conn`, `db`
+  o `get_db()`. Solo un `method` lo tiene.
+- Un callee que no es un nombre ni un atributo, como `handlers[0]()`, no tiene `kind`, `name` ni
+  `receiver`.
+- `qualified` es el callee con su primer nombre reemplazado por lo que carga un import del archivo.
+  Ver [`qualified`](#qualified) más abajo.
 
 ```python title="app.py"
 d = hashlib.md5(b"x", usedforsecurity=False)
@@ -294,11 +360,48 @@ requests.get(url, verify=False, **opts)
 await python.find("app.py").calls();
 // -> [{ callee: "hashlib.md5", line: 1, column: 5, args: [
 //        { text: 'b"x"', constant: true, value: "x" },
-//        { name: "usedforsecurity", text: "False", constant: true }] },
+//        { name: "usedforsecurity", text: "False", constant: true }],
+//        kind: "method", name: "md5", receiver: "hashlib" },
 //     { callee: "requests.get", line: 2, column: 1, args: [
 //        { text: "url", constant: false },
 //        { name: "verify", text: "False", constant: true },
-//        { text: "**opts", constant: false }] }]
+//        { text: "**opts", constant: false }],
+//        kind: "method", name: "get", receiver: "requests" }]
+```
+
+El fragmento no tiene imports, así que ninguna entrada tiene `qualified`.
+
+#### `qualified`
+
+`qualified` se establece cuando el callee es un nombre simple, o una cadena de nombres unidos por
+puntos, y un import del archivo enlaza su primer nombre. El import puede estar en cualquier lugar
+del archivo. El archivo es el único ámbito: no se lee ningún otro módulo.
+
+| Import | Llamada | `qualified` |
+|---|---|---|
+| `import subprocess as sp` | `sp.run()` | `subprocess.run` |
+| `import a as x` | `x.f()` | `a.f` |
+| `import a.b as x` | `x.f()` | `a.b.f` |
+| `import a.b` | `a.b.f()` | `a.b.f` |
+| `from os import system` | `system()` | `os.system` |
+| `from a import b as c` | `c.d()` | `a.b.d` |
+
+`import a.b` enlaza `a`, así que una llamada escrita `a.b.f()` conserva su nombre escrito.
+
+`qualified` se omite cuando:
+
+- ningún import enlaza el primer nombre, como con un builtin (`eval`, `len`), un nombre que define
+  el archivo o un método sobre una variable local (`h.update()`);
+- el nombre también está enlazado en otro lugar, por una asignación, un parámetro, un bucle, una
+  definición o un import de otro módulo, que es como los valores leídos tratan un nombre;
+- el import es relativo (`from .m import g`), porque el archivo solo no puede nombrar su módulo;
+- el import es un comodín, que no enlaza ningún nombre;
+- el callee no es una cadena de nombres, como en `get_db().commit()`.
+
+Para obtener el mejor nombre de una llamada, lee `qualified ?? callee`:
+
+```ts
+const dangerous = (await file.calls()).filter((call) => (call.qualified ?? call.callee) === "subprocess.run");
 ```
 
 Un evaluador que marca la verificación TLS desactivada busca el argumento con nombre:
@@ -311,11 +414,87 @@ const insecure = (await file.calls("requests.get")).filter((call) =>
 
 Límites:
 
-- El callee se compara por su texto, así que `md5(...)` después de `from hashlib import md5` no
-  coincide con `hashlib.md5`. Consulta `getImports` para saber con qué nombres locales se conoce un
-  módulo.
+- El argumento `callee` se compara con el callee por su texto, así que `md5(...)` después de
+  `from hashlib import md5` no coincide con `hashlib.md5`. Llama a `calls()` sin argumento y lee
+  `qualified` para comparar a través de los imports.
 - Una llamada a un método sobre una expresión conserva la expresión, como en `session().query`.
 - Un t-string (`t"..."`) construye una plantilla, no un string, así que no tiene `value`.
+
+### `getAssignments()`
+
+Cada asignación de una variable, un atributo o una clave string, en cualquier lugar del archivo: al
+inicio, dentro de una clase, una función o un bloque. Sirve para ver qué asigna un archivo, como un
+secreto escrito a mano en el código.
+
+Devuelve `[{ kind, target, name, value, line, column }]`, una entrada por cada destino de una
+sentencia de asignación, o de una asignación anotada que tiene valor:
+
+- `kind` es `variable` para un nombre simple (`x = 1`, `x: str = "a"`), `attribute` para un
+  atributo (`self.password = "x"`) y `key` para un subíndice cuya clave es un literal string simple
+  (`config["api_key"] = "x"`). Python no tiene sintaxis de constante, propiedad ni campo, así que
+  esos kinds nunca se devuelven.
+- `target` es el texto fuente del destino.
+- `name` es el nombre en una variable, el último identificador en un atributo (`b` en `obj.a.b`) y
+  la clave decodificada en una clave.
+- `value` es `{ kind, text }`, más `string` cuando su kind es `string`.
+- `line` y `column` ubican el inicio del destino.
+
+`value.kind` se clasifica solo por la sintaxis del lado derecho, sin resolver ningún nombre. Los
+paréntesis alrededor del lado derecho se ignoran, y `text` es la expresión que envuelven.
+
+| `value.kind` | Lado derecho |
+|---|---|
+| `string` | Un literal string, un f-string sin interpolación, literales adyacentes, o un `+` de esos literales. `string` contiene el valor decodificado y unido. |
+| `interpolated` | Un f-string con una interpolación, strings adyacentes de los que uno es ese f-string, o un `%` cuyo operando izquierdo es un literal string. |
+| `concatenation` | Un `+` con un operando que no es un literal string. |
+| `number` | Un literal entero, flotante o complejo, con signo o sin él. |
+| `boolean` | `True` o `False`. |
+| `null` | `None`. |
+| `call` | Cualquier llamada, `.format()` incluido. |
+| `identifier` | Un nombre simple. |
+| `other` | Todo lo demás: un literal bytes, un atributo, un subíndice, una lista, un dict, una lambda, un condicional y cualquier otro operador. |
+
+Una asignación encadenada como `a = b = "x"` da una entrada por cada destino, en el orden del
+código fuente, todas con el mismo valor. Una asignación a varios nombres, como `a, b = f()`, da una
+entrada por cada nombre, en el orden del código fuente. Cuando el lado derecho es una tupla o lista
+con tantos elementos como nombres, como en `a, b = 1, "x"`, cada nombre recibe el elemento de su
+posición. En otro caso, cada nombre recibe todo el lado derecho.
+
+```python title="app.py"
+class Client:
+    def __init__(self):
+        self.password = "hunter2"
+config["api_key"] = "k"
+```
+
+```ts title="evaluator.ts"
+await python.find("app.py").getAssignments();
+// -> [{ kind: "attribute", target: "self.password", name: "password", line: 3, column: 9,
+//       value: { kind: "string", text: '"hunter2"', string: "hunter2" } },
+//     { kind: "key", target: 'config["api_key"]', name: "api_key", line: 4, column: 1,
+//       value: { kind: "string", text: '"k"', string: "k" } }]
+```
+
+Un evaluador que busca secretos escritos en el código filtra por el nombre y por el kind del valor:
+
+```ts
+const secrets = (await file.getAssignments()).filter(
+  (entry) => /password|secret|api_key/i.test(entry.name) && entry.value.kind === "string",
+);
+```
+
+Límites: la query no devuelve entrada para:
+
+- una asignación aumentada (`x += 1`), una anotación sin valor (`x: int`) o una expresión de
+  asignación (`(x := 1)`);
+- el destino de un `for`, un `with ... as`, un `except ... as` o una comprensión, el valor por
+  defecto de un parámetro, un argumento con nombre o una sentencia `type`;
+- un subíndice cuya clave no es un literal string simple (`d[0]`, `d[k]`);
+- en una asignación por desestructuración, un nombre con asterisco (`a, *b = f()`), un nombre
+  anidado en una tupla interior, un atributo o subíndice entre los nombres y un nombre escrito `_`.
+
+Un `value` nunca se resuelve a través de un nombre, así que `x = y` es un `identifier` sea cual sea
+el contenido de `y`.
 
 ### `getImports()`
 
@@ -424,6 +603,8 @@ atributos de clase ni las sentencias dentro de un cuerpo. Léelos con `.inspect(
 | Un argumento no es un nombre, módulo, base o miembro válido | La op se rechaza, incluso cuando habría dejado el archivo como está |
 | `className` no coincide con ninguna clase de nivel superior, o con varias | La op se rechaza y el archivo queda como está |
 | `addImport` encuentra el nombre enlazado con otra cosa | La op se rechaza. Da un `alias` |
+| `addFunction` recibe un `source` que no es exactamente una función de nivel superior | La op se rechaza y el archivo queda como está |
+| `addFunction` encuentra una función del módulo con el mismo nombre y otro texto | La op se rechaza y el archivo queda como está |
 | Una edición dejaría el archivo como Python inválido | La op se rechaza y el archivo queda como está |
 
 ## Ediciones a medida con `.modify()`
