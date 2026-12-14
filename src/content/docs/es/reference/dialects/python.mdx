@@ -85,9 +85,14 @@ for (const file of await python.glob("src/**/*.py")) {
 
 ## Archivos
 
-- **`find(path)` acepta solo `.py`.** El nombre del archivo debe terminar en `.py` después de una
-  raíz no vacía. Cualquier otra ruta, incluidos `.pyi` y `.pyw`, lanza un error síncrono con el
-  prefijo `dialect operation failed: `, antes de que corra cualquier op o query.
+- **`find(path)` acepta solo `.py` y `.pyi`.** El nombre del archivo debe terminar en `.py` o
+  `.pyi` después de una raíz no vacía. Cualquier otra ruta, incluido `.pyw`, lanza un error síncrono
+  con el prefijo `dialect operation failed: `, antes de que corra cualquier op o query. `.pyi`
+  requiere `@pbuilder/sdk` 0.48.0 o posterior.
+- **Un archivo stub `.pyi` se lee y se edita como un archivo `.py`.** Cada query y cada op funcionan
+  sobre él con los mismos resultados y los mismos rechazos. Cada variante `@overload` es su propia
+  entrada de `getDefinitions`, un atributo anotado sin valor aparece en `attributes` y un cuerpo
+  `...` no se lee. El dialecto no empareja un stub con el archivo `.py` del mismo nombre.
 - **Un archivo que no es Python válido hace fallar la factory** con `could not parse "<path>"`, y
   el archivo queda como está. El rechazo es un `DialectParseError` que lleva el `path` y, cuando la
   gramática marca un error, la `line` y la `column` donde lo encuentra por primera vez; un archivo
@@ -931,7 +936,7 @@ cuerpo. Léelas con `.inspect()` y `withTree`.
 
 | Situación | Resultado |
 |---|---|
-| La ruta no termina en `.py` después de una raíz (`.pyi`, `.pyw`) | Lanza un error síncrono con el prefijo `dialect operation failed: `, antes de que corra cualquier op o query |
+| La ruta no termina en `.py` o `.pyi` después de una raíz (`.pyw`) | Lanza un error síncrono con el prefijo `dialect operation failed: `, antes de que corra cualquier op o query |
 | El archivo no es Python válido, indentación incluida | La factory falla con `could not parse "<path>"`, y el archivo queda como está |
 | Un argumento no es un nombre, módulo, base o miembro válido | La op se rechaza, incluso cuando habría dejado el archivo como está |
 | `className` no coincide con ninguna clase de nivel superior, o con varias | La op se rechaza y el archivo queda como está |

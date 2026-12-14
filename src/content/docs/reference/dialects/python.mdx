@@ -83,9 +83,14 @@ for (const file of await python.glob("src/**/*.py")) {
 
 ## Files
 
-- **`find(path)` accepts only `.py`.** The file name must end in `.py` after a non-empty stem.
-  Any other path, `.pyi` and `.pyw` included, throws synchronously with the
-  `dialect operation failed: ` prefix, before any op or query runs.
+- **`find(path)` accepts only `.py` and `.pyi`.** The file name must end in `.py` or `.pyi` after
+  a non-empty stem. Any other path, `.pyw` included, throws synchronously with the
+  `dialect operation failed: ` prefix, before any op or query runs. `.pyi` needs `@pbuilder/sdk`
+  0.48.0 or later.
+- **A `.pyi` stub file is read and edited as a `.py` file.** Every query and op works on it with the
+  same results and the same rejections. Each `@overload` variant is its own `getDefinitions` entry,
+  an annotated attribute without a value is listed in `attributes`, and a body of `...` is not
+  read. The dialect does not pair a stub with the `.py` file of the same name.
 - **A file that is not valid Python fails the factory** with `could not parse "<path>"`, and the
   file is left as it is. The refusal is a `DialectParseError` that carries the `path` and, when the
   grammar marks an error, the `line` and `column` where it first meets it; a file that only
@@ -906,7 +911,7 @@ them with `.inspect()` and `withTree`.
 
 | Situation | Result |
 |---|---|
-| The path does not end in `.py` after a stem (`.pyi`, `.pyw`) | Throws synchronously with the `dialect operation failed: ` prefix, before any op or query runs |
+| The path does not end in `.py` or `.pyi` after a stem (`.pyw`) | Throws synchronously with the `dialect operation failed: ` prefix, before any op or query runs |
 | The file is not valid Python, indentation included | The factory fails with `could not parse "<path>"`, and the file is left as it is |
 | An argument is not a valid name, module, base or member | The op rejects, even where it would otherwise leave the file as it is |
 | `className` matches no top-level class, or several | The op rejects and the file is left as it is |
