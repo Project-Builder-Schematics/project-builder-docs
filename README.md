@@ -41,6 +41,8 @@ Every push to `main` builds and deploys to GitHub Pages via `.github/workflows/d
 
 ## Contributing
 
+Pages never write the current version of the CLI or the SDK as literal text, because it goes stale on every release. Reword the sentence (`@pbuilder/cli@X.Y.Z` is CLI vX.Y.Z), or, where a reader needs the number, use `<Version pkg="cli" />` or `<Version pkg="sdk" />` from `src/components/Version.astro`, which reads the `latest` npm dist-tag at build time and accepts `prefix="v"`. `npm run build` first runs `scripts/check-current-version.mjs`, which fails with file:line when a page under `src/content/docs` contains either latest version. Versions of availability or history ("from v0.21.0") are unaffected. A line that must keep the number carries `current-version-ok` in a comment (`{/* current-version-ok */}` in MDX, `<!-- current-version-ok -->` in Markdown).
+
 Found an issue or want to improve a page? [Open an issue](https://github.com/Project-Builder-Schematics/project-builder-docs/issues/new) or [start a discussion](https://github.com/Project-Builder-Schematics/project-builder-docs/discussions/new/choose).
 
 ## Related repositories

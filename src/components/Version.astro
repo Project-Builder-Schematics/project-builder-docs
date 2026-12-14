@@ -1,0 +1,13 @@
+---
+import { latestVersion } from '../versions';
+
+interface Props {
+	pkg: 'cli' | 'sdk';
+	prefix?: string;
+}
+
+const { pkg, prefix = '' } = Astro.props;
+const version = await latestVersion(pkg);
+---
+
+{prefix}{version}
