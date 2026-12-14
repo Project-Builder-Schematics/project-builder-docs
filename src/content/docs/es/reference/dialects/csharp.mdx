@@ -56,7 +56,9 @@ archivos de proyecto (`.csproj`) son del [dialecto MSBuild](/es/reference/dialec
   raíz no vacía. Cualquier otra ruta, incluidos los scripts `.csx`, lanza un error síncrono con el
   prefijo `dialect operation failed: `, antes de que corra cualquier op.
 - **Un archivo que no es sintaxis C# válida hace fallar la factory** con
-  `could not parse "<path>"`, y el archivo queda como está. Un error de compilación que no es de
+  `could not parse "<path>"`, y el archivo queda como está. El rechazo es un `DialectParseError` que
+  lleva el `path` y la `line` y la `column` donde la gramática encuentra el error por primera vez.
+  Un error de compilación que no es de
   sintaxis, como un tipo desconocido, no la hace fallar: el dialecto ve solo su archivo y no tiene
   un compilador detrás.
 - **El parser es [tree-sitter-c-sharp](https://github.com/tree-sitter/tree-sitter-c-sharp)

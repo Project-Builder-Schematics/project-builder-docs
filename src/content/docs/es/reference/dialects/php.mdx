@@ -1,16 +1,16 @@
 ---
 title: Dialecto PHP
-description: Lee y edita archivos .php con @pbuilder/sdk/php. Consulta llamadas, sentencias use y tipos en un evaluador, y agrega sentencias use, padres, interfaces, miembros y parámetros promovidos de constructor en un generador.
+description: Lee y edita archivos .php con @pbuilder/sdk/php. Consulta llamadas, asignaciones, sentencias use y tipos en un evaluador, y agrega sentencias use, padres, interfaces, miembros y parámetros promovidos de constructor en un generador.
 sidebar:
   order: 13
 ---
 
 `@pbuilder/sdk/php` lee y edita archivos `.php` a partir de su árbol sintáctico. Tiene dos mitades.
 
-- Tres **consultas**, `calls`, `getUses` y `getTypes`, devuelven datos planos sobre un archivo y
+- Cuatro **consultas**, `calls`, `getAssignments`, `getUses` y `getTypes`, devuelven datos planos sobre un archivo y
   nunca lo modifican. Sirven para una [evaluación](/es/guides/evaluations/) que revisa cómo está
-  escrito un código PHP: qué funciones llama un archivo, qué clases importa, qué atributos
-  protegen una acción de un controlador.
+  escrito un código PHP: qué funciones llama un archivo, qué valores asigna a qué nombres, qué
+  clases importa, qué atributos protegen una acción de un controlador.
 - Cinco **ops**, `addUse`, `addBaseType`, `addInterface`, `addMember` y
   `addConstructorParameter`, modifican un archivo. Sirven para un generador que crea una clase: un
   adaptador que implementa una interfaz, recibe sus dependencias en el constructor e importa los
@@ -70,7 +70,9 @@ Toda op es idempotente: si ejecutas la misma factory otra vez, el archivo no cam
   encuentran nada en él y las ops no encuentran ningún tipo.
 - **Un archivo que la gramática no puede analizar hace fallar la factory** con
   `could not parse "<path>"`, y el archivo queda como está. Una llave sin cerrar o un `;` faltante
-  son ejemplos.
+  son ejemplos. El rechazo es un `DialectParseError` que lleva el `path` y la `line` y la `column`,
+  contadas desde 1, donde la gramática encuentra el error por primera vez; captúralo para omitir el
+  archivo y seguir con los demás.
 
 ```php title="a.php"
 <?php
@@ -505,8 +507,10 @@ await php.find("routes.php").calls("route");
 
 ```json title="resultado"
 [
-  { "callee": "route", "line": 3, "column": 1, "args": [{ "text": "PREFIX . '/users'", "constant": true }] },
-  { "callee": "route", "line": 4, "column": 1, "args": [{ "text": "\"/{$section}\"", "constant": false }] }
+  { "callee": "route", "kind": "function", "name": "route", "line": 3, "column": 1,
+    "args": [{ "text": "PREFIX . '/users'", "constant": true }] },
+  { "callee": "route", "kind": "function", "name": "route", "line": 4, "column": 1,
+    "args": [{ "text": "\"/{$section}\"", "constant": false }] }
 ]
 ```
 
@@ -523,9 +527,74 @@ expresión `new` cuyo callee, tal como está escrito antes de su lista de argume
 `md5`, `$db->query`, `DB::raw` o `PDO`. El callee de un `new` es la clase tal como está escrita, y
 `class` para una clase anónima. Sin argumento devuelve todas.
 
-Devuelve `[{ callee, line, column, args }]`. `args` contiene un valor leído por cada argumento, en
-orden. `line` y `column` ubican el inicio de la expresión. Una llamada escrita dentro de otra es
-una entrada propia.
+Devuelve `[{ callee, kind, name, line, column, args }]`, más `receiver` y `qualified` donde
+corresponden. `args` contiene un valor leído por cada argumento, en orden. `line` y `column`
+ubican el inicio de la expresión. Una llamada escrita dentro de otra es una entrada propia.
+
+- `kind` es `function` para una llamada a función, `method` para una llamada a través de `->` o
+  `?->`, `static` para una llamada a través de `::` y `new` para la creación de un objeto.
+- `name` es lo que se llama: el último segmento del nombre de una función o de la clase de un
+  `new`, sin `\` inicial; el nombre del miembro de una llamada a método o estática; y `class` para
+  una clase anónima. Cuando la función o el miembro es dinámico, `name` es el texto de la
+  expresión, como `$f` en `$f()` o `$m` en `$db->$m()`.
+- `receiver` es el texto fuente del objeto de una llamada a método, como `$db` o `$this->conn`, y
+  de la clase de una llamada estática, como `DB`, `self` o `\App\Cache`. Una llamada a función y
+  un `new` no lo tienen. Los espacios y comentarios alrededor de `->` y `::` no cuentan, así que
+  `$db -> query()` es una llamada a método llamada `query` sobre `$db`.
+- `callee` sigue siendo el texto tal como está escrito antes de la lista de argumentos, así que
+  `$db -> query` conserva sus espacios.
+- `qualified` es el nombre completamente calificado, sin `\` inicial, de la función que nombra una
+  llamada a función, de la clase que crea un `new` y, en una llamada estática, de la clase y el
+  miembro unidos por `::`. Está presente solo cuando el archivo por sí solo determina el nombre.
+
+Un nombre queda determinado en tres casos. Un nombre escrito con `\` inicial ya está completamente
+calificado. Un nombre cuyo primer segmento importa una sentencia use del archivo se resuelve a
+través de ese import: `use function` para una función sin calificar, y un `use` de clase para una
+clase o para el primer segmento de un nombre calificado. Dentro de un namespace, un nombre de
+clase y un nombre de función calificado que ningún import enlaza se resuelven al namespace actual,
+como los resuelve PHP.
+
+Una función sin calificar que ningún `use function` importa no tiene `qualified`, ni dentro de un
+namespace ni fuera de él. PHP la busca en el namespace actual cuando el código corre y recurre a la
+función global, así que el archivo no determina cuál se llama. Fuera de cualquier namespace, un
+nombre que ningún import enlaza, como `md5` o `new PDO`, tampoco lo tiene. Tampoco lo tienen
+`self`, `static` y `parent`, un nombre dinámico, una llamada a método y una construcción del
+lenguaje escrita como llamada, como `isset`, `empty` o `eval`, que ningún import redefine. Para
+obtener un solo nombre por cada llamada, lee `call.qualified ?? call.callee`. Una sentencia use se
+aplica a las llamadas que le siguen, en el namespace que la contiene.
+
+```php title="a.php"
+<?php
+namespace App\Http;
+
+use function App\Support\route;
+use Illuminate\Support\Facades\DB;
+
+route('/x');
+md5($a);
+DB::raw('NOW()');
+$rows = $db -> query($sql);
+$r = new Request();
+```
+
+```json title="resultado de calls()"
+[
+  { "callee": "route", "kind": "function", "name": "route", "qualified": "App\\Support\\route",
+    "line": 7, "column": 1, "args": [{ "text": "'/x'", "constant": true, "value": "/x" }] },
+  { "callee": "md5", "kind": "function", "name": "md5", "line": 8, "column": 1,
+    "args": [{ "text": "$a", "constant": false }] },
+  { "callee": "DB::raw", "kind": "static", "name": "raw", "receiver": "DB",
+    "qualified": "Illuminate\\Support\\Facades\\DB::raw", "line": 9, "column": 1,
+    "args": [{ "text": "'NOW()'", "constant": true, "value": "NOW()" }] },
+  { "callee": "$db -> query", "kind": "method", "name": "query", "receiver": "$db",
+    "line": 10, "column": 9, "args": [{ "text": "$sql", "constant": false }] },
+  { "callee": "Request", "kind": "new", "name": "Request", "qualified": "App\\Http\\Request",
+    "line": 11, "column": 6, "args": [] }
+]
+```
+
+`md5` no tiene `qualified`: dentro del namespace `App\Http`, PHP prueba primero `App\Http\md5` y
+recurre a la función global, y el archivo no puede decir cuál existe.
 
 ```php title="users.php"
 <?php
@@ -541,19 +610,22 @@ await php.find("users.php").calls();
 
 ```json title="resultado"
 [
-  { "callee": "md5", "line": 2, "column": 9, "args": [{ "text": "$password", "constant": false }] },
-  { "callee": "$db->query", "line": 3, "column": 9,
+  { "callee": "md5", "kind": "function", "name": "md5", "line": 2, "column": 9,
+    "args": [{ "text": "$password", "constant": false }] },
+  { "callee": "$db->query", "kind": "method", "name": "query", "receiver": "$db", "line": 3, "column": 9,
     "args": [{ "text": "\"SELECT * FROM users WHERE id = \" . $id", "constant": false }] },
-  { "callee": "DB::raw", "line": 4, "column": 8,
+  { "callee": "DB::raw", "kind": "static", "name": "raw", "receiver": "DB", "line": 4, "column": 8,
     "args": [{ "name": "sql", "text": "'NOW()'", "constant": true, "value": "NOW()" }] },
-  { "callee": "PDO", "line": 5, "column": 8,
+  { "callee": "PDO", "kind": "new", "name": "PDO", "line": 5, "column": 8,
     "args": [{ "text": "'sqlite::memory:'", "constant": true, "value": "sqlite::memory:" }] }
 ]
 ```
 
 Límites: el callee se compara por su texto. `md5` no coincide con `\md5`, y `$db->query` no
 coincide con `$this->db->query`. Una llamada a través de una función variable como `$fn()` tiene
-`$fn` como callee.
+`$fn` como callee y como name. `qualified` sigue solo las sentencias use y el namespace del
+archivo: nunca mira otro archivo, y un nombre relativo al namespace, como `namespace\f()`, no
+lo tiene.
 
 ### `getUses()`
 
@@ -654,6 +726,93 @@ await php.find("src/Entity/User.php").getTypes();
 Límites: el tipo de respaldo de un enum, como `string` en `enum Status: string`, no se informa.
 Las sentencias dentro del cuerpo de un método no se listan; usa `calls` o `withTree` para ellas.
 
+### `getAssignments()`
+
+Devuelve `[{ kind, target, name, value, line, column }]`, una entrada por cada lugar donde el
+archivo da un valor a una variable, una propiedad, una constante o una clave, en el orden en que un
+recorrido del archivo encuentra los destinos. Un evaluador la usa para encontrar un secreto
+escrito en el código, una credencial por defecto o una constante que guarda una cadena de
+conexión. `line` y `column` ubican el destino.
+
+- `kind` es `variable` para una asignación a una variable; `property` para una asignación a una
+  propiedad (`$this->token`, `Config::$secret`), una propiedad declarada con valor por defecto y
+  un parámetro promovido de constructor con valor por defecto; `constant` para cada nombre de una
+  declaración `const`, en el nivel superior, en un namespace o en un tipo, y para `define()` cuyo
+  primer argumento es una cadena entre comillas; y `key` para una asignación a un elemento de
+  array (`$config['api_key']`) y para cada elemento de un literal de array escrito con `=>`, a
+  cualquier profundidad.
+- `target` es el texto fuente del destino. En un `define()` es el primer argumento.
+- `name` es el nombre de la variable o de la propiedad sin `$`, el nombre de la constante, o la
+  clave: el valor de una cadena entre comillas o de un literal numérico, y si no, el texto de la
+  clave.
+- `value` es `{ kind, text }`, más `string` cuando `kind` es `string`. `text` es el texto fuente
+  del valor.
+
+`value.kind` sigue solo la sintaxis:
+
+| `value.kind` | El valor es |
+|---|---|
+| `string` | Una cadena entre comillas simples, una cadena entre comillas dobles sin variable ni expresión, o una concatenación con `.` de solo cadenas entre comillas y literales numéricos. `string` contiene el valor decodificado o unido |
+| `number` | Un literal entero o decimal, con un `-` o `+` inicial opcional |
+| `boolean`, `null` | `true` o `false`, y `null`, en cualquier combinación de mayúsculas |
+| `interpolated` | Una cadena entre comillas dobles o un heredoc que contiene una variable o una expresión |
+| `concatenation` | Cualquier otra concatenación con `.` |
+| `call` | Una llamada a función, a método, estática o un `new`, `sprintf` incluido |
+| `identifier` | Un nombre de variable o de constante, como `$pw`, `PREFIX` o `\App\VERSION` |
+| `other` | Cualquier otra cosa: un array, un heredoc sin variable, un nowdoc, una constante de clase como `self::KEY`, una expresión aritmética, una clausura |
+
+Una constante con nombre no se resuelve, así que `PREFIX . 'x'` es una concatenación aunque
+`PREFIX` sea una cadena entre comillas. Un heredoc o un nowdoc nunca se lee como cadena, por la
+razón dada en [valores leídos](#valores-leídos).
+
+Una desestructuración como `[$a, $b] = f()`, `['id' => $id] = $row` o `list($a, $b) = ...` da una
+entrada por cada variable, propiedad o elemento que asigna. Cada una lleva el valor completo del
+lado derecho, porque ninguna parte de ese valor se escribe por destino.
+
+```php title="config.php"
+<?php
+const PREFIX = 'api';
+define('API_KEY', "k-1");
+$this->token = "t-$id";
+$config['api_key'] = getenv('API_KEY');
+$opts = ['password' => $pw, 'retries' => -3];
+[$user, $pass] = explode(':', $auth);
+```
+
+```ts
+await php.find("config.php").getAssignments();
+```
+
+```json title="resultado"
+[
+  { "kind": "constant", "target": "PREFIX", "name": "PREFIX",
+    "value": { "kind": "string", "text": "'api'", "string": "api" }, "line": 2, "column": 7 },
+  { "kind": "constant", "target": "'API_KEY'", "name": "API_KEY",
+    "value": { "kind": "string", "text": "\"k-1\"", "string": "k-1" }, "line": 3, "column": 8 },
+  { "kind": "property", "target": "$this->token", "name": "token",
+    "value": { "kind": "interpolated", "text": "\"t-$id\"" }, "line": 4, "column": 1 },
+  { "kind": "key", "target": "$config['api_key']", "name": "api_key",
+    "value": { "kind": "call", "text": "getenv('API_KEY')" }, "line": 5, "column": 1 },
+  { "kind": "variable", "target": "$opts", "name": "opts",
+    "value": { "kind": "other", "text": "['password' => $pw, 'retries' => -3]" }, "line": 6, "column": 1 },
+  { "kind": "key", "target": "'password'", "name": "password",
+    "value": { "kind": "identifier", "text": "$pw" }, "line": 6, "column": 10 },
+  { "kind": "key", "target": "'retries'", "name": "retries",
+    "value": { "kind": "number", "text": "-3" }, "line": 6, "column": 29 },
+  { "kind": "variable", "target": "$user", "name": "user",
+    "value": { "kind": "call", "text": "explode(':', $auth)" }, "line": 7, "column": 2 },
+  { "kind": "variable", "target": "$pass", "name": "pass",
+    "value": { "kind": "call", "text": "explode(':', $auth)" }, "line": 7, "column": 9 }
+]
+```
+
+Límites: solo cuenta `=`. Una asignación compuesta como `.=` o `??=`, una asignación por
+referencia, la variable de un `foreach`, un elemento agregado con `$a[] = ...` y un elemento de
+array sin clave no se listan. Tampoco una propiedad declarada sin valor por defecto, el valor por
+defecto de un parámetro que no promueve una propiedad ni un `case` de enum. Un campo que una
+entrada no tiene se omite, nunca es `null`. `getAssignments` no sigue un valor hasta su origen:
+`$a = $b` tiene el valor `identifier` `$b`, sea lo que sea que `$b` contenga.
+
 ### Ejemplo: acciones sin control de acceso
 
 Los atributos son la forma en que Symfony y otros frameworks declaran rutas y control de acceso,
@@ -720,8 +879,10 @@ $y = sha1('z');
 
 ```json title="resultado"
 [
-  { "callee": "md5", "line": 3, "column": 12, "args": [{ "text": "$p", "constant": false }] },
-  { "callee": "md5", "line": 5, "column": 6, "args": [{ "text": "'static'", "constant": true, "value": "static" }] }
+  { "callee": "md5", "kind": "function", "name": "md5", "line": 3, "column": 12,
+    "args": [{ "text": "$p", "constant": false }] },
+  { "callee": "md5", "kind": "function", "name": "md5", "line": 5, "column": 6,
+    "args": [{ "text": "'static'", "constant": true, "value": "static" }] }
 ]
 ```
 

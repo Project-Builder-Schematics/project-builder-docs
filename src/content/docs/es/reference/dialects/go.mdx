@@ -34,7 +34,9 @@ export const run = async () => {
   prefijo `dialect operation failed: `, antes de que corra cualquier op.
 - **Un archivo que no es sintaxis Go válida hace fallar la factory** con
   `could not parse "<path>"`, y el archivo queda como está. Lo mismo ocurre con un archivo que
-  tiene contenido pero no tiene cláusula `package`. Un archivo vacío se analiza sin error y una
+  tiene contenido pero no tiene cláusula `package`. El rechazo es un `DialectParseError` que lleva
+  el `path` y la `line` y la `column` donde la gramática encuentra un error por primera vez; un
+  archivo rechazado solo por no tener cláusula `package` no tiene posición. Un archivo vacío se analiza sin error y una
   consulta sobre él devuelve `[]`, pero una op sobre él se rechaza, porque no hay cláusula
   `package` después de la cual escribir. La
   sintaxis Go válida es la que acepta el parser de Go: el chequeo inserta los punto y coma que Go

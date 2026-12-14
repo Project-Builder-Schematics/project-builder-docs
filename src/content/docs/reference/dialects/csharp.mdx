@@ -55,7 +55,8 @@ which has these four ops plus `addService`. Project files (`.csproj`) belong to 
   Any other path, `.csx` scripts included, throws synchronously with the
   `dialect operation failed: ` prefix, before any op runs.
 - **A file that is not valid C# syntax fails the factory** with `could not parse "<path>"`, and
-  the file is left as it is. A compile error that is not a syntax error, such as an unknown type,
+  the file is left as it is. The refusal is a `DialectParseError` that carries the `path` and the
+  `line` and `column` where the grammar first meets the error. A compile error that is not a syntax error, such as an unknown type,
   does not fail it: the dialect sees only its file and has no compiler behind it.
 - **The parser is [tree-sitter-c-sharp](https://github.com/tree-sitter/tree-sitter-c-sharp)
   0.24.0**, compiled to WebAssembly and run by `web-tree-sitter`, so the SDK ships no native

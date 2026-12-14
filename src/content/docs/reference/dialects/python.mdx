@@ -84,7 +84,10 @@ for (const file of await python.glob("src/**/*.py")) {
   Any other path, `.pyi` and `.pyw` included, throws synchronously with the
   `dialect operation failed: ` prefix, before any op or query runs.
 - **A file that is not valid Python fails the factory** with `could not parse "<path>"`, and the
-  file is left as it is. An undefined name or an import that does not resolve does not fail it:
+  file is left as it is. The refusal is a `DialectParseError` that carries the `path` and, when the
+  grammar marks an error, the `line` and `column` where it first meets it; a file that only
+  CPython's indentation rules refuse has no position. An undefined name or an import that does not
+  resolve does not fail it:
   the dialect sees only its file and has no interpreter behind it.
 - **Indentation counts.** An empty block, an unexpected indent, a dedent to a level no enclosing
   block has and a clause that does not line up with its statement, such as an `else` under the
