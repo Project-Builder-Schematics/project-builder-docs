@@ -68,7 +68,9 @@ Every op is idempotent: run the same factory again and the file does not change.
 - **A file the grammar cannot parse fails the factory** with `could not parse "<path>"`, and the
   file is left as it is. An unclosed brace or a missing `;` are examples. The refusal is a
   `DialectParseError` that carries the `path` and the `line` and `column`, counted from 1, where
-  the grammar first meets the error; catch it to skip the file and go on with the others.
+  the grammar first meets the error; catch it to skip the file and go on with the others. Five
+  compile errors that the grammar accepts fail the factory the same way, without a position; see
+  [below](#what-the-parse-check-refuses-and-what-it-does-not).
 
 ```php title="a.php"
 <?php
@@ -79,14 +81,30 @@ class A {
 dialect operation failed: could not parse "a.php"
 ```
 
-### What the parse check does not catch
+### What the parse check refuses and what it does not
 
-The grammar is looser than PHP's own parser, so the check catches broken structure and nothing
-more. A file PHP refuses can still parse here: a class with two parents, `abstract final`, a
-promoted parameter outside a constructor, or a parameter after a variadic one. An error PHP finds
-only when the code runs, such as an unknown class or a missing method, does not fail it either,
-because the dialect sees only its file and never runs PHP. Run `php -l` in CI when you need PHP's
-verdict.
+The grammar is looser than PHP's own parser. After it accepts a file, the dialect checks for five
+compile errors that PHP refuses. A file with one of them fails the factory like a file the grammar
+cannot parse, and is left as it is:
+
+- a class, anonymous classes included, with more than one parent, such as `class A extends B, C {}`
+  (an interface may extend several);
+- a modifier written twice on one declaration, such as `public static static function f() {}`, and
+  two visibilities, such as `public private $x`;
+- `abstract` together with `final`, on a class or a method;
+- a promoted parameter, one written with a visibility or `readonly`, anywhere but a `__construct`
+  that is neither abstract nor in an interface (the name is compared ignoring case), so a function,
+  a closure, an arrow function, any other method, an abstract constructor and an interface
+  constructor are refused;
+- a parameter after a variadic one.
+
+These refusals carry no `line` and `column`, because the tree holds no error node to point at.
+`isValidPhp` returns false for such text, and `addMember` refuses such a member.
+
+Every other compile error still parses, such as an abstract private method. An error PHP finds only
+when the code runs, such as an unknown class or a missing method, does not fail the check either,
+because the dialect sees only its file and never runs PHP. `php -l` remains PHP's own verdict; run
+it in CI when you need it.
 
 ### Two forms the grammar refuses
 
@@ -248,7 +266,8 @@ parents with `addBaseType`.
 Writes `source` after the last member of the type. `source` must parse as exactly one member: a
 constant, a property, a method, a trait `use` or an enum case. One declaration of several
 properties, such as `public $a, $b;`, is one member; two declarations are not. The code is written
-as given and trusted as factory code. The op checks only that it parses as exactly one member.
+as given and trusted as factory code. The op checks that it parses as exactly one member and that it
+has none of the [five compile errors](#what-the-parse-check-refuses-and-what-it-does-not) the dialect refuses.
 
 ```php title="Orders.php (before)"
 <?php
@@ -475,12 +494,30 @@ A query reports each PHP value it finds as `{ text, constant }`:
 - `name` is present on a named argument, such as `sql: 'NOW()'`.
 
 A bare name resolves to the initializer of a `const` of the same file with that name, declared at
-the top level or in a namespace. `self::NAME` and `static::NAME` resolve to the constant of that
-name of the class, interface, trait or enum that holds them. When a name is declared twice in the
-same place, the first declaration wins. Any other value resolves to itself.
+the top level or in a namespace, or to the value of a `define()` that is a statement at the top
+level of the file or of a namespace. The call needs exactly two positional arguments and a quoted
+string as the first, and the name is case sensitive. When a name is declared twice, the first
+declaration in the file wins. Any other value resolves to itself.
 
-A value is constant when it resolves to a quoted string or a numeric literal, or to a `.`
-concatenation whose two sides are constant. A double-quoted string that interpolates a variable is
+A class constant resolves to the initializer of the constant of that name that the file declares in
+a class, interface, trait or enum. `self::NAME` and `parent::NAME` inside a type, and
+`Other::NAME` anywhere, search the type, then its parents along the `extends` chain, then the
+interfaces it implements or extends, depth first, and stop at the first declaration.
+`parent::NAME` starts at the parent. `Other` is settled by the namespace and the use statements of
+the file, and names a type only when exactly one type of the file has that fully qualified name,
+ignoring case. `static::NAME` reads only the constants of the type that holds it, because late
+static binding may pick another one. An anonymous class is a type of its own.
+
+A heredoc without a variable or expression, and every nowdoc, resolve to a string: `value` is the
+body without the newline before the closing marker, and the indentation of the closing marker is
+removed from every line, as PHP 7.3 and later does. A heredoc decodes its escapes like a
+double-quoted string, except that `\"` stays as written; a nowdoc decodes nothing. A document that
+PHP refuses, because a body line is indented less than the closing marker or with the other
+whitespace character, or because the marker mixes tabs and spaces, is not constant and has no
+`value`. A heredoc with a variable or an expression is not constant.
+
+A value is constant when it resolves to a quoted string, a numeric literal, a heredoc or a nowdoc
+that is read as above, or to a `.` concatenation whose two sides are constant. A double-quoted string that interpolates a variable is
 not constant. Neither is a call, a variable, a property, a spread argument such as `...$rest`, or a
 value that leads back to itself.
 
@@ -504,11 +541,56 @@ await php.find("routes.php").calls("route");
 ]
 ```
 
-Limits: a heredoc or a nowdoc is never read as a literal, because its value depends on the
-indentation of its closing marker, so it is not constant. `parent::NAME` and `OtherClass::NAME` do
-not resolve, and neither does a constant a class inherits from an interface or a trait. A constant
-defined with `define()` is not read. A negative number such as `-1` is an expression, not a
-literal, so it is not constant.
+A define, a constant and a heredoc read this way keep the `kind` their syntax gives (the table
+under [`getAssignments()`](#getassignments)). On this file:
+
+```php title="loader.php"
+<?php
+define('API_ROOT', '/api');
+
+class Base
+{
+    const PREFIX = 'v1';
+}
+
+class Loader extends Base
+{
+    public function load(): void
+    {
+        open(API_ROOT);
+        open(parent::PREFIX);
+        open(Missing::PREFIX);
+    }
+}
+
+run(<<<SQL
+    SELECT *
+      FROM users
+    SQL);
+```
+
+`php.find("loader.php").calls()` returns, for the `open` and `run` calls:
+
+```json title="result (the open and run entries)"
+[
+  { "callee": "open", "kind": "function", "name": "open", "line": 13, "column": 9,
+    "args": [{ "text": "API_ROOT", "constant": true, "value": "/api", "kind": "identifier" }] },
+  { "callee": "open", "kind": "function", "name": "open", "line": 14, "column": 9,
+    "args": [{ "text": "parent::PREFIX", "constant": true, "value": "v1", "kind": "other" }] },
+  { "callee": "open", "kind": "function", "name": "open", "line": 15, "column": 9,
+    "args": [{ "text": "Missing::PREFIX", "constant": false, "kind": "other" }] },
+  { "callee": "run", "kind": "function", "name": "run", "line": 19, "column": 1,
+    "args": [{ "text": "<<<SQL\n    SELECT *\n      FROM users\n    SQL", "constant": true,
+              "value": "SELECT *\n  FROM users", "kind": "string" }] }
+]
+```
+
+Limits: nothing outside the file is read, so a parent or an interface declared in another file
+leaves the value unresolved. A constant a trait provides, an enum case such as `Status::Active`,
+and a name that two types of the file share are not read either. A cycle through parents,
+interfaces or values ends without a value. A `define()` outside the top level or a namespace, or
+with a third argument or a named argument, is not read. A negative number such as `-1` is an
+expression, not a literal, so it is not constant.
 
 ### `calls(callee?)`
 
@@ -527,6 +609,58 @@ The `kind` of an argument is the kind `getAssignments()` gives the same text as 
 and a spread such as `...$rest` is `other`. `kind` does not depend on `constant`: after
 `const PREFIX = 'p';` the argument `PREFIX` is an `identifier` and is constant. An evaluator can
 use it to tell `$db->query("... $id")`, an `interpolated` argument, from a quoted query.
+
+An argument that is a plain variable, such as `$sql`, also has `resolved` when its own scope settles
+what the variable holds at the call. The scope is the innermost function, method, closure or arrow
+function that holds the call, or the file outside them. `resolved` is
+`{ text, constant, value, kind, line, column }`: the read value and the kind of the right side of
+the last plain `=` to the variable before the call, with `value` left out as for any read value,
+and the `line` and `column` of the variable that `=` assigns. A destructuring such as
+`[$sql, $args] = build($id)` gives each of its variables the whole right side. The other fields of
+the argument are unchanged.
+
+```php title="repo.php"
+<?php
+function find($db, $id) {
+    $sql = "SELECT * FROM users WHERE id = $id";
+    $db->query($sql);
+    $table = 'users';
+    $db->query($table);
+}
+```
+
+```ts
+await php.find("repo.php").calls("$db->query");
+```
+
+```json title="result"
+[
+  { "callee": "$db->query", "kind": "method", "name": "query", "receiver": "$db", "line": 4, "column": 5,
+    "args": [{ "text": "$sql", "constant": false, "kind": "identifier",
+              "resolved": { "text": "\"SELECT * FROM users WHERE id = $id\"", "constant": false,
+                            "kind": "interpolated", "line": 3, "column": 5 } }] },
+  { "callee": "$db->query", "kind": "method", "name": "query", "receiver": "$db", "line": 6, "column": 5,
+    "args": [{ "text": "$table", "constant": false, "kind": "identifier",
+              "resolved": { "text": "'users'", "constant": true, "value": "users",
+                            "kind": "string", "line": 5, "column": 5 } }] }
+]
+```
+
+`resolved` is present only when nothing else can have changed the variable:
+
+- that `=` is a statement of the body of the scope, not inside a branch, a loop, a `try` or a
+  nested block;
+- no other write to the variable comes between it and the call: a compound assignment such as
+  `.=`, `++` or `--`, an assignment by reference on either side, a foreach, `unset`, `global`,
+  `static`, a `catch` that binds it, a `&` that takes it, or a closure that captures it with
+  `use (&$q)`;
+- no loop that holds the call writes the variable, before or after the call.
+
+The trace goes one step: when the right side is itself a variable, `resolved` holds that variable
+and does not follow it, so `$b = $a; q($b);` resolves to `$a`. `$this`, a parameter that nothing
+assigns, a variable that a closure or an arrow function captures, and a variable written only
+through a function that takes it by reference have no `resolved`. Nothing crosses a function or a
+file.
 
 - `kind` is `function` for a function call, `method` for a call through `->` or `?->`, `static`
   for a call through `::` and `new` for an object creation.
@@ -658,10 +792,13 @@ The `use` of a closure is not listed either.
 Returns one entry for each class, interface, trait and enum declared at the top level of the file
 or inside a namespace, the types the ops edit. A class declared inside a function or an `if` is not
 listed. An entry is
-`{ name, namespace, kind, modifiers, attributes, extends, implements, traits, members, line, column }`:
+`{ name, namespace, kind, backing?, modifiers, attributes, extends, implements, traits, members, line, column }`:
 
 - `namespace` is the namespace that declares the type, `""` outside any namespace.
 - `kind` is `class`, `interface`, `trait` or `enum`.
+- `backing` is `"string"` or `"int"` for a backed enum, the type written after the colon in
+  `enum Status: string`, and comes right after `kind`. A pure enum and a type of any other kind have
+  none: the field is left out, never `null`.
 - `modifiers` lists the modifiers as written, such as `final`, `abstract` or `readonly`.
 - `attributes` lists the text of each attribute inside its `#[...]`, such as
   `IsGranted('ROLE_ADMIN')`, one entry for each attribute even when several share a pair of
@@ -715,8 +852,36 @@ await php.find("src/Entity/User.php").getTypes();
 ]
 ```
 
-Limits: an enum's backing type, such as `string` in `enum Status: string`, is not reported. The
-statements inside a method body are not listed; use `calls` or `withTree` for them.
+A backed enum reports its backing type, and a pure enum does not:
+
+```php title="Status.php"
+<?php
+
+enum Status: string implements HasLabel
+{
+    case Active = 'active';
+}
+
+enum Suit
+{
+    case Hearts;
+}
+```
+
+```json title="result of getTypes()"
+[
+  { "name": "Status", "namespace": "", "kind": "enum", "backing": "string", "modifiers": [], "attributes": [],
+    "extends": [], "implements": ["HasLabel"], "traits": [],
+    "members": [{ "name": "Active", "kind": "case", "modifiers": [], "attributes": [], "line": 5, "column": 10 }],
+    "line": 3, "column": 6 },
+  { "name": "Suit", "namespace": "", "kind": "enum", "modifiers": [], "attributes": [],
+    "extends": [], "implements": [], "traits": [],
+    "members": [{ "name": "Hearts", "kind": "case", "modifiers": [], "attributes": [], "line": 10, "column": 10 }],
+    "line": 8, "column": 6 }
+]
+```
+
+Limits: the statements inside a method body are not listed; use `calls` or `withTree` for them.
 
 ### `getAssignments()`
 
@@ -741,17 +906,17 @@ holds a connection string. `line` and `column` place the target.
 
 | `value.kind` | The value is |
 |---|---|
-| `string` | A single-quoted string, a double-quoted string with no variable or expression, or a `.` concatenation of only quoted strings and numeric literals. `string` holds the decoded or joined value |
+| `string` | A single-quoted string, a double-quoted string with no variable or expression, a heredoc with no variable or expression, a nowdoc, or a `.` concatenation of only quoted strings and numeric literals. `string` holds the decoded or joined value |
 | `number` | An integer or float literal, with an optional leading `-` or `+` |
 | `boolean`, `null` | `true` or `false`, and `null`, in any case |
 | `interpolated` | A double-quoted string or a heredoc that holds a variable or an expression |
 | `concatenation` | Any other `.` concatenation |
 | `call` | A function call, a method call, a static call or a `new`, `sprintf` included |
 | `identifier` | A variable or a constant name, such as `$pw`, `PREFIX` or `\App\VERSION` |
-| `other` | Anything else: an array, a heredoc without a variable, a nowdoc, a class constant such as `self::KEY`, an arithmetic expression, a closure |
+| `other` | Anything else: an array, a heredoc or a nowdoc that PHP refuses, a class constant such as `self::KEY`, an arithmetic expression, a closure |
 
 A named constant is not resolved, so `PREFIX . 'x'` is a concatenation even when `PREFIX` is a
-quoted string. A heredoc or a nowdoc is never read as a string, for the reason given under
+quoted string. A heredoc or a nowdoc is read as a string under the conditions given under
 [read values](#read-values).
 
 A destructuring such as `[$a, $b] = f()`, `['id' => $id] = $row` or `list($a, $b) = ...` gives an
@@ -882,8 +1047,8 @@ For anything the ops and queries do not cover, reach the syntax tree directly.
 - `withTree(text, fn)` parses `text` with the dialect's parser, runs `fn` over the root node and
   frees the tree when `fn` returns or throws. Have `fn` return plain data, such as offsets or
   strings, since a node is unusable once the tree is freed.
-- `isValidPhp(text)` is true when the grammar parses `text` with no error, with the limits
-  described under [Files](#what-the-parse-check-does-not-catch).
+- `isValidPhp(text)` is true when the grammar parses `text` with no error and the text has none of
+  the five compile errors listed under [Files](#what-the-parse-check-refuses-and-what-it-does-not).
 - `astLibrary` is `web-tree-sitter` and `language` is the PHP grammar, to build a parser of your
   own. Free each tree you build with `delete()`.
 

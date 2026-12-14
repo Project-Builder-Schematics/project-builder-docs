@@ -72,7 +72,9 @@ Toda op es idempotente: si ejecutas la misma factory otra vez, el archivo no cam
   `could not parse "<path>"`, y el archivo queda como está. Una llave sin cerrar o un `;` faltante
   son ejemplos. El rechazo es un `DialectParseError` que lleva el `path` y la `line` y la `column`,
   contadas desde 1, donde la gramática encuentra el error por primera vez; captúralo para omitir el
-  archivo y seguir con los demás.
+  archivo y seguir con los demás. Cinco errores de compilación que la gramática acepta hacen
+  fallar la factory de la misma manera, sin posición; ver
+  [más abajo](#lo-que-la-verificación-de-sintaxis-rechaza-y-lo-que-no-detecta).
 
 ```php title="a.php"
 <?php
@@ -83,14 +85,30 @@ class A {
 dialect operation failed: could not parse "a.php"
 ```
 
-### Lo que la verificación de sintaxis no detecta
+### Lo que la verificación de sintaxis rechaza y lo que no detecta
 
-La gramática es más permisiva que el parser de PHP, así que la verificación detecta estructura
-rota y nada más. Un archivo que PHP rechaza puede analizarse igual aquí: una clase con dos padres,
-`abstract final`, un parámetro promovido fuera de un constructor, o un parámetro después de uno
-variádico. Tampoco hace fallar un error que PHP encuentra recién al ejecutar el código, como una
-clase desconocida o un método inexistente, porque el dialecto ve solo su archivo y nunca ejecuta
-PHP. Ejecuta `php -l` en CI cuando necesites el veredicto de PHP.
+La gramática es más permisiva que el parser de PHP. Después de que acepta un archivo, el dialecto
+busca cinco errores de compilación que PHP rechaza. Un archivo con uno de ellos hace fallar la
+factory como un archivo que la gramática no puede analizar, y queda como está:
+
+- una clase, incluidas las clases anónimas, con más de un padre, como `class A extends B, C {}`
+  (una interfaz puede extender varias);
+- un modificador escrito dos veces en una declaración, como `public static static function f() {}`,
+  y dos visibilidades, como `public private $x`;
+- `abstract` junto con `final`, en una clase o en un método;
+- un parámetro promovido, escrito con una visibilidad o con `readonly`, en cualquier lugar que no
+  sea un `__construct` que no es abstracto ni está en una interfaz (el nombre se compara sin
+  distinguir mayúsculas), así que se rechazan una función, una closure, una función flecha,
+  cualquier otro método, un constructor abstracto y un constructor de interfaz;
+- un parámetro después de uno variádico.
+
+Estos rechazos no llevan `line` ni `column`, porque el árbol no tiene ningún nodo de error al que
+apuntar. `isValidPhp` devuelve falso para ese texto, y `addMember` rechaza un miembro así.
+
+Cualquier otro error de compilación se sigue analizando, como un método abstracto privado. Tampoco
+hace fallar la verificación un error que PHP encuentra recién al ejecutar el código, como una clase
+desconocida o un método inexistente, porque el dialecto ve solo su archivo y nunca ejecuta PHP.
+`php -l` sigue siendo el veredicto de PHP; ejecútalo en CI cuando lo necesites.
 
 ### Dos formas que la gramática rechaza
 
@@ -255,8 +273,10 @@ trait: una interfaz recibe sus padres con `addBaseType`.
 Escribe `source` después del último miembro del tipo. `source` debe analizarse como exactamente un
 miembro: una constante, una propiedad, un método, un `use` de trait o un case de enum. Una
 declaración de varias propiedades, como `public $a, $b;`, es un solo miembro; dos declaraciones no
-lo son. El código se escribe tal cual y se confía en él como código de la factory. La op solo
-verifica que se analice como exactamente un miembro.
+lo son. El código se escribe tal cual y se confía en él como código de la factory. La op verifica
+que se analice como exactamente un miembro y que no tenga ninguno de los
+[cinco errores de compilación](#lo-que-la-verificación-de-sintaxis-rechaza-y-lo-que-no-detecta) que
+el dialecto rechaza.
 
 ```php title="Orders.php (antes)"
 <?php
@@ -484,13 +504,34 @@ Una consulta informa cada valor PHP que encuentra como `{ text, constant }`:
 - `name` está presente en un argumento con nombre, como `sql: 'NOW()'`.
 
 Un nombre simple se resuelve al inicializador de un `const` del mismo archivo con ese nombre,
-declarado en el nivel superior o en un namespace. `self::NAME` y `static::NAME` se resuelven a la
-constante con ese nombre de la clase, interfaz, trait o enum que los contiene. Cuando un nombre se
-declara dos veces en el mismo lugar, gana la primera declaración. Cualquier otro valor se resuelve
-a sí mismo.
+declarado en el nivel superior o en un namespace, o al valor de un `define()` que es una sentencia
+del nivel superior del archivo o de un namespace. La llamada necesita exactamente dos argumentos
+posicionales y una cadena entre comillas como primero, y el nombre distingue mayúsculas. Cuando un
+nombre se declara dos veces, gana la primera declaración del archivo. Cualquier otro valor se
+resuelve a sí mismo.
 
-Un valor es constante cuando se resuelve a una cadena entre comillas o a un literal numérico, o a
-una concatenación con `.` cuyos dos lados son constantes. Una cadena entre comillas dobles que
+Una constante de clase se resuelve al inicializador de la constante con ese nombre que el archivo
+declara en una clase, interfaz, trait o enum. `self::NAME` y `parent::NAME` dentro de un tipo, y
+`Other::NAME` en cualquier lugar, buscan en el tipo, luego en sus padres a lo largo de la cadena
+`extends`, luego en las interfaces que implementa o extiende, en profundidad, y se detienen en la
+primera declaración. `parent::NAME` empieza por el padre. `Other` se determina por el namespace y
+las sentencias use del archivo, y nombra un tipo solo cuando exactamente un tipo del archivo tiene
+ese nombre completamente calificado, sin distinguir mayúsculas. `static::NAME` lee solo las
+constantes del tipo que lo contiene, porque el enlace estático tardío puede elegir otro. Una clase
+anónima es un tipo propio.
+
+Un heredoc sin variable ni expresión, y todo nowdoc, se resuelven a una cadena: `value` es el
+cuerpo sin el salto de línea antes del marcador de cierre, y la sangría del marcador de cierre se
+quita de cada línea, como hace PHP 7.3 y posteriores. Un heredoc decodifica sus secuencias de
+escape como una cadena entre comillas dobles, salvo que `\"` queda como está escrito; un nowdoc no
+decodifica nada. Un documento que PHP rechaza, porque una línea del cuerpo tiene menos sangría que
+el marcador de cierre o usa el otro carácter de espacio, o porque el marcador mezcla tabulaciones y
+espacios, no es constante y no tiene `value`. Un heredoc con una variable o una expresión no es
+constante.
+
+Un valor es constante cuando se resuelve a una cadena entre comillas, a un literal numérico, a un
+heredoc o un nowdoc leído como se describe arriba, o a una concatenación con `.` cuyos dos lados son
+constantes. Una cadena entre comillas dobles que
 interpola una variable no es constante. Tampoco lo es una llamada, una variable, una propiedad, un
 argumento con spread como `...$rest`, o un valor que vuelve sobre sí mismo.
 
@@ -514,11 +555,56 @@ await php.find("routes.php").calls("route");
 ]
 ```
 
-Límites: un heredoc o un nowdoc nunca se lee como literal, porque su valor depende de la sangría
-de su marcador de cierre, así que no es constante. `parent::NAME` y `OtherClass::NAME` no se
-resuelven, ni tampoco una constante que una clase hereda de una interfaz o de un trait. Una
-constante definida con `define()` no se lee. Un número negativo como `-1` es una expresión, no un
-literal, así que no es constante.
+Un define, una constante y un heredoc leídos así conservan el `kind` que les da su sintaxis (la
+tabla de [`getAssignments()`](#getassignments)). Sobre este archivo:
+
+```php title="loader.php"
+<?php
+define('API_ROOT', '/api');
+
+class Base
+{
+    const PREFIX = 'v1';
+}
+
+class Loader extends Base
+{
+    public function load(): void
+    {
+        open(API_ROOT);
+        open(parent::PREFIX);
+        open(Missing::PREFIX);
+    }
+}
+
+run(<<<SQL
+    SELECT *
+      FROM users
+    SQL);
+```
+
+`php.find("loader.php").calls()` devuelve, para las llamadas `open` y `run`:
+
+```json title="resultado (las entradas open y run)"
+[
+  { "callee": "open", "kind": "function", "name": "open", "line": 13, "column": 9,
+    "args": [{ "text": "API_ROOT", "constant": true, "value": "/api", "kind": "identifier" }] },
+  { "callee": "open", "kind": "function", "name": "open", "line": 14, "column": 9,
+    "args": [{ "text": "parent::PREFIX", "constant": true, "value": "v1", "kind": "other" }] },
+  { "callee": "open", "kind": "function", "name": "open", "line": 15, "column": 9,
+    "args": [{ "text": "Missing::PREFIX", "constant": false, "kind": "other" }] },
+  { "callee": "run", "kind": "function", "name": "run", "line": 19, "column": 1,
+    "args": [{ "text": "<<<SQL\n    SELECT *\n      FROM users\n    SQL", "constant": true,
+              "value": "SELECT *\n  FROM users", "kind": "string" }] }
+]
+```
+
+Límites: no se lee nada fuera del archivo, así que un padre o una interfaz declarados en otro
+archivo dejan el valor sin resolver. Tampoco se leen una constante que provee un trait, un case de
+enum como `Status::Active` ni un nombre que dos tipos del archivo comparten. Un ciclo a través de
+padres, interfaces o valores termina sin valor. Un `define()` fuera del nivel superior o de un
+namespace, o con un tercer argumento o un argumento con nombre, no se lee. Un número negativo como
+`-1` es una expresión, no un literal, así que no es constante.
 
 ### `calls(callee?)`
 
@@ -538,6 +624,58 @@ de su valor, y una expansión como `...$rest` es `other`. `kind` no depende de `
 `const PREFIX = 'p';` el argumento `PREFIX` es un `identifier` y es constante. Un evaluador puede
 usarlo para distinguir `$db->query("... $id")`, un argumento `interpolated`, de una consulta entre
 comillas.
+
+Un argumento que es una variable simple, como `$sql`, tiene además `resolved` cuando su propio
+ámbito determina qué guarda la variable en la llamada. El ámbito es la función, método, closure o
+función flecha más interna que contiene la llamada, o el archivo fuera de ellas. `resolved` es
+`{ text, constant, value, kind, line, column }`: el valor leído y el kind del lado derecho de la
+última `=` simple a la variable antes de la llamada, con `value` omitido como en cualquier valor
+leído, y la `line` y la `column` de la variable que esa `=` asigna. Una desestructuración como
+`[$sql, $args] = build($id)` da a cada una de sus variables el lado derecho completo. Los demás
+campos del argumento no cambian.
+
+```php title="repo.php"
+<?php
+function find($db, $id) {
+    $sql = "SELECT * FROM users WHERE id = $id";
+    $db->query($sql);
+    $table = 'users';
+    $db->query($table);
+}
+```
+
+```ts
+await php.find("repo.php").calls("$db->query");
+```
+
+```json title="resultado"
+[
+  { "callee": "$db->query", "kind": "method", "name": "query", "receiver": "$db", "line": 4, "column": 5,
+    "args": [{ "text": "$sql", "constant": false, "kind": "identifier",
+              "resolved": { "text": "\"SELECT * FROM users WHERE id = $id\"", "constant": false,
+                            "kind": "interpolated", "line": 3, "column": 5 } }] },
+  { "callee": "$db->query", "kind": "method", "name": "query", "receiver": "$db", "line": 6, "column": 5,
+    "args": [{ "text": "$table", "constant": false, "kind": "identifier",
+              "resolved": { "text": "'users'", "constant": true, "value": "users",
+                            "kind": "string", "line": 5, "column": 5 } }] }
+]
+```
+
+`resolved` está presente solo cuando nada más puede haber cambiado la variable:
+
+- esa `=` es una sentencia del cuerpo del ámbito, no está dentro de una rama, un bucle, un `try` ni
+  un bloque anidado;
+- ninguna otra escritura a la variable ocurre entre ella y la llamada: una asignación compuesta
+  como `.=`, `++` o `--`, una asignación por referencia en cualquier lado, un foreach, `unset`,
+  `global`, `static`, un `catch` que la enlaza, un `&` que la toma, o una closure que la captura
+  con `use (&$q)`;
+- ningún bucle que contenga la llamada escribe la variable, antes o después de la llamada.
+
+El rastreo avanza un solo paso: cuando el lado derecho es a su vez una variable, `resolved` contiene
+esa variable y no la sigue, así que `$b = $a; q($b);` se resuelve a `$a`. `$this`, un parámetro que
+nada asigna, una variable que captura una closure o una función flecha, y una variable escrita solo
+a través de una función que la recibe por referencia no tienen `resolved`. Nada cruza una función ni
+un archivo.
 
 - `kind` es `function` para una llamada a función, `method` para una llamada a través de `->` o
   `?->`, `static` para una llamada a través de `::` y `new` para la creación de un objeto.
@@ -673,10 +811,13 @@ Límites: un `use` de trait dentro de una clase no es una sentencia use, y `getT
 Devuelve una entrada por cada clase, interfaz, trait y enum declarado en el nivel superior del
 archivo o dentro de un namespace, los tipos que editan las ops. Una clase declarada dentro de una
 función o de un `if` no se lista. Una entrada es
-`{ name, namespace, kind, modifiers, attributes, extends, implements, traits, members, line, column }`:
+`{ name, namespace, kind, backing?, modifiers, attributes, extends, implements, traits, members, line, column }`:
 
 - `namespace` es el namespace que declara el tipo, `""` fuera de cualquier namespace.
 - `kind` es `class`, `interface`, `trait` o `enum`.
+- `backing` es `"string"` o `"int"` en un enum con respaldo, el tipo escrito después de los dos
+  puntos en `enum Status: string`, y va justo después de `kind`. Un enum puro y un tipo de cualquier
+  otro kind no lo tienen: el campo se omite, nunca es `null`.
 - `modifiers` lista los modificadores tal como están escritos, como `final`, `abstract` o
   `readonly`.
 - `attributes` lista el texto de cada atributo dentro de su `#[...]`, como
@@ -731,8 +872,37 @@ await php.find("src/Entity/User.php").getTypes();
 ]
 ```
 
-Límites: el tipo de respaldo de un enum, como `string` en `enum Status: string`, no se informa.
-Las sentencias dentro del cuerpo de un método no se listan; usa `calls` o `withTree` para ellas.
+Un enum con respaldo informa su tipo de respaldo, y un enum puro no:
+
+```php title="Status.php"
+<?php
+
+enum Status: string implements HasLabel
+{
+    case Active = 'active';
+}
+
+enum Suit
+{
+    case Hearts;
+}
+```
+
+```json title="resultado de getTypes()"
+[
+  { "name": "Status", "namespace": "", "kind": "enum", "backing": "string", "modifiers": [], "attributes": [],
+    "extends": [], "implements": ["HasLabel"], "traits": [],
+    "members": [{ "name": "Active", "kind": "case", "modifiers": [], "attributes": [], "line": 5, "column": 10 }],
+    "line": 3, "column": 6 },
+  { "name": "Suit", "namespace": "", "kind": "enum", "modifiers": [], "attributes": [],
+    "extends": [], "implements": [], "traits": [],
+    "members": [{ "name": "Hearts", "kind": "case", "modifiers": [], "attributes": [], "line": 10, "column": 10 }],
+    "line": 8, "column": 6 }
+]
+```
+
+Límites: las sentencias dentro del cuerpo de un método no se listan; usa `calls` o `withTree` para
+ellas.
 
 ### `getAssignments()`
 
@@ -760,18 +930,18 @@ conexión. `line` y `column` ubican el destino.
 
 | `value.kind` | El valor es |
 |---|---|
-| `string` | Una cadena entre comillas simples, una cadena entre comillas dobles sin variable ni expresión, o una concatenación con `.` de solo cadenas entre comillas y literales numéricos. `string` contiene el valor decodificado o unido |
+| `string` | Una cadena entre comillas simples, una cadena entre comillas dobles sin variable ni expresión, un heredoc sin variable ni expresión, un nowdoc, o una concatenación con `.` de solo cadenas entre comillas y literales numéricos. `string` contiene el valor decodificado o unido |
 | `number` | Un literal entero o decimal, con un `-` o `+` inicial opcional |
 | `boolean`, `null` | `true` o `false`, y `null`, en cualquier combinación de mayúsculas |
 | `interpolated` | Una cadena entre comillas dobles o un heredoc que contiene una variable o una expresión |
 | `concatenation` | Cualquier otra concatenación con `.` |
 | `call` | Una llamada a función, a método, estática o un `new`, `sprintf` incluido |
 | `identifier` | Un nombre de variable o de constante, como `$pw`, `PREFIX` o `\App\VERSION` |
-| `other` | Cualquier otra cosa: un array, un heredoc sin variable, un nowdoc, una constante de clase como `self::KEY`, una expresión aritmética, una clausura |
+| `other` | Cualquier otra cosa: un array, un heredoc o un nowdoc que PHP rechaza, una constante de clase como `self::KEY`, una expresión aritmética, una clausura |
 
 Una constante con nombre no se resuelve, así que `PREFIX . 'x'` es una concatenación aunque
-`PREFIX` sea una cadena entre comillas. Un heredoc o un nowdoc nunca se lee como cadena, por la
-razón dada en [valores leídos](#valores-leídos).
+`PREFIX` sea una cadena entre comillas. Un heredoc o un nowdoc se lee como cadena en las condiciones
+dadas en [valores leídos](#valores-leídos).
 
 Una desestructuración como `[$a, $b] = f()`, `['id' => $id] = $row` o `list($a, $b) = ...` da una
 entrada por cada variable, propiedad o elemento que asigna. Cada una lleva el valor completo del
@@ -901,8 +1071,8 @@ Para lo que las ops y las consultas no cubren, accede directamente al árbol sin
 - `withTree(text, fn)` analiza `text` con el parser del dialecto, ejecuta `fn` sobre el nodo raíz
   y libera el árbol cuando `fn` retorna o lanza. Haz que `fn` devuelva datos planos, como
   desplazamientos o cadenas, porque un nodo deja de ser usable una vez liberado el árbol.
-- `isValidPhp(text)` es verdadero cuando la gramática analiza `text` sin errores, con los límites
-  descritos en [Archivos](#lo-que-la-verificación-de-sintaxis-no-detecta).
+- `isValidPhp(text)` es verdadero cuando la gramática analiza `text` sin errores y el texto no tiene
+  ninguno de los cinco errores de compilación descritos en [Archivos](#lo-que-la-verificación-de-sintaxis-rechaza-y-lo-que-no-detecta).
 - `astLibrary` es `web-tree-sitter` y `language` es la gramática de PHP, para construir un parser
   propio. Libera cada árbol que construyas con `delete()`.
 
