@@ -250,8 +250,9 @@ For a question the queries do not answer, `withTree(text, fn)` and `isValidPhp(t
 ## Query a Go file
 
 The Go dialect answers the common questions about a file with queries, so an evaluation needs no
-parser of your own. `calls`, `getImports` and `getDeclarations` return plain data and leave the
-file as it is. This evaluation fails when a file calls `md5.New`:
+parser of your own. `calls`, `getAssignments`, `getImports` and `getDeclarations` return plain data and leave the
+file as it is. This evaluation fails when a file calls `md5.New`. It compares `qualified ?? callee`,
+so a call through an import alias is found too:
 
 ```ts title="schematics/no-md5/factory.ts"
 import * as go from "@pbuilder/sdk/go";
@@ -262,10 +263,11 @@ const FILES = ["internal/hash/hash.go", "internal/auth/token.go"];
 export default async (input: Input): Promise<Result> => {
   const items: Result["items"] = [];
   for (const path of FILES) {
-    for (const call of await go.find(path).calls("md5.New")) {
+    for (const call of await go.find(path).calls()) {
+      if ((call.qualified ?? call.callee) !== "crypto/md5.New") continue;
       items.push({
         rule: "no-md5",
-        message: "md5.New is not allowed",
+        message: "crypto/md5.New is not allowed",
         severity: "error",
         path,
         range: { start: { line: call.line, column: call.column } },

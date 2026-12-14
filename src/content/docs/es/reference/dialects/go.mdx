@@ -1,16 +1,18 @@
 ---
 title: Dialecto Go
-description: Lee los imports, las llamadas y las declaraciones de archivos .go en schematics de evaluación, y agrega imports, campos de struct, funciones y métodos con el formato de gofmt, con @pbuilder/sdk/go.
+description: Lee los imports, las llamadas, las asignaciones y las declaraciones de archivos .go en schematics de evaluación, y agrega imports, campos de struct, funciones, métodos y tipos con el formato de gofmt, con @pbuilder/sdk/go.
 sidebar:
   order: 12
 ---
 
-`@pbuilder/sdk/go` lee y edita archivos `.go`. Tres queries, `calls`, `getImports` y
-`getDeclarations`, devuelven datos simples sobre un archivo, de modo que un
+`@pbuilder/sdk/go` lee y edita archivos `.go`. Cuatro queries, `calls`, `getAssignments`,
+`getImports` y `getDeclarations`, devuelven datos simples sobre un archivo, de modo que un
 [schematic de evaluación](/es/guides/evaluations/) pueda revisar código Go: qué llamadas hace un
-archivo y con qué argumentos, qué paquetes importa, qué structs llevan qué tags. Cuatro ops,
-`addImport`, `addStructField`, `addFunction` y `addMethod`, agregan código a un archivo y lo
-escriben como lo hace gofmt, así que un generador no deja diferencias de formato. Las ops se
+archivo y con qué argumentos, qué valores asigna a qué nombres, campos y claves, qué paquetes
+importa, qué structs llevan qué tags. Cinco ops, `addImport`, `addStructField`, `addFunction`,
+`addMethod` y `addType`, agregan código a un archivo y lo escriben como lo hace gofmt, así que un
+generador no deja diferencias de formato. Las queries y las ops descritas aquí vienen en
+`@pbuilder/sdk` 0.42.0. Las ops se
 encadenan sobre un handle y el archivo se escribe una sola vez; ver
 [Dialectos](/es/concepts/dialects/#cómo-funciona-un-handle-de-dialecto) para cómo funciona un
 handle.
@@ -20,7 +22,8 @@ import * as go from "@pbuilder/sdk/go";
 
 export const run = async () => {
   const uses = await go.find("internal/hash/hash.go").calls("md5.New");
-  // -> [{ callee: "md5.New", line: 6, column: 7, args: [] }]
+  // -> [{ callee: "md5.New", kind: "function", name: "New", qualified: "crypto/md5.New",
+  //       line: 6, column: 7, args: [] }]
 };
 ```
 
@@ -103,30 +106,67 @@ func Register() {
 
 ```ts title="factory.ts"
 await go.find("routes.go").calls("Route");
-// -> [{ callee: "Route", line: 7,  column: 2, args: [{ text: 'prefix + "/users"', constant: true }] },
-//     { callee: "Route", line: 8,  column: 2, args: [{ text: "admin", constant: true }] },
-//     { callee: "Route", line: 9,  column: 2, args: [{ text: "`/raw`", constant: true, value: "/raw" }] },
-//     { callee: "Route", line: 10, column: 2, args: [{ text: "0x1F", constant: true, value: 31 }] },
-//     { callee: "Route", line: 11, column: 2, args: [{ text: "r.URL.Path", constant: false }] }]
+// -> [{ callee: "Route", kind: "function", name: "Route", line: 7,  column: 2, args: [{ text: 'prefix + "/users"', constant: true }] },
+//     { callee: "Route", kind: "function", name: "Route", line: 8,  column: 2, args: [{ text: "admin", constant: true }] },
+//     { callee: "Route", kind: "function", name: "Route", line: 9,  column: 2, args: [{ text: "`/raw`", constant: true, value: "/raw" }] },
+//     { callee: "Route", kind: "function", name: "Route", line: 10, column: 2, args: [{ text: "0x1F", constant: true, value: 31 }] },
+//     { callee: "Route", kind: "function", name: "Route", line: 11, column: 2, args: [{ text: "r.URL.Path", constant: false }] }]
 ```
 
 ### `calls(callee?)`
 
-Devuelve `[{ callee, line, column, args }]`, una entrada por cada llamada cuya función, tal como
-está escrita, es `callee`, como `md5.New`, `db.Query` o `New[int]`. Sin argumento devuelve todas
-las llamadas. `args` contiene el valor leído de cada argumento, en orden, y un argumento con
-spread conserva su `...` en el texto. `line` y `column` ubican el inicio de la llamada. La
-coincidencia es sobre el texto tal como está escrito, así que `md5.New` no coincide con una
-llamada hecha a través de un alias de import.
+Devuelve `[{ callee, kind, name, receiver?, qualified?, line, column, args }]`, una entrada por
+cada llamada cuya función, tal como está escrita, es `callee`, como `md5.New`, `db.Query` o
+`New[int]`. Sin argumento devuelve todas las llamadas. `callee` es el texto tal como está escrito.
+`args` contiene el valor leído de cada argumento, en orden, y un argumento con spread conserva su
+`...` en el texto. `line` y `column` ubican el inicio de la llamada. El argumento `callee`
+coincide con el texto tal como está escrito, así que `md5.New` no coincide con una llamada hecha a
+través de un alias de import; lee `qualified` para comparar llamadas por el paquete al que se
+resuelven.
+
+- `name` es el último identificador del callee, sin argumentos de tipo: `New` para `New[int]` y
+  `Query` para `s.db.Query`. El dialecto no tiene tipos, así que no distingue `fns[0](x)` de una
+  llamada genérica y lee su nombre como `fns`. El `name` de una conversión es el callee completo,
+  como `[]byte` o `(*T)`, y lo mismo vale para el `name` de un callee que no es un identificador,
+  como `f()` en `f()(x)`.
+- `kind` sigue la sintaxis del callee. Es `function` para un callee simple y para `pkg.Member`
+  cuando un import del archivo enlaza `pkg`, `method` para cualquier otro callee escrito con un
+  `.`, y `conversion` cuando el callee es un literal de tipo como `[]byte`, `map[string]int`,
+  `struct{}` o `(*T)`. Una conversión a un tipo con nombre, como `UserID(x)`, se lee como una
+  llamada a una función, y el dialecto no tiene tipos para decir otra cosa.
+- `receiver` es el texto anterior al último `.`, como `db` o `s.db`. Solo un método lo tiene. Un
+  paquete que el archivo no importa se lee como un valor, así que `fmt.Println` sin un import de
+  `fmt` es un método de `fmt`.
+- `qualified` resuelve el callee a través de los imports del archivo a `importpath.Member`, así que
+  `osexec.Command` con `osexec "os/exec"` da `os/exec.Command`. Un import enlaza su alias o, sin
+  alias, el último elemento de su ruta, omitiendo un `/vN` final. Una ruta de `gopkg.in` enlaza su
+  último elemento sin el sufijo `.vN`, así que `gopkg.in/yaml.v3` enlaza `yaml`. Un import `_` no
+  enlaza nada.
+- Un callee simple tiene `qualified` solo cuando el archivo tiene exactamente un import `.`, no
+  declara el nombre en el nivel superior y el nombre no está predeclarado en Go, como lo está una
+  función como `len` o un tipo como `string`. Entonces `qualified` es la ruta de ese import, un
+  punto y el nombre. Con varios imports `.` el dialecto no puede saber cuál declara el nombre, así
+  que no establece `qualified`.
+- `qualified` no está presente para un método sobre un valor, para una llamada a una función que
+  declara el archivo, para `len`, `new`, `panic` y las demás funciones predeclaradas, para una
+  conversión a un tipo predeclarado como `string(b)`, ni para un paquete que el archivo no importa.
+
+Un campo ausente se omite de la entrada, nunca es `null`. Para obtener un solo nombre por cada
+llamada, lee `call.qualified ?? call.callee`.
 
 ```go title="main.go"
 package main
+
+import (
+	"crypto/md5"
+	osexec "os/exec"
+)
 
 const alg = "sha1"
 
 func main() {
 	h := md5.New()
-	hash.Create(alg)
+	osexec.Command("ls", alg)
 	db.Query("SELECT * FROM users WHERE id = " + id)
 	b := []byte(s)
 	run(args...)
@@ -135,21 +175,33 @@ func main() {
 
 ```ts title="factory.ts"
 await go.find("main.go").calls();
-// -> [{ callee: "md5.New",     line: 6,  column: 7, args: [] },
-//     { callee: "hash.Create", line: 7,  column: 2, args: [{ text: "alg", constant: true, value: "sha1" }] },
-//     { callee: "db.Query",    line: 8,  column: 2, args: [{ text: '"SELECT * FROM users WHERE id = " + id', constant: false }] },
-//     { callee: "[]byte",      line: 9,  column: 7, args: [{ text: "s", constant: false }] },
-//     { callee: "run",         line: 10, column: 2, args: [{ text: "args...", constant: false }] }]
+// -> [{ callee: "md5.New", kind: "function", name: "New", qualified: "crypto/md5.New",
+//       line: 11, column: 7, args: [] },
+//     { callee: "osexec.Command", kind: "function", name: "Command", qualified: "os/exec.Command",
+//       line: 12, column: 2, args: [{ text: '"ls"', constant: true, value: "ls" },
+//                                   { text: "alg", constant: true, value: "sha1" }] },
+//     { callee: "db.Query", kind: "method", name: "Query", receiver: "db",
+//       line: 13, column: 2, args: [{ text: '"SELECT * FROM users WHERE id = " + id', constant: false }] },
+//     { callee: "[]byte", kind: "conversion", name: "[]byte",
+//       line: 14, column: 7, args: [{ text: "s", constant: false }] },
+//     { callee: "run", kind: "function", name: "run",
+//       line: 15, column: 2, args: [{ text: "args...", constant: false }] }]
 ```
+
+El dialecto lee nombres, no ámbitos, así que una variable local con el nombre de un import cuenta
+igualmente como ese import.
 
 #### Las conversiones vuelven como llamadas
 
 Una conversión como `[]byte(s)` se lee como una llamada, y el dialecto no tiene tipos para
-distinguirla. `Map[int, string](x)` es una llamada genérica que se lee igual. `calls` informa
-ambas con el tipo como callee, como muestra la entrada `[]byte` de arriba. Un validador que busca
-funciones prohibidas tiene que descartar las entradas que nombran un tipo. Un callee que es un
-literal de tipo empieza con `[`, `map[`, `*`, `chan`, `func(`, `struct` o `interface`, y un callee
-puede ser uno de los nombres de tipo predeclarados de Go:
+distinguirla siempre. `Map[int, string](x)` es una llamada genérica que se lee igual. `calls`
+informa ambas con el tipo como callee, como muestra la entrada `[]byte` de arriba. Su `kind` es
+`conversion` cuando el callee es un literal de tipo, pero `string(b)` y `UserID(x)` nombran un
+tipo como si fuera una función, así que son `function`. Un validador que busca funciones
+prohibidas descarta las entradas con `kind: "conversion"`, y también puede descartar las entradas
+que nombran un tipo. Un callee que es un literal de tipo empieza con `[`, `map[`, `*`, `chan`,
+`func(`, `struct` o `interface`, y un callee puede ser uno de los nombres de tipo predeclarados de
+Go:
 
 ```ts title="factory.ts"
 const TYPE_LITERAL = /^(\[|map\[|\*|chan|func\(|struct|interface)/;
@@ -172,9 +224,78 @@ Límites de `calls`:
 - Una conversión a un tipo que declara la base de código, como `UserID(x)`, es idéntica a una
   llamada. Sin tipos, el filtro anterior no puede descartarla.
 - Un tipo escrito entre paréntesis, como `(*T)(x)`, conserva sus paréntesis en el callee, así que
-  el filtro anterior no lo descarta.
+  el filtro anterior no lo descarta. Su `kind` es `conversion`.
 - `calls` no informa argumentos de tipo. La gramática no distingue `F[T](x)` de una expresión de
   índice, así que `New[int]` forma parte del texto del callee.
+
+### `getAssignments()`
+
+Devuelve `[{ kind, target, name, value, line, column }]`, una entrada por cada valor que el
+archivo enlaza a un nombre, un campo o una clave, en el orden en que un recorrido del archivo los
+encuentra. Una función literal o un literal compuesto dentro de otro valor da sus propias
+entradas después de la entrada que lo contiene. `line` y `column` ubican el inicio del destino.
+
+- `kind` es `variable` o `constant` para una especificación `var` o `const`, sola o en un grupo.
+  Para una sentencia `:=` o `=` es `field` cuando el destino es un selector como `cfg.Password`,
+  `key` cuando es un índice escrito con un literal de string como `m["token"]`, y `variable` para
+  cualquier otro destino. Para un elemento con clave de un literal compuesto es `field` cuando la
+  clave es un identificador, como en `Config{Password: "x"}`, y `key` para cualquier otra clave,
+  como en `map[string]string{"password": "x"}`. El dialecto no tiene tipos, así que decide la
+  forma de la clave, no si el literal es un struct o un map.
+- `target` es el texto fuente de lo que recibe el valor. `name` es su último identificador: el
+  campo de un selector, el string decodificado de una clave de string, la base de un índice o de
+  una desreferencia.
+- `value` es `{ kind, text, string? }`. `text` es el texto fuente del valor, y `string` contiene la
+  constante decodificada cuando `kind` es `string`.
+
+`value.kind` sigue la sintaxis del valor, nunca lo que hace una librería:
+
+| `value.kind` | Valor |
+|---|---|
+| `string` | Un literal de string interpretado o crudo, o un `+` de strings constantes, que el dialecto pliega |
+| `number` | Un literal entero, de punto flotante, imaginario o rune |
+| `boolean`, `null` | `true` y `false`; `nil` |
+| `call` | Una llamada o una conversión, así que `fmt.Sprintf("%s", x)` es `call` |
+| `concatenation` | Un `+` con al menos un operando que no es constante |
+| `identifier` | Un nombre, calificado o no, como `q` o `cfg.Password` |
+| `other` | Cualquier otra cosa: un literal compuesto, una función literal, un `+` de constantes que no son todas strings |
+
+Go no tiene sintaxis de interpolación, así que un valor nunca es `interpolated`. Un valor entre
+paréntesis tiene el kind de lo que contiene y conserva los paréntesis en su `text`.
+
+Una sentencia con varios destinos da una entrada por cada uno. Con un valor por cada nombre, las
+entradas toman los valores de a pares, como en `a, b := 1, "x"`. Con un único valor para varios
+nombres, como en `a, b := f()`, cada entrada toma ese valor. Estas formas no dan ninguna entrada:
+una especificación sin valor, como `var x int` o un `const` que repite el valor anterior después
+de `iota`; una asignación compuesta como `x += "a"` y un incremento como `x++`; la cláusula de un
+`for` con `range`; y un destino `_`.
+
+```go title="config.go"
+package config
+
+func load() {
+	cfg.Password = "hunter2"
+	m["token"] = "abc"
+	c := Config{Debug: true}
+	var n int
+	count += 1
+}
+```
+
+```ts title="factory.ts"
+await go.find("config.go").getAssignments();
+// -> [{ kind: "field", target: "cfg.Password", name: "Password", line: 4, column: 2,
+//       value: { kind: "string", text: '"hunter2"', string: "hunter2" } },
+//     { kind: "key", target: 'm["token"]', name: "token", line: 5, column: 2,
+//       value: { kind: "string", text: '"abc"', string: "abc" } },
+//     { kind: "variable", target: "c", name: "c", line: 6, column: 2,
+//       value: { kind: "other", text: "Config{Debug: true}" } },
+//     { kind: "field", target: "Debug", name: "Debug", line: 6, column: 14,
+//       value: { kind: "boolean", text: "true" } }]
+```
+
+`var n int` y `count += 1` no dan ninguna entrada. La query lee un solo archivo y nunca sigue un
+valor hasta su origen, así que un valor identificador sigue siendo `identifier`.
 
 ### `getImports()`
 
@@ -268,10 +389,11 @@ await go.find("store.go").getDeclarations();
 
 ## Ejemplos de evaluadores
 
-Los dos ejemplos devuelven [Findings](/es/guides/evaluations/#devolver-findings) y no cambian ningún
+Los ejemplos devuelven [Findings](/es/guides/evaluations/#devolver-findings) y no cambian ningún
 archivo.
 
-Un schematic que falla cuando un archivo llama a `md5.New`:
+Un schematic que falla cuando un archivo llama a `md5.New`. Compara `qualified ?? callee`, así que
+también encuentra una llamada hecha a través de un alias de import, como `import m "crypto/md5"`:
 
 ```ts title="schematics/no-md5/factory.ts"
 import * as go from "@pbuilder/sdk/go";
@@ -282,10 +404,11 @@ const FILES = ["internal/hash/hash.go", "internal/auth/token.go"];
 export default async (input: Input): Promise<Result> => {
   const items: Result["items"] = [];
   for (const path of FILES) {
-    for (const call of await go.find(path).calls("md5.New")) {
+    for (const call of await go.find(path).calls()) {
+      if ((call.qualified ?? call.callee) !== "crypto/md5.New") continue;
       items.push({
         rule: "no-md5",
-        message: "md5.New is not allowed",
+        message: "crypto/md5.New is not allowed",
         severity: "error",
         path,
         range: { start: { line: call.line, column: call.column } },
@@ -325,6 +448,34 @@ export default async (input: Input): Promise<Result> => {
 };
 ```
 
+Un schematic que falla cuando un archivo asigna una constante de string a un campo o una clave
+llamada `password`:
+
+```ts title="schematics/no-hardcoded-password/factory.ts"
+import * as go from "@pbuilder/sdk/go";
+import type { Input, Result } from "./schema.generated.ts";
+
+const FILES = ["internal/config/config.go"];
+
+export default async (input: Input): Promise<Result> => {
+  const items: Result["items"] = [];
+  for (const path of FILES) {
+    for (const assignment of await go.find(path).getAssignments()) {
+      if (assignment.name.toLowerCase() !== "password") continue;
+      if (assignment.value.kind !== "string" || assignment.value.string === "") continue;
+      items.push({
+        rule: "no-hardcoded-password",
+        message: `${assignment.target} is set to a string constant`,
+        severity: "error",
+        path,
+        range: { start: { line: assignment.line, column: assignment.column } },
+      });
+    }
+  }
+  return { items };
+};
+```
+
 ## Ops
 
 Las ops agregan código y lo escriben con el formato de gofmt. Se encadenan sobre un handle, y el
@@ -348,6 +499,8 @@ rechaza incluso donde la op dejaría el archivo como está.
 - **El `source` de una función o un método** se escribe tal como lo das y se confía como código de
   la factory, pero debe analizarse como exactamente una declaración del tipo correcto (ver las ops
   más abajo).
+- **El `source` de un tipo** se analiza como exactamente una declaración de tipo de un solo tipo
+  (ver [`addType`](#addtypesource)).
 
 Un argumento rechazado hace fallar la factory nombrando el argumento, y el archivo queda como está.
 
@@ -579,6 +732,50 @@ no cambia nada. La op se rechaza, y el archivo queda como está, cuando:
   `func (s *S) Run() {}` y `func (s S) Run() { stop() }` se rechazan ambos frente a
   `func (s S) Run() {}`.
 
+### `addType(source)`
+
+Escribe `source` al final del archivo, después de una línea en blanco. `source` debe analizarse
+como exactamente una declaración de tipo de un solo tipo: un struct, una interface, un tipo
+definido como `type ID int`, o un alias como `type A = B`, genérico o no.
+
+```go title="user.go (antes)"
+package domain
+
+type User struct {
+	ID int
+}
+```
+
+```ts title="factory.ts"
+await go.find("user.go").addType("type Role struct {\n\tName string\n}");
+```
+
+```go title="user.go (después)"
+package domain
+
+type User struct {
+	ID int
+}
+
+type Role struct {
+	Name string
+}
+```
+
+Go prohíbe dos tipos con el mismo nombre, así que la op compara por nombre:
+
+- Un tipo del mismo nombre con el mismo texto, ignorando espacios en blanco, deja el archivo como
+  está. El tipo puede estar declarado solo o dentro de un grupo.
+- Un tipo del mismo nombre con otro texto se rechaza.
+- Solo se comparan los nombres de tipo. No se revisa una función, una variable ni una constante de
+  ese nombre, ya que el dialecto no tiene compilador.
+
+La op también rechaza un `source` que no es exactamente un tipo: una declaración `type ( ... )`
+agrupada, incluso con un solo tipo, cualquier otra declaración como `func F() {}`, y código que no
+es sintaxis Go válida. Se rechaza sobre un archivo vacío, que no tiene cláusula `package` después
+de la cual escribir. El `source` pasa por el mismo chequeo de sintaxis que el código de
+`addFunction`.
+
 ## Formato gofmt
 
 Cuando el archivo tiene el formato que imprime gofmt antes de una op, y el código que pasas también
@@ -622,8 +819,8 @@ type Config struct {
 
 Límites del contrato:
 
-- El dialecto no ejecuta gofmt. Un `source` que pasas a `addFunction` o `addMethod` se escribe tal
-  como lo das, así que tiene el formato de gofmt solo si lo escribiste así.
+- El dialecto no ejecuta gofmt. Un `source` que pasas a `addFunction`, `addMethod` o `addType` se
+  escribe tal como lo das, así que tiene el formato de gofmt solo si lo escribiste así.
 - Aparte de la realineación anterior, una op cambia solo los bytes que debe. Un archivo que gofmt
   cambiaría conserva toda diferencia que la op no escribió; el dialecto nunca da formato al resto.
 
@@ -674,9 +871,17 @@ Las reglas generales de las ediciones a medida están en
 - Una query lee el archivo que abre. Resuelve un identificador solo a través de las declaraciones
   `const` del mismo archivo.
 - `getDeclarations` informa solo declaraciones de struct, interface, función y método del nivel
-  superior. Los demás tipos, las constantes y las variables no se informan.
+  superior. Los demás tipos, las constantes y las variables no se informan; `getAssignments` informa
+  los valores de constantes y variables.
 - `calls` informa las conversiones y las llamadas genéricas con el tipo como callee, y no informa
-  argumentos de tipo.
+  argumentos de tipo. Lee nombres, no ámbitos: una variable local con el nombre de un import cuenta
+  igualmente como ese import.
+- El dialecto no tiene tipos. `getAssignments` distingue un literal de struct de uno de map solo
+  por la forma de la clave: una clave identificador es un `field` y cualquier otra clave es una
+  `key`. `calls` no distingue una conversión a un tipo con nombre, como `UserID(x)`, de una
+  llamada, ni un índice de unos argumentos de tipo.
+- `getAssignments` nunca sigue un valor hasta su origen. Un valor identificador sigue siendo
+  `identifier`.
 
 ## Siguientes pasos
 
