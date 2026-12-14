@@ -678,7 +678,13 @@ a través de una función que la recibe por referencia no tienen `resolved`. Nad
 un archivo.
 
 - `kind` es `function` para una llamada a función, `method` para una llamada a través de `->` o
-  `?->`, `static` para una llamada a través de `::` y `new` para la creación de un objeto.
+  `?->`, `static` para una llamada a través de `::`, `new` para la creación de un objeto y `shell`
+  para el operador de comillas invertidas. PHP ejecuta `` `ls $dir` `` igual que
+  `shell_exec("ls $dir")`, así que una expresión entre comillas invertidas es una entrada con el
+  callee y el nombre `shell_exec`, y `calls("shell_exec")` la devuelve junto a las llamadas
+  escritas. Su único argumento es el comando, leído como una cadena entre comillas dobles: `string`
+  con su `value` cuando no contiene ninguna variable, e `interpolated` en otro caso. Usada como
+  valor, en una asignación o como argumento, tiene el kind `call`.
 - `name` es lo que se llama: el último segmento del nombre de una función o de la clase de un
   `new`, sin `\` inicial; el nombre del miembro de una llamada a método o estática; y `class` para
   una clase anónima. Cuando la función o el miembro es dinámico, `name` es el texto de la
