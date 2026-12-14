@@ -257,8 +257,8 @@ ambos.
 ## Consultar un archivo Go
 
 El dialecto Go responde con queries las preguntas habituales sobre un archivo, así que una
-evaluación no necesita un parser propio. `calls`, `getAssignments`, `getImports` y `getDeclarations` devuelven
-datos simples y dejan el archivo como está. Esta evaluación falla cuando un archivo llama a
+evaluación no necesita un parser propio. `calls`, `getAssignments`, `getCompositeLiterals`, `getImports` y
+`getDeclarations` devuelven datos simples y dejan el archivo como está. Esta evaluación falla cuando un archivo llama a
 `md5.New`. Compara `qualified ?? callee`, así que también encuentra una llamada hecha a través de
 un alias de import:
 
