@@ -14,7 +14,8 @@ requieren `@pbuilder/sdk` 0.43.0 o posterior. `addParameter`, el campo `kind` de
 `calls`, los campos `parameters`, `attributes` y `nested` de `getDefinitions` y el campo
 `absoluteModule` de `getImports` requieren `@pbuilder/sdk` 0.46.0 o posterior. Los archivos `.pyi`
 requieren 0.48.0 o posterior, y el campo `resolved` de un argumento de `calls` requiere 0.50.0 o
-posterior. `getDictEntries` requiere 0.53.0 o posterior.
+posterior. `getDictEntries` requiere 0.53.0 o posterior, y el campo `reaching` de un argumento de
+`calls` requiere 0.55.0 o posterior.
 
 En Python, la indentación es sintaxis. Una op escribe cada línea nueva con la indentación que su
 bloque ya usa, y rechaza cualquier edición que deje el archivo como Python inválido. Todas las ops
@@ -632,6 +633,50 @@ una función anidada, un `lambda` o una comprehension lee del scope que los rode
 asterisco (`a, *b = f()`), un nombre dentro de una tupla anidada, `_`, y un argumento escrito como
 `*q`, `**q` o `(q)` tampoco tienen `resolved`. El rastreo se queda en un archivo y da un solo paso.
 Una llamada que cambia el valor sin volver a ligar el nombre, como `q.append(x)`, no es una escritura.
+
+#### `reaching`
+
+Cuando se omite `resolved` porque un bloque del scope también asigna el nombre, el argumento puede
+tener `reaching` en su lugar. Lista un valor, con la forma de `resolved`, por cada `=` simple al
+nombre en el scope que se ejecuta antes de la llamada, en el orden del código fuente:
+
+```ts
+// def load(text, fast):
+//     loader = yaml.SafeLoader
+//     if fast:
+//         loader = yaml.CSafeLoader
+//     return yaml.load(text, Loader=loader)
+await py.calls("yaml.load");
+// → [{ callee: "yaml.load", ..., args: [
+//      { text: "text", constant: false, kind: "identifier" },
+//      { name: "Loader", text: "loader", constant: false, kind: "identifier",
+//        reaching: [
+//          { text: "yaml.SafeLoader", constant: false, kind: "other", line: 2, column: 5 },
+//          { text: "yaml.CSafeLoader", constant: false, kind: "other", line: 4, column: 9 } ] }] }]
+```
+
+Un evaluador puede descartar un hallazgo solo cuando todos los elementos son seguros. La lista puede
+incluir un valor que una asignación posterior siempre reemplaza, así que nunca le falta un valor que
+el nombre pueda tener. Dos asignaciones del mismo valor dan dos elementos, y `resolved` y `reaching`
+nunca aparecen juntos.
+
+`reaching` está presente solo cuando se cumple todo esto. Si no, se omite, nunca como una lista
+parcial:
+
+- cada escritura al nombre en el scope, antes o después de la llamada y en cualquier bloque, es un
+  `=` simple que asocia un valor al nombre. Una asignación aumentada, `(q := ...)`, `del`, un target
+  de `for`, `with ... as` o `except ... as`, un import, una captura de `case`, una anotación sin
+  valor, un target con asterisco o anidado en una desestructuración, o un `def` o `class` con ese
+  nombre lo omiten;
+- al menos una de esas asignaciones es una sentencia del propio cuerpo del scope antes de la
+  llamada, así el nombre tiene un valor en todos los caminos. Un nombre que solo asignan bloques no
+  lo tiene, aunque lo asignen las dos ramas de un `if` y su `else`;
+- ningún bucle que contenga la llamada escribe el nombre;
+- ni el scope ni una función anidada en él declaran el nombre `global` o `nonlocal`;
+- el nombre no es un parámetro de la función.
+
+Una asignación cuyo lado derecho contiene la llamada, como en `q = f(q)`, no le da elemento a esa
+llamada. Una llamada dentro de un `lambda` o una comprehension no tiene `reaching`.
 
 ### `getAssignments()`
 
