@@ -6,35 +6,36 @@
  * Light mode keeps the same accent family, neutral grays, fonts and spacing.
  */
 
-/* Dark mode (primary voice) */
+/* Dark mode (primary voice). Palette colors come from pb-tokens.css, synced from
+ * project-builder-design-system: change them there, not here. */
 :root {
-	--sl-color-accent-low: #2a1c52;
-	--sl-color-accent: #7f56d9;
-	--sl-color-accent-high: #d9c8fb;
-	--pb-accent-strong: #b692f6;
+	--sl-color-accent-low: var(--pb-color-accent-low);
+	--sl-color-accent: var(--pb-color-accent);
+	--sl-color-accent-high: var(--pb-color-accent-high);
+	--pb-accent-strong: var(--pb-color-accent-strong);
 
-	--sl-color-white: #f4f4f6;
-	--sl-color-gray-1: #e2e4e9;
-	--sl-color-gray-2: #cdd0d7;
-	--sl-color-gray-3: #a1a6b0;
-	--sl-color-gray-4: #8b909a;
-	--sl-color-gray-5: #2a2a31;
-	--sl-color-gray-6: #0e0e11;
-	--sl-color-black: #08080a;
+	--sl-color-white: var(--pb-color-text);
+	--sl-color-gray-1: var(--pb-color-text-2);
+	--sl-color-gray-2: var(--pb-color-text-body);
+	--sl-color-gray-3: var(--pb-color-text-muted);
+	--sl-color-gray-4: var(--pb-color-text-faint);
+	--sl-color-gray-5: var(--pb-color-border-strong);
+	--sl-color-gray-6: var(--pb-color-surface-1);
+	--sl-color-black: var(--pb-color-canvas);
 
 	--sl-color-text: var(--sl-color-gray-2);
 	--sl-color-bg-nav: rgb(8 8 10 / 0.86);
 	--sl-color-bg-sidebar: var(--sl-color-black);
-	--sl-color-bg-inline-code: #15151a;
-	--sl-color-hairline-light: rgb(255 255 255 / 0.09);
-	--sl-color-hairline: rgb(255 255 255 / 0.07);
-	--sl-color-hairline-shade: rgb(255 255 255 / 0.05);
+	--sl-color-bg-inline-code: var(--pb-color-surface-3);
+	--sl-color-hairline-light: var(--pb-color-hairline-strong);
+	--sl-color-hairline: var(--pb-color-hairline);
+	--sl-color-hairline-shade: var(--pb-color-hairline-subtle);
 
-	--sl-color-green: #47cd89;
-	--sl-color-red: #f97066;
+	--sl-color-green: var(--pb-color-success);
+	--sl-color-red: var(--pb-color-danger);
 
-	--pb-surface-1: #0e0e11;
-	--pb-surface-2: #121216;
+	--pb-surface-1: var(--pb-color-surface-1);
+	--pb-surface-2: var(--pb-color-surface-2);
 	--pb-lit: 0 0 0 1px rgb(255 255 255 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.04);
 	--pb-lit-hover: 0 0 0 1px rgb(255 255 255 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.05);
 	--pb-focus: var(--pb-accent-strong);
@@ -46,35 +47,35 @@
 
 /* Light mode */
 :root[data-theme='light'] {
-	--sl-color-accent-low: #efe8fb;
-	--sl-color-accent: #6941c6;
-	--sl-color-accent-high: #55309f;
-	--pb-accent-strong: #6941c6;
+	--sl-color-accent-low: var(--pb-color-accent-low);
+	--sl-color-accent: var(--pb-color-accent);
+	--sl-color-accent-high: var(--pb-color-accent-high);
+	--pb-accent-strong: var(--pb-color-accent-strong);
 
-	--sl-color-white: #0b0b0f;
-	--sl-color-gray-1: #1b1c22;
-	--sl-color-gray-2: #34363e;
-	--sl-color-gray-3: #555a66;
-	--sl-color-gray-4: #6b707c;
-	--sl-color-gray-5: #d9dbe0;
-	--sl-color-gray-6: #f1f2f4;
-	--sl-color-gray-7: #f7f7f8;
-	--sl-color-black: #ffffff;
+	--sl-color-white: var(--pb-color-text);
+	--sl-color-gray-1: var(--pb-color-text-2);
+	--sl-color-gray-2: var(--pb-color-text-body);
+	--sl-color-gray-3: var(--pb-color-text-muted);
+	--sl-color-gray-4: var(--pb-color-text-faint);
+	--sl-color-gray-5: var(--pb-color-border-strong);
+	--sl-color-gray-6: var(--pb-color-surface-3);
+	--sl-color-gray-7: var(--pb-core-color-neutral-25);
+	--sl-color-black: var(--pb-color-canvas);
 
 	--sl-color-bg-nav: rgb(255 255 255 / 0.9);
-	--sl-color-bg-inline-code: #f1f2f4;
-	--sl-color-hairline-light: #e3e5e9;
-	--sl-color-hairline: #e8eaed;
-	--sl-color-hairline-shade: #f0f1f3;
+	--sl-color-bg-inline-code: var(--pb-color-surface-3);
+	--sl-color-hairline-light: var(--pb-color-hairline-strong);
+	--sl-color-hairline: var(--pb-color-hairline);
+	--sl-color-hairline-shade: var(--pb-color-hairline-subtle);
 
-	--sl-color-green: #0b7a47;
-	--sl-color-red: #c4261b;
+	--sl-color-green: var(--pb-color-success);
+	--sl-color-red: var(--pb-color-danger);
 
-	--pb-surface-1: #fafafb;
-	--pb-surface-2: #f4f5f7;
+	--pb-surface-1: var(--pb-color-surface-1);
+	--pb-surface-2: var(--pb-color-surface-2);
 	--pb-lit: 0 0 0 1px rgb(10 10 20 / 0.08);
 	--pb-lit-hover: 0 0 0 1px rgb(10 10 20 / 0.18);
-	--pb-focus: #6941c6;
+	--pb-focus: var(--pb-color-accent);
 	--pb-btn-bg: #101014;
 	--pb-btn-bg-hover: #000000;
 	--pb-btn-fg: #ffffff;
@@ -109,8 +110,8 @@ pre {
 }
 
 ::selection {
-	background: #7f56d9;
-	color: #ffffff;
+	background: var(--pb-core-color-violet-500);
+	color: var(--pb-core-color-neutral-0);
 }
 
 :focus-visible {

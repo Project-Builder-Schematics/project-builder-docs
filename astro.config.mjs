@@ -114,6 +114,7 @@ export default defineConfig({
 			customCss: [
 				'@fontsource-variable/inter/opsz.css',
 				'@fontsource-variable/jetbrains-mono',
+				'./src/styles/pb-tokens.css',
 				'./src/styles/theme.css',
 			],
 			sidebar: [
