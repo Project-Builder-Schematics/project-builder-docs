@@ -1,20 +1,21 @@
 ---
 title: Go dialect
-description: Read the imports, calls, assignments, composite literals and declarations of .go files in evaluation schematics, and add imports, struct fields, functions, methods, types and statements in gofmt layout, with @pbuilder/sdk/go.
+description: Read the imports, calls, assignments, composite literals, declarations and selectors of .go files in evaluation schematics, and add imports, struct fields, functions, methods, types and statements in gofmt layout, with @pbuilder/sdk/go.
 sidebar:
   order: 12
 ---
 
-`@pbuilder/sdk/go` reads and edits `.go` files. Five queries, `calls`, `getAssignments`,
-`getCompositeLiterals`, `getImports` and `getDeclarations`, return plain data about a file, so an
+`@pbuilder/sdk/go` reads and edits `.go` files. Six queries, `calls`, `getAssignments`,
+`getCompositeLiterals`, `getImports`, `getDeclarations` and `getSelectors`, return plain data about a file, so an
 [evaluation schematic](/guides/evaluations/) can check Go code: which calls a file makes and with
 what arguments, which values it assigns to which names, fields and keys, which composite literals it
 writes, which packages it imports, which structs carry which tags. Six ops, `addImport`,
 `addStructField`, `addFunction`, `addMethod`, `addType` and `addStatement`, add code to a file and
 write it the way gofmt does, so a generator leaves no formatting diff behind. The queries and ops
-described here ship in `@pbuilder/sdk` 0.49.0. `getCompositeLiterals`, `addStatement`, the `kind` of
-each `calls` argument and the types `getDeclarations` now reports arrived in 0.47.0, and the
-`resolved` value of a `calls` argument arrived in 0.49.0. Ops chain on one handle and the file is written once; see
+described here ship in `@pbuilder/sdk` 0.56.0. `getCompositeLiterals`, `addStatement`, the `kind` of
+each `calls` argument and the types `getDeclarations` now reports arrived in 0.47.0, the
+`resolved` value of a `calls` argument arrived in 0.49.0, and `getSelectors` and the `reaching` value
+of a `calls` argument arrived in 0.56.0. Ops chain on one handle and the file is written once; see
 [Dialects](/concepts/dialects/#how-a-dialect-handle-works) for how a handle works.
 
 ```ts title="factory.ts"
@@ -247,6 +248,53 @@ function. A statement with several names pairs them as `getAssignments` does, so
 
 An assignment inside an `if`, `for`, `switch`, `select` or a bare block never settles a name, and a
 `:=` there declares another variable, so a call after the block reads the outer one.
+
+#### A name assigned in branches carries every value that can reach it
+
+When `resolved` is left out because a branch, a `case` or a block also assigns the name, the argument
+can carry `reaching` instead: a list with one element of the shape of `resolved` for each plain
+assignment to the name in the function that runs before the call, in source order.
+
+```go title="main.go"
+package main
+
+func find(db *sql.DB, admin bool) {
+	t := "users"
+	if admin {
+		t = "admins"
+	}
+	db.Query(t)
+}
+```
+
+```ts
+await go.find("main.go").calls("db.Query");
+// -> [{ callee: "db.Query", kind: "method", name: "Query", receiver: "db", line: 8, column: 2,
+//       args: [{ kind: "identifier", text: "t", constant: false,
+//                reaching: [
+//                  { kind: "string", text: '"users"', constant: true, value: "users", line: 4, column: 2 },
+//                  { kind: "string", text: '"admins"', constant: true, value: "admins", line: 6, column: 3 } ] }] }]
+```
+
+An evaluator can drop a finding only when every element is safe. The list can hold a value that a
+later assignment always replaces, so it never misses a value the name can have. Two assignments of
+the same value give two elements, and an argument never has both `resolved` and `reaching`.
+
+`reaching` is present only when all of these hold. Otherwise it is left out, never `null` and never a
+partial list:
+
+- every write of the variable in the function, before or after the call, is a `:=`, an `=` or a
+  `var` with a value. A compound assignment such as `+=`, `++` or `--`, a `range` or receive target,
+  a `&` that takes the name and a write inside a function literal each leave it out. A `var` with no
+  value writes nothing;
+- the function's own body assigns the name before the call, so a name that only branches assign has
+  none, even when every arm of an `if` assigns it;
+- no loop that holds the call writes the name, and no label comes before the call;
+- the name is not a parameter, a receiver or a named result, and it is declared in the function.
+
+A `:=` in a branch, or in the header of an `if`, `switch` or `for`, declares another variable and is
+not a write of the argument's. An assignment whose right side holds the call, as in
+`r = db.Query(r)`, gives the call no element.
 
 #### Conversions come back as calls
 
@@ -530,6 +578,48 @@ await go.find("types.go").getDeclarations();
 ```
 
 An alias is not followed to what it names: `type` is the text as written, `User` here.
+
+### `getSelectors(selector?)`
+
+Returns each selector expression, written `operand.name`, that is not what a call calls. `calls`
+lists only calls, so a package member read as a value, such as `http.DefaultClient` or
+`tls.VersionTLS10`, can only be found here. With a selector, only the entries written exactly that
+way come back.
+
+```go title="client.go"
+package main
+
+import (
+	"crypto/tls"
+	stdhttp "net/http"
+)
+
+func client() *stdhttp.Client {
+	cfg := &tls.Config{MinVersion: tls.VersionTLS10}
+	c := stdhttp.DefaultClient
+	stdhttp.DefaultClient.Do(r)
+	return c
+}
+```
+
+```ts
+await go.find("client.go").getSelectors();
+// -> [{ text: "tls.VersionTLS10", operand: "tls", name: "VersionTLS10", qualified: "crypto/tls.VersionTLS10", line: 9, column: 33 },
+//     { text: "stdhttp.DefaultClient", operand: "stdhttp", name: "DefaultClient", qualified: "net/http.DefaultClient", line: 10, column: 7 },
+//     { text: "stdhttp.DefaultClient", operand: "stdhttp", name: "DefaultClient", qualified: "net/http.DefaultClient", line: 11, column: 2 }]
+```
+
+- `qualified` is the import path, a dot and `name` when an import of the file binds the operand, by
+  the same binding as a callee's `qualified`. Compare it, not `text`, to find a member however the
+  file spelled the import.
+- A field read such as `cfg.MinVersion` and a method value such as `c.Do` are included, with no
+  `qualified`. A selector inside a longer one, such as `s.db` in `s.db.Name`, has its own entry,
+  after the longer one.
+- A type such as `stdhttp.Client` in a declaration or a composite literal is not an expression and
+  has no entry, and neither has the key of a keyed field. The operand of a call, such as
+  `stdhttp.DefaultClient` in `stdhttp.DefaultClient.Do(r)`, has one, and the callee itself does not.
+- Without types, `pkg.New[int]()` and `pkg.Fns[0]()` read alike, so both are callees and give no
+  entry, as `calls` reports them.
 
 ## Evaluator examples
 
