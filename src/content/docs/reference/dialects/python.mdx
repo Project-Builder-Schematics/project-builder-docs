@@ -13,7 +13,8 @@ the `kind`, `name`, `receiver` and `qualified` fields of `calls` need `@pbuilder
 later. `addParameter`, the `kind` field of each argument of `calls`, the `parameters`, `attributes`
 and `nested` fields of `getDefinitions` and the `absoluteModule` field of `getImports` need
 `@pbuilder/sdk` 0.46.0 or later. `.pyi` files need 0.48.0 or later, and the `resolved` field of a
-`calls` argument needs 0.50.0 or later. `getDictEntries` needs 0.53.0 or later.
+`calls` argument needs 0.50.0 or later. `getDictEntries` needs 0.53.0 or later, and the `reaching` field of a `calls`
+argument needs 0.55.0 or later.
 
 In Python, indentation is syntax. An op writes each new line at the indentation its block already
 uses, and it refuses any edit that would leave the file invalid Python. All ops chain on one handle
@@ -611,6 +612,49 @@ read inside a function, a class variable read inside a method, and a name that a
 name inside a nested tuple, `_`, and an argument written as `*q`, `**q` or `(q)` have no `resolved`
 either. The trace stays in one file and takes one step. A call that changes the value without
 binding the name again, such as `q.append(x)`, is not a write.
+
+#### `reaching`
+
+When `resolved` is left out because a block of the scope also assigns the name, the argument can
+carry `reaching` instead. It lists one value, with the shape of `resolved`, for each plain `=` to
+the name in the scope that runs before the call, in source order:
+
+```ts
+// def load(text, fast):
+//     loader = yaml.SafeLoader
+//     if fast:
+//         loader = yaml.CSafeLoader
+//     return yaml.load(text, Loader=loader)
+await py.calls("yaml.load");
+// → [{ callee: "yaml.load", ..., args: [
+//      { text: "text", constant: false, kind: "identifier" },
+//      { name: "Loader", text: "loader", constant: false, kind: "identifier",
+//        reaching: [
+//          { text: "yaml.SafeLoader", constant: false, kind: "other", line: 2, column: 5 },
+//          { text: "yaml.CSafeLoader", constant: false, kind: "other", line: 4, column: 9 } ] }] }]
+```
+
+An evaluator can drop a finding only when every element is safe. The list can hold a value that a
+later assignment always replaces, so it never misses a value the name can have. Two assignments of
+the same value give two elements, and `resolved` and `reaching` are never both present.
+
+`reaching` is present only when all of these hold. Otherwise it is left out, never as a partial
+list:
+
+- every write to the name in the scope, before or after the call and in any block, is a plain `=`
+  that pairs a value with the name. An augmented assignment, `(q := ...)`, `del`, a `for`,
+  `with ... as` or `except ... as` target, an import, a `case` capture, an annotation without a
+  value, a starred or nested destructuring target, or a `def` or `class` of that name leaves it
+  out;
+- at least one of those assignments is a statement of the scope's own body before the call, so the
+  name has a value on every path. A name that only blocks assign has none, even when both arms of
+  an `if` and `else` assign it;
+- no loop that holds the call writes the name;
+- neither the scope nor a function nested in it declares the name `global` or `nonlocal`;
+- the name is not a parameter of the function.
+
+An assignment whose right side holds the call, as in `q = f(q)`, gives that call no element. A call
+in a `lambda` or a comprehension has no `reaching`.
 
 ### `getAssignments()`
 
