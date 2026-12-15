@@ -677,6 +677,52 @@ nada asigna, una variable que captura una closure o una función flecha, y una v
 a través de una función que la recibe por referencia no tienen `resolved`. Nada cruza una función ni
 un archivo.
 
+#### `reaching`
+
+Cuando se omite `resolved` porque una rama o un bloque también asigna la variable, el argumento
+puede tener `reaching` en su lugar (`@pbuilder/sdk` 0.57.0 o posterior). Lista un valor, con la forma
+de `resolved`, por cada `=` simple a la variable en el scope que se ejecuta antes de la llamada, en el
+orden del código fuente:
+
+```php title="load.php"
+<?php
+function load($text, $fast) {
+    $opts = 0;
+    if ($fast) {
+        $opts = JSON_BIGINT_AS_STRING;
+    }
+    return json_decode($text, true, 512, $opts);
+}
+```
+
+```json title="el reaching de $opts"
+[
+  { "text": "0", "constant": true, "value": 0, "kind": "number", "line": 3, "column": 5 },
+  { "text": "JSON_BIGINT_AS_STRING", "constant": false, "kind": "identifier", "line": 5, "column": 9 }
+]
+```
+
+Un evaluador puede descartar un hallazgo solo cuando todos los elementos son seguros. La lista puede
+incluir un valor que una asignación posterior siempre reemplaza, así que nunca le falta un valor que
+la variable pueda tener. Dos asignaciones del mismo valor dan dos elementos, y `resolved` y
+`reaching` nunca aparecen juntos. `reaching` está presente solo cuando se cumple todo esto. Si no, se
+omite, nunca como una lista parcial:
+
+- cada escritura de la variable en el scope, antes o después de la llamada y en cualquier bloque, es
+  un `=` simple. `.=`, `++`, una asignación por referencia, un foreach, `unset`, `global`, `static`,
+  un `catch`, un `&` o el `use (&$q)` de una closure lo omiten. Una desestructuración da el lado
+  derecho entero;
+- al menos una de esas asignaciones es una sentencia del propio cuerpo del scope antes de la
+  llamada, así que una variable que solo asignan ramas no lo tiene, aunque la asignen las dos ramas
+  de un `if` y su `else`;
+- ningún bucle que contenga la llamada escribe la variable;
+- no es un parámetro ni una variable que una closure captura con `use`;
+- ninguna otra llamada del scope la recibe como argumento entero, salvo `isset` y `empty`, porque una
+  función, un método o un constructor pueden recibirla por referencia, como hace `preg_match` con su
+  tercer argumento;
+- el scope no llama a `extract()`, no escribe una variable variable como `$$name` y, fuera de toda
+  función, no usa `$GLOBALS`.
+
 - `kind` es `function` para una llamada a función, `method` para una llamada a través de `->` o
   `?->`, `static` para una llamada a través de `::`, `new` para la creación de un objeto y `shell`
   para el operador de comillas invertidas. PHP ejecuta `` `ls $dir` `` igual que
