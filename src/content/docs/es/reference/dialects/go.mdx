@@ -633,8 +633,8 @@ await go.find("client.go").getSelectors();
 ```
 
 - `qualified` es la ruta del import, un punto y `name` cuando un import del archivo enlaza el
-  operando, con el mismo enlace que el `qualified` de un callee. Compárelo a él, no a `text`, para
-  encontrar un miembro sin importar cómo escribió el import el archivo.
+  operando, con el mismo enlace que el `qualified` de un callee. Para encontrar un miembro sin
+  importar cómo escribió el import el archivo, se compara `qualified`, no `text`.
 - Una lectura de campo como `cfg.MinVersion` y un valor de método como `c.Do` se incluyen, sin
   `qualified`. Un selector dentro de otro más largo, como `s.db` en `s.db.Name`, tiene su propia
   entrada, después del más largo.
