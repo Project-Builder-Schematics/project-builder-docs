@@ -65,6 +65,25 @@ fit the task and runs them, writes only the code specific to the feature, and ru
 stay with the agent. [Use Project Builder with AI coding agents](/guides/ai-agents/) shows the
 setup and the commands an agent runs.
 
+<iframe src="/diagrams/where-it-fits.html" title="Interactive diagram: where Project Builder fits in a flow with AI agents" loading="lazy" allowfullscreen style={{ width: '100%', aspectRatio: '40 / 27', border: 0, borderRadius: '0.5rem' }}></iframe>
+
+Adopt it in this order:
+
+<CardGrid>
+	<Card title="1 · A check first">
+		- Reads every file a rule touches
+		- Fails CI with the file and the line, next to your tests
+	</Card>
+	<Card title="2 · A generator for what it flags">
+		- The finding names the generator and its inputs
+		- The orchestrator runs it and hands the rest to a subagent
+	</Card>
+	<Card title="3 · Generators for your patterns">
+		- New copies come out the same way every time
+		- The check keeps the old ones from drifting
+	</Card>
+</CardGrid>
+
 ## What a schematic is made of
 
 A schematic is a folder with three files:

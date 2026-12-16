@@ -67,6 +67,25 @@ puede codificar, quedan en manos del agente.
 [Usar Project Builder con agentes de IA](/es/guides/ai-agents/) muestra la configuración y los
 comandos que ejecuta un agente.
 
+<iframe src="/diagrams/where-it-fits.html" title="Diagrama interactivo: dónde encaja Project Builder en un flujo con agentes de IA" loading="lazy" allowfullscreen style={{ width: '100%', aspectRatio: '40 / 27', border: 0, borderRadius: '0.5rem' }}></iframe>
+
+Adóptalo en este orden:
+
+<CardGrid>
+	<Card title="1 · Primero una comprobación">
+		- Lee cada archivo que toca una regla
+		- Hace fallar el CI con el archivo y la línea, junto a tus tests
+	</Card>
+	<Card title="2 · Un generador para lo que marca">
+		- El hallazgo nombra el generador y sus inputs
+		- El orquestador lo ejecuta y le pasa el resto a un subagente
+	</Card>
+	<Card title="3 · Generadores para tus patrones">
+		- Las copias nuevas salen igual cada vez
+		- La comprobación evita que las viejas se desvíen
+	</Card>
+</CardGrid>
+
 ## De qué está hecho un schematic
 
 Un schematic es una carpeta con tres archivos:
