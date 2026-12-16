@@ -1,0 +1,173 @@
+---
+title: Probar una factory con --inline
+description: Ejecuta una factory con builder execute --inline, o comprueba el proyecto con ella como evaluador mediante builder validate --inline, antes de crear el schematic.
+sidebar:
+  order: 6
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`builder execute --inline` ejecuta una factory que das en la línea de comandos, de modo que puedes
+probarla en tu proyecto antes de que exista un schematic. `builder validate --inline` ejecuta el mismo
+tipo de texto como evaluador e informa de sus hallazgos. Ambos están disponibles desde la CLI v0.58.8.
+No se registra nada, y después de la ejecución nada de la factory queda en el proyecto.
+
+<Aside type="caution" title="Dos flags --inline distintos">
+`builder new schematic --inline` es otra función. Escribe el schematic dentro de
+`project-builder.json` en lugar de crear archivos en `schematics/<name>/`, y el schematic se queda
+ahí. `builder execute --inline` y `builder validate --inline` reciben el texto de una factory, lo
+ejecutan una vez y no conservan nada. Consulta [`builder new schematic`](/es/reference/cli-commands/#builder-new-schematic)
+para el primero.
+</Aside>
+
+## Cuándo usarlo
+
+- Escribiste una factory, o la escribió un agente, y quieres ver su plan sobre el proyecto real antes
+  de decidir si la conservas.
+- Quieres probar una comprobación como evaluador contra el código actual, sin registrarla antes con una
+  entrada `"role": "evaluation"`.
+- Estás iterando sobre unas pocas líneas y crear un schematic por cada intento cuesta más que el
+  intento.
+
+Cuando la factory valga la pena, crea el schematic con
+[`builder new schematic`](/es/reference/cli-commands/#builder-new-schematic) y mueve el código a él.
+
+## Ejecutar una factory
+
+El argumento que sigue a `--inline` es el texto de un `factory.ts` cuyo export por defecto es la
+factory. Los flags del schematic van después, igual que van detrás de `<collection>:<schematic>` en una
+ejecución normal. Una factory que crea un archivo:
+
+```ts title="factory.ts"
+import { create } from "@pbuilder/sdk/commons";
+
+export default async (input: { name?: string }) => {
+  create("hello.txt", { template: `hello ${input.name ?? "world"}\n`, options: {} });
+};
+```
+
+Primero una vista previa, con el código leído desde el archivo:
+
+```sh
+builder execute --dry-run --inline "$(cat factory.ts)" --name=Ada
+```
+
+```text
+dry run: nothing is written to the workspace
+schematic "inline" has no schema.json — running schemaless, inputs are not validated
+create (1)
+  create  hello.txt
+SDK 0.56.0 (source: global, package manager: bun chosen from package.json)
+✓ done — 1 create
+```
+
+Ejecútala sin `--dry-run` para escribir `hello.txt`. Una factory larga es más cómoda de pasar por la
+entrada estándar. Da `-` como fuente:
+
+```sh
+builder execute --inline - --name=Ada < factory.ts
+```
+
+Con `--output=json`, `result` es igual que en cualquier ejecución, con el plan o los cambios y el
+[SDK que se ejecutó](/es/reference/cli-output-and-errors/#qué-sdk-se-ejecutó):
+
+```json
+{"result":{"processed_inputs":["name"],"sdk":{"version":"0.56.0","source":"global","packageManager":"bun","chosenFrom":"package.json"},"plan":[{"class":"create","path":"hello.txt"}]},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"},{"code":"warn_schemaless","message":"schematic \"inline\" has no schema.json — running schemaless, inputs are not validated"}]}
+```
+
+### Inputs
+
+Una factory inline no tiene `schema.json`, así que la CLI no valida sus inputs e imprime la
+advertencia `warn_schemaless`. Cada `--<input>=<value>` llega a la factory como string, o como lista
+cuando el flag se repite. Ningún input es obligatorio ni tiene valor por defecto, de modo que la
+factory decide qué significa que falte uno.
+
+## Comprobar el proyecto con un evaluador
+
+`builder validate --inline` ejecuta el texto como evaluador: la factory devuelve `{ items }`, una lista
+de hallazgos. La fuente, la entrada estándar con `-`, los flags de input y los rechazos son los mismos
+que en `builder execute --inline`. `--include` y `--exclude` llegan a la factory como listas.
+
+```ts title="evaluator.ts"
+import { find } from "@pbuilder/sdk/commons";
+
+export default async () => {
+  const text = await find("notes.ts").read();
+  const items = text?.includes("TODO")
+    ? [{ rule: "no-todo", message: "a TODO is left", severity: "error", path: "notes.ts" }]
+    : [];
+  return { items };
+};
+```
+
+```sh
+builder validate --inline "$(cat evaluator.ts)"
+```
+
+```text
+dry run: nothing is written to the workspace
+schematic "inline" has no schema.json — running schemaless, inputs are not validated
+SDK 0.56.0 (source: global, package manager: bun chosen from package.json)
+✓ done — no changes
+error no-todo notes.ts — a TODO is left [inline:inline]
+✗ [CLI] the evaluation reported 1 finding(s) with the severity error
+  validate_findings
+  a finding with a fix names the schematic that would fix it
+```
+
+La ejecución nunca escribe cambios y no corre ningún evaluador del proyecto: solo el texto que diste.
+Sus hallazgos, su resultado y su código de salida son los de cualquier evaluador. El exit 0 significa
+que ningún hallazgo tiene la severidad `error`, y el exit 6 que al menos uno la tiene. El hallazgo
+nombra su origen como `inline:inline`. Consulta [Escribir un evaluador](/es/guides/evaluations/) para
+ver la forma de un hallazgo.
+
+## Qué hace la CLI
+
+1. Escribe el código como único schematic de un Manifest temporal fuera de tu proyecto.
+2. Ejecuta ese schematic con tu proyecto como workspace.
+3. Elimina el directorio temporal, también cuando la ejecución falla.
+
+No se instala nada. `builder sync` no se ejecuta, no se escribe ningún Lock y no se contacta con ningún
+registro. Un `project-builder.json` en el directorio de trabajo y `--manifest` no son obligatorios ni
+se rechazan.
+
+El SDK se elige como en cualquier otra ejecución (consulta [Origen del SDK](/es/reference/cli-commands/#origen-del-sdk)),
+y el enlace hacia él se crea dentro del directorio temporal. La ejecución no crea ningún
+`node_modules/@pbuilder/sdk` en tu proyecto.
+
+## Qué rechaza
+
+| Situación | Código | Exit |
+|---|---|---|
+| La fuente está vacía | `execute_inline_source_empty` | 2 |
+| Se da un `<collection>:<schematic>` o `--fetch` junto con `--inline` | `execute_inline_conflict` | 2 |
+
+`builder validate --inline` falla con los mismos dos códigos. Con una fuente vacía, la CLI imprime:
+
+```text
+✗ [CLI] --inline needs the text of a factory.ts, and the source is empty
+  execute_inline_source_empty
+  Fix: pass the factory source after --inline, or --inline - with the source on standard input
+```
+
+Una fuente que no es TypeScript válido, o que no tiene un export por defecto utilizable, llega al motor
+y falla como cualquier factory, con `engine_native_developer_fault` y una nota que nombra la causa, por
+ejemplo `factory module could not be resolved or loaded`. El log de diagnóstico al que apunta tiene el
+detalle.
+
+## Límites
+
+- La fuente es el texto de un solo `factory.ts`. No se guarda: la siguiente ejecución necesita el texto
+  de nuevo.
+- `builder execute --inline` ejecuta el texto como generador, y `builder validate --inline` lo ejecuta
+  como evaluador. El mismo texto no puede probarse de las dos maneras en un mismo comando.
+- Pon `--inline` antes de los flags del schematic. Los flags globales, como `--output`, van antes del
+  nombre del comando, igual que en todos los comandos.
+
+## Relacionado
+
+- [`builder execute`](/es/reference/cli-commands/#ejecutar-una-factory-sin-schematic---inline) y
+  [`builder validate`](/es/reference/cli-commands/#builder-validate): la referencia.
+- [Escribir un evaluador](/es/guides/evaluations/): escribe un evaluador que conservas.
+- [Ejecutar una biblioteca una vez con --fetch](/es/guides/run-a-library-once/): ejecuta el schematic de
+  una biblioteca sin declararla, la otra forma de ejecutar algo una sola vez.

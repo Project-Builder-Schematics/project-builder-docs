@@ -58,12 +58,15 @@ atrás (ver [Cuando falla](#cuando-falla)).
    `invalid_input` y exit 2 (`flag --sdk-root must come before the <collection>:<schematic>
    positional`).
 
-3. Comprueba qué SDK usó la ejecución. `execute` creó una entrada en el workspace, un enlace
-   simbólico:
+3. Comprueba qué SDK usó la ejecución. El informe tiene una línea para ello, justo antes del
+   resumen, con la versión y la fuente y nunca la ruta:
 
-   ```sh
-   readlink node_modules/@pbuilder/sdk
+   ```text
+   SDK 0.22.0 (source: flag)
    ```
+
+   Aquí la fuente es `flag`. Con `--output=json`, los mismos datos están en `result.sdk`.
+   Consulta [Qué SDK se ejecutó](/es/reference/cli-output-and-errors/#qué-sdk-se-ejecutó).
 
 </Steps>
 
@@ -84,7 +87,7 @@ escrito en un archivo de configuración que no lo expande, conserva el `~` liter
 como no definido.
 
 Cada ejecución que toma la raíz de la variable imprime una advertencia que nombra la variable
-y nunca la ruta:
+y nunca la ruta, y la línea del informe dice `SDK 0.22.0 (source: environment)`:
 
 ```text
 sdk root came from BUILDER_SDK_ROOT
@@ -111,19 +114,64 @@ funciona. El valor se valida cuando se ejecuta `execute`, no al leer el archivo.
 
 ## Qué fuente gana
 
-`execute` toma el SDK de la primera de estas fuentes que esté definida:
+`execute` toma el SDK de la primera de estas fuentes que esté presente:
 
 1. `--sdk-root`
 2. `BUILDER_SDK_ROOT`
 3. `sdk.root`
 4. El `node_modules/@pbuilder/sdk` instalado en el workspace
+5. El SDK instalado de forma global, que se encuentra a través del gestor de paquetes del
+   workspace (consulta [Usa el SDK global](#usa-el-sdk-global))
 
-Una fuente definida pero inutilizable hace fallar la ejecución. `execute` nunca recurre a una
-de menor prioridad: con `BUILDER_SDK_ROOT` apuntando a un directorio que no existe y un
-`sdk.root` válido, la ejecución falla con `sdk_root_unresolvable` en lugar de usar `sdk.root`.
+Una fuente presente pero inutilizable hace fallar la ejecución. `execute` nunca recurre a una
+de menor prioridad, tampoco al SDK global: con `BUILDER_SDK_ROOT` apuntando a un directorio que
+no existe y un `sdk.root` válido, la ejecución falla con `sdk_root_unresolvable` en lugar de usar
+`sdk.root`. El error nombra la fuente que dio el valor. Un `--sdk-root` o un `sdk.root` vacío se
+rechaza de la misma manera, y un `BUILDER_SDK_ROOT` vacío cuenta como no definido, de modo que se
+usa la fuente siguiente. Una fuente situada por debajo de la primera presente no se examina.
 
-El mismo orden aplica a `builder new schematic`, que no necesita un `execute` previo y no crea
-enlace. `builder info` no lee ninguna de las tres.
+Todas las fuentes pasan las mismas comprobaciones. El paquete debe ser `@pbuilder/sdk`, también
+cuando es el del propio `node_modules/@pbuilder/sdk` del workspace (CLI v0.58.11 o posterior), y
+`sdk_root_package_mismatch` es el fallo cuando no lo es.
+
+El informe dice qué SDK se ejecutó y de qué fuente, en la línea `SDK <version> (source: <source>)`. La fuente
+es `flag`, `environment`, `manifest`, `workspace` o `global`, o `lock` para un schematic de una
+biblioteca instalada, que se ejecuta con el SDK que fija su Lock.
+
+Las cuatro primeras fuentes se aplican en el mismo orden a `builder new schematic`, que no
+necesita un `execute` previo y no crea enlace. `builder info` no lee ninguna de las tres primeras.
+
+## Usa el SDK global
+
+CLI v0.58.10 o posterior. Cuando no está presente ninguna de las cuatro primeras fuentes,
+`execute` busca un `@pbuilder/sdk` instalado de forma global, así que una máquina con
+`npm install -g @pbuilder/sdk` o `bun add -g @pbuilder/sdk` no necesita flag, variable ni
+configuración. Consulta a un solo gestor de paquetes, el propio del workspace, y nunca a otro
+como alternativa: el que `package.json` declara en `packageManager`, si no el cuyo lockfile tiene
+el workspace, si no npm. A npm se le pregunta con `npm root -g` y a bun con `bun pm ls -g`. Solo
+se admiten npm y bun.
+
+El informe nombra el gestor de paquetes y por qué se eligió:
+
+```text
+SDK 0.22.0 (source: global, package manager: bun chosen from package.json)
+```
+
+En JSON, `result.sdk` lleva `packageManager` y `chosenFrom`, que es `package.json`, `lockfile` o
+`default`. El SDK que encuentra pasa las mismas comprobaciones que cualquier raíz externa, así
+que un directorio global en el que otros pueden escribir se rechaza como cualquier otro.
+
+La ejecución falla antes de empezar, con exit 4, cuando esta búsqueda no puede dar un SDK. El
+código es `execute_sdk_global_unavailable` y el reason dice por qué:
+
+| Reason | Causa | Qué hacer |
+|---|---|---|
+| `sdk_global_manager_ambiguous` | El workspace tiene los lockfiles de varios gestores de paquetes y `package.json` no declara `packageManager` | Declara `packageManager`, o define `BUILDER_SDK_ROOT` |
+| `sdk_global_manager_unsupported` | El gestor de paquetes es yarn, pnpm, o un valor de `packageManager` que la CLI no reconoce | Define `BUILDER_SDK_ROOT` con un directorio de `@pbuilder/sdk` instalado |
+| `sdk_global_query_failed` | El gestor de paquetes falló al consultarlo | Define `BUILDER_SDK_ROOT` |
+
+Un gestor de paquetes que no informa ningún SDK falla con `execute_sdk_not_installed`, y el
+mensaje dice a cuál se preguntó.
 
 ## Qué cambia `execute` en el workspace
 
@@ -131,6 +179,13 @@ Cuando una ejecución hace commit, `execute` crea una entrada, `node_modules/@pb
 como enlace simbólico a la raíz canónica. Crea `node_modules/` y `node_modules/@pbuilder/` si
 faltan, y no escribe nada más. Volver a ejecutar con la misma raíz reutiliza el enlace, e
 indicar otra raíz lo redirige.
+
+Cuando una ejecución mueve el enlace de un SDK a otro, `execute` avisa con
+`warn_sdk_link_repointed`, por ejemplo `node_modules/@pbuilder/sdk moved from the SDK of the
+source workspace to the SDK of the source environment`. El mensaje nombra la entrada y las dos
+fuentes, nunca una ruta. Crear el enlace, mantenerlo o una raíz indicada con `--sdk-root` no
+avisa. El enlace que deja una ejecución es la fuente `workspace` para la siguiente ejecución que
+no indique raíz.
 
 De ahí se siguen dos consecuencias:
 
@@ -160,21 +215,24 @@ instalado en cada uno.
 
 ## Cuando falla
 
-Cada fila se reprodujo con `builder` v0.19.12 y `@pbuilder/sdk` 0.22.0. El mensaje nombra la
-fuente que aportó el valor (`--sdk-root`, `BUILDER_SDK_ROOT` o `sdk.root`) y nunca imprime la
-ruta.
+Cada fila se reprodujo con `builder` v0.19.12 y `@pbuilder/sdk` 0.22.0, y las globales con la
+v0.58.10 o posterior. El mensaje nombra la fuente que aportó el valor (`--sdk-root`,
+`BUILDER_SDK_ROOT`, `sdk.root` o, desde la v0.58.11, `node_modules/@pbuilder/sdk`) y nunca
+imprime la ruta.
 
 | Situación | Código | Reason | Exit |
 |---|---|---|---|
 | Ninguna fuente definida y ningún SDK instalado | `execute_sdk_not_installed` | `sdk_absent` | 4 |
 | El directorio no existe, o quedó un `~` literal | `execute_sdk_root_invalid` | `sdk_root_unresolvable` | 4 |
 | El directorio no es `@pbuilder/sdk` (nombre de paquete distinto, o la carpeta por encima del paquete) | `execute_sdk_root_invalid` | `sdk_root_package_mismatch` | 4 |
-| `--sdk-root=` sin valor | `execute_sdk_root_invalid` | `sdk_root_value_invalid` | 4 |
+| `--sdk-root=` o `sdk.root` sin valor | `execute_sdk_root_invalid` | `sdk_root_value_invalid` | 4 |
 | El valor empieza con un esquema de URL como `https://` | `execute_sdk_root_invalid` | `sdk_root_unsupported_scheme` | 4 |
 | Paquete copiado sin sus dependencias | `execute_sdk_root_invalid` | `sdk_root_dependencies_unresolvable` | 4 |
 | Un SDK real y distinto en `node_modules/@pbuilder/sdk` | `execute_sdk_link_path_conflict` | `sdk_root_local_install_present` | 4 |
 | `--dry-run` con un enlace a otro SDK | `execute_dry_run_sdk_link_stale` | `sdk_link_on_factory_path` | 4 |
 | Enlace sobrante y ninguna fuente definida | `execute_manifest_path_escape` | `path_escapes_workspace` | 3 |
+| Varios lockfiles y ningún `packageManager`, sin otra fuente | `execute_sdk_global_unavailable` | `sdk_global_manager_ambiguous` | 4 |
+| yarn, pnpm o un `packageManager` no reconocido, sin otra fuente | `execute_sdk_global_unavailable` | `sdk_global_manager_unsupported` | 4 |
 | `--sdk-root` después del posicional | `invalid_input` | `input_invalid` | 2 |
 
 Por ejemplo, apuntar `--sdk-root` a un directorio cuyo `package.json` tiene otro nombre
@@ -199,6 +257,8 @@ directorio que solo tú puedas escribir.
   con lo que debe cumplir la raíz.
 - [Errores del SDK](/es/reference/cli-output-and-errors/#errores-del-sdk): cada código de
   error y reason del SDK.
+- [Qué SDK se ejecutó](/es/reference/cli-output-and-errors/#qué-sdk-se-ejecutó): la línea del
+  informe y el objeto `result.sdk`.
 - [Colecciones externas](/es/guides/external-collections/): comparte un mismo conjunto de
   schematics entre checkouts, algo que suele ir junto con una raíz del SDK compartida.
 - [Evaluar sin adoptar el SDK](/es/guides/evaluate-without-sdk/): usa un SDK en un checkout

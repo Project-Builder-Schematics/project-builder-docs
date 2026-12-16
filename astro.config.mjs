@@ -149,6 +149,7 @@ export default defineConfig({
 					items: [
 						'guides/templates',
 						'guides/scaffolding',
+						'guides/try-a-factory-inline',
 						'guides/invoke',
 						'guides/testing',
 						'guides/type-generation',

@@ -308,6 +308,19 @@ El comando sale con el código 6 y el archivo no se crea. En JSON, `result` es
 Plan está vacío, `result` es `{"role":"generator","plan":[]}` y el código de salida es 0. Los
 inputs del generador siguen al posicional como opciones, igual que en `builder execute`.
 
+## Prueba un evaluador antes de crearlo
+
+CLI v0.58.8 o posterior. `builder validate --inline` ejecuta como evaluador una factory dada en la
+línea de comandos, de modo que puedes probar una comprobación en el proyecto antes de que exista el
+evaluador. No registra nada y no conserva nada. Los hallazgos, el resultado y el código de salida son
+los de cualquier evaluador:
+
+```sh
+builder validate --inline "$(cat evaluator.ts)"
+```
+
+Consulta [Probar una factory con --inline](/es/guides/try-a-factory-inline/#comprobar-el-proyecto-con-un-evaluador).
+
 ## Códigos de salida
 
 | Código de salida | Cuándo |
