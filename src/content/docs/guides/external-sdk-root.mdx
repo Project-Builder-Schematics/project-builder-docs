@@ -58,12 +58,15 @@ behind (see [When it fails](#when-it-fails)).
    `invalid_input` and exit 2 (`flag --sdk-root must come before the <collection>:<schematic>
    positional`).
 
-3. Check which SDK the run used. `execute` created one entry in the workspace, a symbolic
-   link:
+3. Check which SDK the run used. The report has one line for it, just before the summary,
+   with the version and the source and never the path:
 
-   ```sh
-   readlink node_modules/@pbuilder/sdk
+   ```text
+   SDK 0.22.0 (source: flag)
    ```
+
+   The source is `flag` here. With `--output=json` the same facts are `result.sdk`. See
+   [Which SDK ran](/reference/cli-output-and-errors/#which-sdk-ran).
 
 </Steps>
 
@@ -84,7 +87,7 @@ into a settings file that does not expand it, keeps the `~` literally and fails 
 unset.
 
 Every run that takes the root from the variable prints a warning that names the variable and
-never the path:
+never the path, and the report line says `SDK 0.22.0 (source: environment)`:
 
 ```text
 sdk root came from BUILDER_SDK_ROOT
@@ -111,19 +114,63 @@ is checked when `execute` runs, not when the file is read.
 
 ## Which source wins
 
-`execute` takes the SDK from the first of these that is set:
+`execute` takes the SDK from the first of these that is present:
 
 1. `--sdk-root`
 2. `BUILDER_SDK_ROOT`
 3. `sdk.root`
 4. The workspace's installed `node_modules/@pbuilder/sdk`
+5. The SDK installed globally, found through the workspace's package manager (see
+   [Use the global SDK](#use-the-global-sdk))
 
-A source that is set but unusable fails the run. `execute` never falls back to a lower one:
-with `BUILDER_SDK_ROOT` pointing at a missing directory and a valid `sdk.root`, the run
-fails with `sdk_root_unresolvable` instead of using `sdk.root`.
+A source that is present but unusable fails the run. `execute` never falls back to a lower one,
+the global SDK included: with `BUILDER_SDK_ROOT` pointing at a missing directory and a valid
+`sdk.root`, the run fails with `sdk_root_unresolvable` instead of using `sdk.root`. The error
+names the source that gave the value. An empty `--sdk-root` or `sdk.root` is refused the same
+way, and an empty `BUILDER_SDK_ROOT` counts as unset, so the next source is the one used. A
+source below the first present one is not examined.
 
-The same order applies to `builder new schematic`, which needs no prior `execute` and creates
-no link. `builder info` reads none of the three.
+Every source passes the same checks. The package must be `@pbuilder/sdk`, even when it is the
+one in the workspace's own `node_modules/@pbuilder/sdk` (CLI v0.58.11 or later), and
+`sdk_root_package_mismatch` is the failure when it is not.
+
+The report says which source ran, in the line `SDK <version> (source: <source>)`. The source
+is `flag`, `environment`, `manifest`, `workspace` or `global`, or `lock` for a schematic of an
+installed library, which runs on the SDK its Lock pins.
+
+The first four sources apply in the same order to `builder new schematic`, which needs no prior
+`execute` and creates no link. `builder info` reads none of the first three.
+
+## Use the global SDK
+
+CLI v0.58.10 or later. When none of the first four sources is present, `execute` looks for an
+`@pbuilder/sdk` installed globally, so a machine with `npm install -g @pbuilder/sdk` or
+`bun add -g @pbuilder/sdk` needs no flag, variable or setting. It asks one package manager,
+the workspace's own, and never another as a fallback: the one `package.json` declares in
+`packageManager`, else the one whose lockfile the workspace holds, else npm. npm is asked
+with `npm root -g` and bun with `bun pm ls -g`. Only npm and bun are supported.
+
+The report names the package manager and why it was chosen:
+
+```text
+SDK 0.22.0 (source: global, package manager: bun chosen from package.json)
+```
+
+In JSON, `result.sdk` carries `packageManager` and `chosenFrom`, which is `package.json`,
+`lockfile` or `default`. The SDK it finds passes the same checks as any external root, so a
+global directory that others can write to is refused like any other.
+
+The run fails before it starts, with exit 4, when this lookup cannot give an SDK. The code is
+`execute_sdk_global_unavailable` and the reason tells why:
+
+| Reason | Cause | What to do |
+|---|---|---|
+| `sdk_global_manager_ambiguous` | The workspace holds the lockfiles of several package managers and `package.json` declares no `packageManager` | Declare `packageManager`, or set `BUILDER_SDK_ROOT` |
+| `sdk_global_manager_unsupported` | The package manager is yarn, pnpm, or a `packageManager` value the CLI does not recognise | Set `BUILDER_SDK_ROOT` to an installed `@pbuilder/sdk` directory |
+| `sdk_global_query_failed` | The package manager failed when asked | Set `BUILDER_SDK_ROOT` |
+
+A package manager that reports no SDK fails with `execute_sdk_not_installed`, and the message
+says which one was asked.
 
 ## What `execute` changes in the workspace
 
@@ -131,6 +178,13 @@ When a run commits, `execute` creates one entry, `node_modules/@pbuilder/sdk`, a
 link to the canonical root. It creates `node_modules/` and `node_modules/@pbuilder/` when
 they are missing, and writes nothing else. Running again with the same root reuses the link,
 and naming another root repoints it.
+
+When a run moves the link from one SDK to another, `execute` warns with
+`warn_sdk_link_repointed`, for example `node_modules/@pbuilder/sdk moved from the SDK of the
+source workspace to the SDK of the source environment`. The message names the entry and the
+two sources, never a path. Creating the link, keeping it, or a root named with `--sdk-root`
+does not warn. The link a run leaves behind is the source `workspace` for the next run that
+names no root.
 
 Two consequences follow:
 
@@ -158,21 +212,24 @@ set `BUILDER_SDK_ROOT` for every checkout, remove the SDK installed in each of t
 
 ## When it fails
 
-Every row below was reproduced on `builder` v0.19.12 with `@pbuilder/sdk` 0.22.0. The
-message names the source that supplied the value (`--sdk-root`, `BUILDER_SDK_ROOT` or
-`sdk.root`) and never prints the path.
+Every row below was reproduced on `builder` v0.19.12 with `@pbuilder/sdk` 0.22.0, and the
+global ones on v0.58.10 or later. The message names the source that supplied the value
+(`--sdk-root`, `BUILDER_SDK_ROOT`, `sdk.root` or, from v0.58.11, `node_modules/@pbuilder/sdk`)
+and never prints the path.
 
 | Situation | Code | Reason | Exit |
 |---|---|---|---|
 | No source set and no installed SDK | `execute_sdk_not_installed` | `sdk_absent` | 4 |
 | Directory does not exist, or `~` left literal | `execute_sdk_root_invalid` | `sdk_root_unresolvable` | 4 |
 | Directory is not `@pbuilder/sdk` (wrong package name, or the folder above the package) | `execute_sdk_root_invalid` | `sdk_root_package_mismatch` | 4 |
-| `--sdk-root=` with no value | `execute_sdk_root_invalid` | `sdk_root_value_invalid` | 4 |
+| `--sdk-root=` or `sdk.root` with no value | `execute_sdk_root_invalid` | `sdk_root_value_invalid` | 4 |
 | Value starts with a URL scheme such as `https://` | `execute_sdk_root_invalid` | `sdk_root_unsupported_scheme` | 4 |
 | Package copied without its dependencies | `execute_sdk_root_invalid` | `sdk_root_dependencies_unresolvable` | 4 |
 | A real, different SDK in `node_modules/@pbuilder/sdk` | `execute_sdk_link_path_conflict` | `sdk_root_local_install_present` | 4 |
 | `--dry-run` with a link to another SDK | `execute_dry_run_sdk_link_stale` | `sdk_link_on_factory_path` | 4 |
 | Leftover link and no source set | `execute_manifest_path_escape` | `path_escapes_workspace` | 3 |
+| Several lockfiles and no `packageManager`, with no other source | `execute_sdk_global_unavailable` | `sdk_global_manager_ambiguous` | 4 |
+| yarn, pnpm or an unrecognised `packageManager`, with no other source | `execute_sdk_global_unavailable` | `sdk_global_manager_unsupported` | 4 |
 | `--sdk-root` after the positional | `invalid_input` | `input_invalid` | 2 |
 
 For example, pointing `--sdk-root` at a directory whose `package.json` has another name
@@ -197,6 +254,8 @@ only you can write to.
   summary, including what the root must satisfy.
 - [SDK diagnostics](/reference/cli-output-and-errors/#sdk-diagnostics): every SDK error code
   and reason.
+- [Which SDK ran](/reference/cli-output-and-errors/#which-sdk-ran): the report line and the
+  `result.sdk` object.
 - [External collections](/guides/external-collections/): share one set of schematics across
   checkouts, which usually goes together with a shared SDK root.
 - [Evaluate without adopting the SDK](/guides/evaluate-without-sdk/): use an SDK in a

@@ -192,9 +192,12 @@ Runs a named schematic against a project workspace. Aliases: `e`, `g`, `generate
 
 ```sh
 builder execute [CLI flags] <collection>:<schematic> [schematic flags]
+builder execute [CLI flags] --inline <factory source | -> [schematic flags]
 ```
 
 Provide the schematic as `<collection>:<schematic>` (for example `@schematics/angular:component`). The collection must be registered in `project-builder.json`: the one in the working directory (created by `builder init`), or the one named by [`--manifest`](#external-manifest---manifest).
+
+To run a factory that no collection holds, give its text to `--inline` instead of a name; see [Run a factory without a schematic (`--inline`)](#run-a-factory-without-a-schematic---inline).
 
 A library declared under `externals` and pinned by [`builder sync`](#builder-sync) is addressed by its name or its `alias`: `<library>:<schematic>` runs a schematic of its default collection, and `<library>/<collection>:<schematic>` one of its other collections. `<library>/default` is not a collection. A name with no collection is searched in the order of `settings.schematicCollections`, which may list a library; when several entries hold the name, the first wins and `warn_schematic_shadowed` is raised. A declared library the Lock does not pin, or whose cache copy is missing, fails with `execute_collection_not_found` and the suggestion to run `builder sync`. See [Use and publish library schematics](/guides/library-schematics/).
 
@@ -241,16 +244,51 @@ From v0.22.0, when the installed SDK is 0.20.0 or later, `execute` and `validate
 
 ### SDK source
 
-`execute` takes the SDK from the **first** of these sources that is set:
+`execute` takes the SDK from the **first** of these sources that is present:
 
 1. [`--sdk-root=<dir>`](#--sdk-root-and-builder_sdk_root)
 2. The [`BUILDER_SDK_ROOT`](#--sdk-root-and-builder_sdk_root) environment variable
 3. [`sdk.root`](#external-sdk-root-sdkroot) in the working directory's `project-builder.json`
 4. The workspace's installed `node_modules/@pbuilder/sdk`
+5. The SDK installed [globally](#global-sdk), found through the workspace's package manager
 
-A source that is set but names an unusable directory fails the run: `execute` never falls back to a lower source. The first three name an SDK outside the project and share the same validation, the same link and the same diagnostics, described under `sdk.root` below. The version requirement applies to all four.
+A source that is present but not valid fails the run before anything starts: `execute` never falls back to a lower source, the global one included, and the error names the source that gave the value. A source below the first present one is not examined. The first three name an SDK outside the project and share the same validation, the same link and the same diagnostics, described under `sdk.root` below. The version requirement and the identity check apply to all five. The run's report says which source gave the SDK; see [Which SDK ran](#which-sdk-ran).
 
 A schematic of an installed library is the exception: it runs on the SDK the Lock pins for it, from its copy in the builder cache. When `--sdk-root` or `BUILDER_SDK_ROOT` names a different root, the run uses the pinned SDK and warns with `warn_sdk_root_library_pinned`. A root found by default, such as the workspace's install, is replaced without a warning.
+
+### Global SDK
+
+CLI v0.58.10 or later. When none of `--sdk-root`, `BUILDER_SDK_ROOT`, `sdk.root` and the workspace's `node_modules/@pbuilder/sdk` is present, `execute` looks for an `@pbuilder/sdk` installed globally. A source that is present but not valid is never replaced by a global SDK.
+
+Only the workspace's own package manager is asked, never another as a fallback. It is the first of these that gives a signal:
+
+1. The one `package.json` declares in `packageManager`.
+2. The one whose lockfile the workspace holds.
+3. npm, when neither gives a signal.
+
+npm is asked with `npm root -g` and bun with `bun pm ls -g`. Those two are the only package managers supported. The SDK the package manager reports passes the same checks as any external root and is linked into the workspace when the run commits. The report names the package manager and why it was chosen: `SDK 0.56.0 (source: global, package manager: bun chosen from package.json)`, where the reason is `package.json`, `lockfile` or `default`.
+
+The run fails before anything starts, with exit 4, when no SDK can be found this way:
+
+| Situation | Code | Reason | Repair |
+|---|---|---|---|
+| Several lockfiles and no `packageManager` | `execute_sdk_global_unavailable` | `sdk_global_manager_ambiguous` | Declare `packageManager` in `package.json`, or set `BUILDER_SDK_ROOT` |
+| yarn, pnpm, or a `packageManager` value the CLI does not recognise | `execute_sdk_global_unavailable` | `sdk_global_manager_unsupported` | Set `BUILDER_SDK_ROOT` to an installed `@pbuilder/sdk` directory |
+| The package manager failed when asked | `execute_sdk_global_unavailable` | `sdk_global_query_failed` | Set `BUILDER_SDK_ROOT` |
+| The package manager reports no `@pbuilder/sdk` | `execute_sdk_not_installed` | | Install the SDK globally with that package manager, or use another source. The message says which one was asked |
+
+See [SDK diagnostics](/reference/cli-output-and-errors/#sdk-diagnostics).
+
+### Which SDK ran
+
+The report of `execute` says which SDK ran, by version and source, never by path (CLI v0.58.9 or later). As text it is one line just before the summary:
+
+```text
+SDK 0.56.0 (source: workspace)
+✓ done — 1 create
+```
+
+With `--output=json`, `result.sdk` holds `{"version", "source"}`, with `packageManager` and `chosenFrom` added for the source `global`. The sources are `flag`, `environment`, `manifest`, `workspace`, `global` and `lock`. See [Which SDK ran](/reference/cli-output-and-errors/#which-sdk-ran) for each one. `builder validate` reports it the same way.
 
 ### External SDK root (`sdk.root`)
 
@@ -268,13 +306,15 @@ An absolute path is used as is; a relative path resolves against the directory t
 
 **What the root must be.** The `@pbuilder/sdk` package directory itself, as a global install lays it out (`~/.bun/install/global/node_modules/@pbuilder/sdk` for `bun add -g`, `<npm root -g>/@pbuilder/sdk` for `npm install -g`). Before linking anything, `execute` validates the root:
 
-- **Identity**: its `package.json` name is `@pbuilder/sdk`.
+- **Identity**: its `package.json` name is `@pbuilder/sdk`. Every source passes this check, the workspace's own `node_modules/@pbuilder/sdk` included (CLI v0.58.11 or later); a package with another name fails with `sdk_root_package_mismatch`.
 - **Distribution**: `dist/runner-manifest.json` is present, names an entry and a files list, and the entry and every listed file exist under the root. SDK 0.15.x moved its files, so it needs CLI v0.12.1 or later; v0.12.0 refuses it with `sdk_root_dist_incomplete`. Before each runner starts, the engine also compares every listed file with the SHA-256 digest the runner manifest gives; a file that differs, is missing or is a symbolic link fails the run before any factory runs, and the error does not name the file.
 - **Version**: the installed version meets the [SDK requirement](#sdk-requirement), selected exactly as for a local install.
 - **Dependencies**: the SDK's own runtime dependencies resolve from a `node_modules` at or above the root. A package-manager cache directory does not qualify. The workspace's own install goes through the same check.
 - **Permissions**: the root is not writable by its group or by other users, no directory above it is world-writable without the sticky bit, and the root and its ancestors are owned by you or by root. A directory above the root that is only **group**-writable does not fail the run: it emits the `warn_sdk_root_group_writable` warning and execution continues.
 
 **The link.** When the run commits, `execute` creates exactly one entry: `node_modules/@pbuilder/sdk`, a **symbolic link** to the canonical root. Runs that do not commit (`--dry-run` or `--commit=never`) never create or repoint it; see [Dry run](#dry-run). A real `node_modules/@pbuilder/sdk` that differs from the root fails with `execute_sdk_link_path_conflict`, and deleting `sdk.root` leaves the link in place, so the next run fails with `execute_manifest_path_escape` until you delete it.
+
+When the link already points at another root, `execute` repoints it and warns with `warn_sdk_link_repointed`: `node_modules/@pbuilder/sdk moved from the SDK of the source workspace to the SDK of the source environment`. The message names the entry and the two sources the link moved between, never a path. Creating the link or keeping it does not warn, and a root named with `--sdk-root` is never warned about. The link a run leaves is the source `workspace` for the next run that names no root.
 
 **`builder new schematic`** resolves the SDK root the way `execute` does, with no prior `execute` and no link. It validates the root the same way, except for the version requirement, which only `execute` enforces. A root that is given but refused fails the command with `new_sdk_codegen_undeclared` before any file is written; only when no SDK root is present at all does it write the scaffold, warn and skip `schema.generated.ts`. See [`builder new schematic`](#builder-new-schematic).
 
@@ -292,11 +332,11 @@ Every error code and reason is listed in [SDK diagnostics](/reference/cli-output
 
 - **Value.** Absolute, or relative to the **working directory**, not to `project-builder.json`. `~` is not expanded by the CLI: a shell expands it when you assign the variable, but a value quoted in the shell or written into an editor or agent settings file stays literal and fails with `sdk_root_unresolvable`.
 - **Local paths only.** A value that starts with a URL scheme or a drive letter fails with `sdk_root_unsupported_scheme` before the filesystem is touched.
-- **Empty values.** An empty `BUILDER_SDK_ROOT` counts as unset. An empty `--sdk-root=` fails with `sdk_root_value_invalid`.
+- **Empty values.** An empty `BUILDER_SDK_ROOT` counts as unset. An empty `--sdk-root=` or an empty `sdk.root` fails with `sdk_root_value_invalid` before the run starts, and the message says the value is empty (`--sdk-root is empty; it must name a directory`). The run does not move on to the next source.
 - **Placement.** `execute` and `new schematic`. On `execute`, put it before `<collection>:<schematic>`; after the positional it is rejected (`invalid_input`), never passed to the schematic. `info` reads neither the flag nor the variable.
-- **With `--manifest`.** Both work together. An external manifest's own `sdk` block stays ignored whichever source supplies the SDK, with `warn_manifest_sdk_root_ignored` when it declares `sdk.root`.
-- **Announcement.** A root that came from `BUILDER_SDK_ROOT` prints `warn_sdk_root_ambient`, which names the variable but never the path; a root from `--sdk-root` is not announced. To see which SDK ran, run `readlink node_modules/@pbuilder/sdk`.
-- **Messages.** The `sdk_root_*` reasons of `sdk.root` apply unchanged, and each message names the source that supplied the value: `--sdk-root`, `BUILDER_SDK_ROOT` or `sdk.root`.
+- **With `--manifest`.** Both work together. An external manifest's own `sdk` block stays ignored whichever source supplies the SDK. When it declares `sdk.root`, `warn_manifest_sdk_root_ignored` names the SDK that ran instead: `external manifest declares an SDK location; ignored — the global @pbuilder/sdk was used instead`, or the working directory's installed `@pbuilder/sdk`.
+- **Announcement.** A root that came from `BUILDER_SDK_ROOT` prints `warn_sdk_root_ambient`, which names the variable but never the path; a root from `--sdk-root` is not announced. To see which SDK ran, read the SDK line of the report; see [Which SDK ran](#which-sdk-ran).
+- **Messages.** The `sdk_root_*` reasons of `sdk.root` apply unchanged, and each message names the source that supplied the value: `--sdk-root`, `BUILDER_SDK_ROOT`, `sdk.root` or `node_modules/@pbuilder/sdk`.
 - **Stopping.** Unsetting the variable, or dropping the flag, does not remove the link; delete it as described in [Use an external SDK root](/guides/external-sdk-root/#go-back-to-the-workspaces-own-sdk).
 
 ### Passing inputs to the schematic
@@ -328,7 +368,7 @@ Schematic flag tokens follow these rules:
 
 If the workspace already has a `node_modules/@pbuilder/sdk` link on the schematic's resolution path and it points at a different SDK than the one chosen, the dry run fails with `execute_dry_run_sdk_link_stale` (exit 4) and leaves the link as it is. Run without `--dry-run`, which repoints the link, or delete the link and run the dry run again.
 
-The output does not yet say which SDK version or source the dry run used.
+The report says which SDK the dry run used, as it does for a committed run; see [Which SDK ran](#which-sdk-ran).
 
 ### Run a library without declaring it (`--fetch`)
 
@@ -340,6 +380,26 @@ The output does not yet say which SDK version or source the dry run used.
 - **Cache.** The shared cache keeps what the sync installed. `--force` does not refresh it.
 - **Refused.** An address that names a version fails without `--fetch` (`execute_fetch_required`). With `--fetch`, a bare schematic name fails with `execute_fetch_library_required`, and `--manifest` or a Manifest in the working directory fails with `execute_fetch_manifest_conflict`. All three exit with code 2.
 - **Placement.** Put it before `<collection>:<schematic>`. After the positional it is rejected, so a schematic input named `fetch` cannot be passed on the command line.
+
+### Run a factory without a schematic (`--inline`)
+
+CLI v0.58.8 or later. `--inline` runs a factory that no collection holds, so you can try it on the project before the schematic is created. The argument after `--inline` is the text of a `factory.ts` whose default export is the factory, or `-` to read that text from standard input. The schematic flags follow it.
+
+```sh
+builder execute --dry-run --inline "$(cat factory.ts)" --name=Ada
+builder execute --inline - --name=Ada < factory.ts
+```
+
+The CLI writes the source into a throwaway Manifest outside the project, runs it with the project as the workspace and removes the directory, also when the run fails. Nothing is installed: no `builder sync` runs, no Lock is written and no registry is contacted. A Manifest in the working directory and `--manifest` are neither required nor refused. The SDK root resolves as for any run and is linked inside the throwaway directory, so no `node_modules/@pbuilder/sdk` is created in the project.
+
+With no `schema.json`, each `--<input>=<value>` reaches the factory as a string, or as a list when the flag is repeated, and no input is required or has a default. The run prints `warn_schemaless`.
+
+| Situation | Code | Exit |
+|---|---|---|
+| The source is empty | `execute_inline_source_empty` | 2 |
+| `<collection>:<schematic>` or `--fetch` given with `--inline` | `execute_inline_conflict` | 2 |
+
+`--inline` of `builder execute` and `builder validate` is not the `--inline` of `builder new schematic`: that one writes a schematic into `project-builder.json` and keeps it, while this one runs the text once and keeps nothing. See [Try a factory with --inline](/guides/try-a-factory-inline/) for the full walkthrough, and [`builder validate`](#builder-validate) for the evaluator form.
 
 ### Prompts (`--interactive`)
 
@@ -354,6 +414,7 @@ The output does not yet say which SDK version or source the dry run used.
 | `--commit=<never\|always>` | Write mode. Default `always`. Any other value is rejected. |
 | `--dry-run` | Alias for `--commit=never`: list the planned changes, write nothing. See [Dry run](#dry-run). Setting `--dry-run` together with a disagreeing `--commit` value is an error. |
 | `--fetch` | Run a library the Manifest does not declare, downloading it for this run only. Takes `<library>[@<version>]:<schematic>`. Must precede `<collection>:<schematic>`. See [Run a library without declaring it](#run-a-library-without-declaring-it---fetch). |
+| `--inline` | Run the factory given as the next argument, the text of a `factory.ts`, or read from standard input with `-`. Takes no `<collection>:<schematic>`. See [Run a factory without a schematic](#run-a-factory-without-a-schematic---inline). |
 | `--interactive` | Prompt, before the run, for the schema inputs no flag gave and that have no default. Needs a terminal. Must precede `<collection>:<schematic>`. See [Prompts](#prompts---interactive). |
 | `--non-interactive` | Deprecated. `execute` is non-interactive by default, so the flag only prints a warning. |
 | `--strict` | Reserved and not yet implemented; emits a warning if set. |
@@ -382,6 +443,12 @@ builder execute --interactive default:my-component
 
 # Run a schematic registered in another checkout; files land in the working directory
 builder execute --manifest=../app-schematics default:my-component --name=button
+
+# Try a factory from a file before creating the schematic
+builder execute --dry-run --inline "$(cat factory.ts)" --name=Ada
+
+# Same, with the source on standard input
+builder execute --inline - --name=Ada < factory.ts
 
 # Same, against a globally installed SDK instead of one in node_modules
 builder execute --manifest=../app-schematics --sdk-root=/Users/me/.bun/install/global/node_modules/@pbuilder/sdk default:my-component --name=button
@@ -415,7 +482,7 @@ Two modes, controlled by `--inline`.
 3. `schematics/<name>/schema.generated.ts`: auto-generated TypeScript interface from `schema.json`'s `properties` (regardless of `--language`). Skipped with a warning only when no SDK root is present at all.
 4. `project-builder.json`: adds `collections.default.<name>: { "path": "./schematics/<name>", "title": "…", "jobs": ["…"] }`, plus `keywords` and `description` when given.
 
-**Inline mode (`--inline`)** embeds the schematic directly inside `project-builder.json` under `collections.default.schematics.<name>`; no `schematics/<name>/` files are created. Soft warnings fire when a collection accumulates 10 or more inline schematics, or when `project-builder.json` exceeds 20KB after the write.
+**Inline mode (`--inline`)** embeds the schematic directly inside `project-builder.json` under `collections.default.schematics.<name>`; no `schematics/<name>/` files are created. Soft warnings fire when a collection accumulates 10 or more inline schematics, or when `project-builder.json` exceeds 20KB after the write. This `--inline` is not the one of `builder execute` and `builder validate`, which run a factory given on the command line and register nothing; see [Run a factory without a schematic](#run-a-factory-without-a-schematic---inline).
 
 Type generation is delegated to `pbuilder-codegen`, which ships inside `@pbuilder/sdk`. `new schematic` takes the SDK root from the first of `--sdk-root`, `BUILDER_SDK_ROOT`, [`sdk.root`](#external-sdk-root-sdkroot) and the workspace's install, and checks it the way `execute` does. It runs the file the root's `package.json` declares as `bin.pbuilder-codegen`, with a Node.js (from `PATH` or `NODE_BINARY`) that satisfies the root's `engines.node`; the CLI holds no codegen path and no Node.js floor of its own.
 
@@ -686,6 +753,7 @@ builder remove @company/auth
 
 ```sh
 builder validate <collection>:<schematic> [--<input>=<value> ...]
+builder validate --inline <factory source | -> [--<input>=<value> ...]
 ```
 
 For a generator, validate is a drift check. It reports the generator's Plan as `builder execute --dry-run` does. An empty Plan means the code is aligned. A non-empty Plan is the drift, and running the generator with `builder execute` and the same inputs applies it:
@@ -743,6 +811,18 @@ From v0.48.0, `--fetch` checks the project with the evaluators of a library the 
 
 ```sh
 builder validate --fetch @company/checks@^1.0.0
+```
+
+From v0.58.8, `--inline` runs a factory given on the command line as an evaluator, so a check can be tried before the evaluator is created. It takes no name. The source, `-` for standard input, the input flags and the refusals (`execute_inline_source_empty` and `execute_inline_conflict`) are those of [`builder execute --inline`](#run-a-factory-without-a-schematic---inline), and `--include` and `--exclude` reach the factory as lists. The run never commits and runs no evaluator of the project. Its findings, outcome and exit code are those of any evaluator. See [Try a factory with --inline](/guides/try-a-factory-inline/#check-the-project-with-an-evaluator).
+
+```sh
+builder validate --inline "$(cat evaluator.ts)"
+```
+
+From v0.58.12, validate also says which SDK ran, by version and source, never by path, as `execute` does: a line `SDK <version> (source: <source>)` as text, once for the evaluations that ran on the same SDK and just before the last line, and an `sdk` object `{"version", "source"}` in `result`, next to `findings` or `plan`. It is absent when the check could not run on any SDK. See [Which SDK ran](#which-sdk-ran).
+
+```json
+{"result":{"role":"evaluation","findings":[],"sdk":{"version":"0.56.0","source":"workspace"}},"warnings":[{"code":"warn_dry_run","message":"dry run: nothing is written to the workspace"}]}
 ```
 
 ## `builder mcp`
