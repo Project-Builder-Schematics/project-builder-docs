@@ -16703,6 +16703,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .container { margin-top: 60px !important; }
   html:fullscreen body { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; }
   html:fullscreen .container { margin-top: 0 !important; width: 100%; }
+  .diagram-container { touch-action: pan-x pan-y; }
+  .diagram-container.is-pannable { touch-action: none; }
+  @media (max-width: 560px) {
+    #btn-route-probe, #btn-overview-map, #btn-semantic-lens, #btn-diagram-guide { display: none !important; }
+    html:not([data-embed="true"]) .diagram-container[data-wide-diagram="true"] > svg { min-width: 0 !important; }
+  }
 </style>
 <script>
   (function () {
@@ -16716,6 +16722,30 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (document.fullscreenElement) document.exitFullscreen();
       else document.documentElement.requestFullscreen();
     }, true);
+  })();
+  (function () {
+    var container = document.querySelector('.diagram-container');
+    if (!container) return;
+    var baseline = null;
+    function spread(event) {
+      var a = event.touches[0], b = event.touches[1];
+      return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
+    }
+    container.addEventListener('touchstart', function (event) {
+      if (event.touches.length === 2) baseline = spread(event);
+    }, { passive: true });
+    container.addEventListener('touchmove', function (event) {
+      if (event.touches.length !== 2 || !baseline) return;
+      event.preventDefault();
+      var view = window.Archify && window.Archify.view;
+      if (!view) return;
+      var ratio = spread(event) / baseline;
+      if (ratio > 1.2) { view.zoomIn(); baseline = spread(event); }
+      else if (ratio < 0.83) { view.zoomOut(); baseline = spread(event); }
+    }, { passive: false });
+    container.addEventListener('touchend', function (event) {
+      if (event.touches.length < 2) baseline = null;
+    }, { passive: true });
   })();
 </script>
 </body>
