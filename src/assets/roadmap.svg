@@ -69,8 +69,8 @@
   <g stroke="#8a8f98" stroke-width="1.5" fill="none"><circle cx="617" cy="283" r="8" fill="#0a0a0c"/><line x1="623" y1="289" x2="631" y2="297"/></g>
   <text x="605" y="326" font-size="15" font-weight="600" fill="#f7f8f8">Selection</text>
   <text x="605" y="348" font-size="11" fill="#8a8f98">Find the generator that</text>
-  <text x="605" y="364" font-size="11" fill="#8a8f98">covers a goal. The</text>
-  <text x="605" y="380" font-size="11" fill="#8a8f98">Shortlist has shipped;</text>
+  <text x="605" y="364" font-size="11" fill="#8a8f98">covers a goal. Shortlist</text>
+  <text x="605" y="380" font-size="11" fill="#8a8f98">and Dry Run shipped;</text>
   <text x="605" y="396" font-size="11" fill="#8a8f98">the rest is designed.</text>
   <text x="925" y="222" font-family="ui-monospace, Menlo, monospace" font-size="72" font-weight="600" fill="#ffffff" fill-opacity="0.04" text-anchor="end">05</text>
   <rect x="765.5" y="154.5" width="176" height="198" rx="12" fill="#141516" stroke="#23252a"/>

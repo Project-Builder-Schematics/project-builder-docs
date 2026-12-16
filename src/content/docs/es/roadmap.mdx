@@ -9,7 +9,7 @@ Project Builder se construye por **etapas**, y el orden es deliberado: cada etap
 se apoya en las garantías de la anterior. Primero el determinismo; la composición, la
 evaluación, la selección, la distribución y la orquestación solo tienen sentido cuando la base está probada.
 
-![Diagrama del roadmap con seis etapas ascendentes: etapa 1, schematics locales, publicada y probándose en el campo con experimentos; etapa 2, schematics interconectados, publicada; etapa 3, evaluadores, publicada; etapa 4, selección, en curso y marcada con un pin de "estamos aquí"; etapa 5, schematics externos de fuentes privadas o públicas, publicada; y etapa 6, Project Builder como orquestador de schematics, la visión.](../../../assets/roadmap.svg)
+![Diagrama del roadmap con seis etapas ascendentes: etapa 1, schematics locales, publicada y probándose en el campo con experimentos; etapa 2, schematics interconectados, publicada; etapa 3, evaluadores, publicada; etapa 4, selección, en curso con el shortlist y el dry run publicados, y marcada con un pin de "estamos aquí"; etapa 5, schematics externos de fuentes privadas o públicas, publicada; y etapa 6, Project Builder como orquestador de schematics, la visión.](../../../assets/roadmap.svg)
 
 ## Etapa 1: Schematics locales (publicada)
 
@@ -59,9 +59,13 @@ Manifest. Consulta
 [`builder selection shortlist`](/es/reference/cli-commands/#builder-selection-shortlist) y
 [Metadatos de selección](/es/reference/project-builder-json/#metadatos-de-selección).
 
-El resto de la etapa está diseñado y no se ha publicado: el contenido que informa el Dry Run de un
-Candidato, el registro de Mismatches que descarta a un Candidato que ya falló, y la Resolución que
-convierte una Cobertura en un Veredicto y Recomendaciones.
+`builder selection dry-run` se publicó con la CLI v0.28.0. Ejecuta un Candidato en un Dry Run e
+informa lo que cambiaría el Run, así un agente puede comparar Candidatos antes de ejecutar uno.
+
+El resto de la etapa está diseñado y no se ha publicado: el registro de Mismatches que descarta a
+un Candidato que ya falló, la Resolución que convierte una Cobertura en un Veredicto y
+Recomendaciones, y las reglas de selección para los schematics de las bibliotecas instaladas
+(cli#273) y para los schematics ocultos y privados (cli#274).
 
 ## Etapa 5: Schematics externos (publicada)
 
@@ -90,6 +94,59 @@ Todavía no está disponible: `builder remove` no ejecuta los schematics de tear
 biblioteca.
 
 ## Publicado recientemente
+
+- `builder execute` y `builder validate` informan el SDK que se ejecutó, por versión y fuente y
+  nunca por ruta: una línea en la salida de texto y `result.sdk` en el sobre JSON (CLI v0.58.9 y
+  v0.58.12). Cuando no se indica ningún SDK, `builder execute` puede usar el SDK instalado
+  globalmente con el gestor de paquetes del workspace (CLI v0.58.10), y una raíz de SDK rechazada
+  nombra la fuente de la que vino (CLI v0.58.11). Consulta
+  [Usa el SDK global](/es/guides/external-sdk-root/#usa-el-sdk-global) y
+  [Qué fuente gana](/es/guides/external-sdk-root/#qué-fuente-gana).
+- `builder execute --inline` y `builder validate --inline` ejecutan el texto de un `factory.ts` que
+  ninguna colección contiene, desde un archivo o desde stdin, con un Manifest descartable y sin sync
+  (CLI v0.58.8). Consulta [Probar una factory con --inline](/es/guides/try-a-factory-inline/).
+- Una ejecución que no puede revisar todos los archivos termina como incompleta en lugar de fallar.
+  Un archivo que no es UTF-8, que su dialecto no puede parsear o que supera el límite de lectura
+  queda listado como no revisado, y `builder validate` sale con 7, o con 6 cuando hay hallazgos de
+  error, con los códigos `validate_incomplete`, `validate_file_not_utf8` y
+  `validate_file_unparsable` (CLI v0.58.7, `@pbuilder/sdk` 0.54.0). Un evaluador que captura el
+  rechazo de cada archivo con `isFileRefusal(error)` de `@pbuilder/sdk/commons` conserva los
+  hallazgos de los demás archivos. `@pbuilder/sdk` 0.54.0 y posteriores necesitan la CLI v0.58.7 o
+  posterior.
+- Los argumentos de `calls()` en los dialectos Go, Python y PHP llevan `resolved`, el valor al que
+  resuelve un nombre (`@pbuilder/sdk` 0.49.0, 0.50.0 y 0.51.0). Un nombre simple puede llevar
+  `reaching` en su lugar: todos los valores que pueden llegar a la llamada, listados solo cuando se
+  puede leer cada uno
+  (`@pbuilder/sdk` 0.55.0 para Python, 0.56.0 para Go, 0.57.0 para PHP{/* current-version-ok */}). Consulta
+  [Python](/es/reference/dialects/python/#reaching), [Go](/es/reference/dialects/go/) y
+  [PHP](/es/reference/dialects/php/#reaching).
+- Los dialectos Python, PHP y Go leen y editan código (`@pbuilder/sdk` 0.39.0, 0.40.0 y 0.41.0).
+  Versiones posteriores agregan las asignaciones en los tres dialectos, `getDictEntries()` en
+  Python, `getSelectors()` y `getCompositeLiterals()` en Go, y los comandos entre backticks de PHP
+  como llamadas a `shell_exec`.
+- Un schematic declara los módulos de dialecto que necesita con `requires`, y la CLI los comprueba
+  antes del Run (CLI v0.57.0, `@pbuilder/sdk` 0.36.0). Consulta
+  [Requerir tipos a un dialecto](/es/guides/dialect-requirements/).
+- El SDK declara las versiones del engine con las que funciona en `engines.pbuilder-engine`, y una
+  CLI cuyo engine queda fuera de ese rango rechaza el SDK y nombra las dos versiones y la
+  actualización (CLI v0.56.0).
+- La definición de colección es cerrada: una clave desconocida recibe una advertencia, y los
+  archivos nuevos llevan un `$schema` (CLI v0.58.0, `@pbuilder/sdk` 0.37.0). Consulta
+  [El schema de la definición de colección](/es/guides/collection-definition-schema/).
+- `settings.astCache` limita los AST que una Session mantiene vivos (CLI v0.55.0,
+  `@pbuilder/sdk` 0.34.0). Consulta [`astCache`](/es/reference/project-builder-json/#astcache).
+- Una estrategia de conflicto en cada Instruction reemplaza a `force`: escribe
+  `conflict: "overwrite"` donde una factory escribía `force: true` (CLI v0.54.0,
+  `@pbuilder/sdk` 0.35.0).
+- Un dialecto declara settings, y el Manifest los fija para una ejecución (CLI v0.53.0,
+  `@pbuilder/sdk` 0.31.0). Consulta
+  [Configurar cómo un dialecto lee tus archivos](/es/guides/dialect-settings/).
+- Un input es obligatorio salvo que su schema diga `required: false`, y un `default` lo satisface
+  (CLI v0.52.0, `@pbuilder/sdk` 0.29.0).
+- `builder sync` ata la caché y el Lock a la integridad fijada y no ejecuta ningún script de
+  paquete (CLI v0.51.0).
+
+## Versiones anteriores
 
 - Una colección local puede llevar un `alias` (CLI v0.50.0). El alias agrega un nombre y nunca
   reemplaza el de la colección, así que una colección se puede renombrar sin romper los nombres en
@@ -183,8 +240,6 @@ Trabajo planificado o en curso que todavía no está en una versión publicada:
 
 - `builder remove` ejecuta los schematics de teardown de la biblioteca que quita.
 - Un schematic que extiende a otro y hereda su schema y su factory (architecture#237).
-- Las reglas de selección que faltan para las bibliotecas instaladas (cli#273) y para los
-  schematics ocultos y privados (cli#274).
 
 ## Etapa 6: Project Builder
 
