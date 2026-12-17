@@ -8,6 +8,7 @@ interface Props {
 }
 const { lang } = Astro.props;
 const p = lang === 'es' ? '/es' : '';
+const blog = lang === 'es' ? 'https://blog.pbuilder.dev/es/' : 'https://blog.pbuilder.dev/';
 const demo = 'https://github.com/Project-Builder-Schematics/pbuilder-evaluations-demo/blob/main';
 
 const strings = {
@@ -380,6 +381,7 @@ const copyIcon =
 		<span class="pb-foot-links">
 			<a href={`${p}/getting-started/installation/`}>{strings.footInstall}</a>
 			<a href="https://experiments.pbuilder.dev/">{strings.footExperiments}</a>
+			<a href={blog}>Blog</a>
 			<a href="https://github.com/Project-Builder-Schematics">GitHub</a>
 		</span>
 	</footer>

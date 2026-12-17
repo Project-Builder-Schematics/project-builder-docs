@@ -227,6 +227,11 @@ export default defineConfig({
 					link: 'https://experiments.pbuilder.dev/',
 					attrs: { target: '_blank' },
 				},
+				{
+					label: 'Blog ↗',
+					link: 'https://blog.pbuilder.dev/',
+					attrs: { target: '_blank' },
+				},
 			],
 		}),
 		// Registering sitemap here replaces Starlight's built-in one, so the i18n mapping is repeated.
